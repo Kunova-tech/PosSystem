@@ -1,0 +1,390 @@
+.auth-layout__panel--wide:has(.invitation-mfa) {
+  width: min(100%, 46rem);
+}
+
+.auth-layout__header--inline {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.auth-layout__header--inline .auth-layout__heading {
+  flex: 1 1 18rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.auth-layout__panel .auth-layout__header--inline .auth-layout__locale {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.invitation-setup-email {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.auth-layout__panel:has(.invitation-activation) .auth-layout__header {
+  text-align: left;
+}
+
+.auth-layout__panel:has(.invitation-activation) .auth-layout__subtitle {
+  max-width: none;
+  margin-inline: 0;
+}
+
+.invitation-account {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-muted);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.invitation-account p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.invitation-account__field {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.invitation-account .invitation-account__label {
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.invitation-account .invitation-account__email {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.invitation-expiry {
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.invitation-mfa {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  align-items: stretch;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--glass-table-line);
+}
+
+.invitation-mfa h2 {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 1.75rem;
+  text-align: left;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text);
+  font-size: .9rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.invitation-mfa p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.invitation-mfa__scan {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.invitation-mfa__qr {
+  width: min(100%, 13rem);
+  align-self: center;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: #fff;
+}
+
+.invitation-mfa__qr img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.invitation-mfa__secret {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.invitation-mfa__secret code {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.invitation-mfa__verify {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+  padding-left: 1.25rem;
+  border-left: 1px solid var(--glass-table-line);
+}
+
+.invitation-mfa__verify > .ui-form-field {
+  margin-top: 0;
+  gap: var(--space-3);
+}
+
+.invitation-mfa__verify > .ui-form-field > .ui-form-field__label {
+  text-align: left;
+  margin-bottom: 0;
+}
+
+.invitation-mfa__verify .mfa-code-entry {
+  margin-top: .5rem;
+}
+
+.invitation-mfa__verify > .ui-form-field + .ui-button {
+  margin-top: 0;
+}
+
+.invitation-mfa h2 > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.invitation-mfa__scan h2 {
+  align-self: stretch;
+}
+
+.invitation-mfa__scan > p,
+.invitation-mfa .invitation-mfa__verify-description {
+  align-self: stretch;
+  text-align: left;
+  font-size: .8rem;
+  font-weight: 400;
+  line-height: 1.6;
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.invitation-mfa__manual {
+  max-width: 100%;
+  margin-top: calc(var(--space-2) - var(--space-3));
+}
+
+.invitation-mfa__step {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1;
+  align-self: center;
+}
+
+.invitation-mfa__manual summary {
+  cursor: pointer;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.invitation-mfa__manual[open] .invitation-mfa__secret {
+  margin-top: var(--space-3);
+}
+
+.invitation-mfa__verify .ui-button:disabled {
+  opacity: 1;
+  background: var(--color-bg-muted);
+  border-color: var(--color-border);
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 600px) {
+  .invitation-account__field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .invitation-mfa {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .invitation-mfa__scan,
+  .invitation-mfa__verify {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .invitation-mfa__verify {
+    padding-left: 0;
+    padding-top: var(--space-5);
+    border-left: 0;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .invitation-mfa__qr {
+    width: min(100%, 13rem);
+    align-self: center;
+  }
+}
+.auth-layout:has(.invitation-activation--welcome) {
+  padding-block: 6rem var(--space-8);
+}
+
+.auth-layout__panel:has(.invitation-activation--welcome) {
+  padding: var(--space-6);
+}
+
+.auth-layout__panel:has(.invitation-activation--welcome) .auth-layout__locale {
+  position: absolute;
+  top: -3.5rem;
+  right: 0;
+  margin: 0;
+}
+
+.invitation-activation--welcome {
+  gap: var(--space-5);
+}
+
+.invitation-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  text-align: center;
+}
+
+.invitation-welcome__icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-lg);
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+  font-size: var(--text-xl);
+}
+
+.invitation-welcome h1 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-xl);
+  letter-spacing: -0.03em;
+}
+
+.invitation-welcome p,
+.invitation-security p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.invitation-security {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+}
+
+.invitation-security > svg {
+  flex-shrink: 0;
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-lg);
+}
+
+.invitation-security h2 {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.auth-layout:has(.invitation-mfa) { padding-block:6rem var(--space-8); }
+.auth-layout__panel:has(.invitation-mfa) { padding:clamp(1.25rem,2.5vw,2rem); }
+.auth-layout__panel:has(.invitation-mfa) .auth-layout__title { margin:0; font-size:clamp(1.4rem,2vw,1.75rem); line-height:1.25; letter-spacing:-.025em; }
+.auth-layout__panel:has(.invitation-mfa) .auth-layout__subtitle { font-size:.875rem; line-height:1.5; }
+.auth-layout__panel:has(.invitation-mfa) .auth-layout__locale { position:absolute; top:-3.5rem; right:0; margin:0; }
+.auth-layout__panel:has(.invitation-mfa) .invitation-setup-email { margin-top:.75rem; font-size:.8rem; color:var(--glass-muted); }
+.invitation-mfa__scan > .authenticator-qr { width:100%; gap:.85rem; }
+.invitation-mfa .authenticator-qr__frame { height:12.5rem; }
+.invitation-mfa .authenticator-qr__image { width:min(100%,12.5rem); padding:.75rem; border-radius:.85rem; box-shadow:0 3px 16px var(--glass-shadow); }
+.invitation-mfa__step-label { display:flex; align-items:center; min-height:1.75rem; gap:var(--space-2); font-size:.9rem; font-weight:600; line-height:1.25; }
+.invitation-mfa h2 > span:last-child { font-size:.9rem; font-weight:600; line-height:1.25; }
+.invitation-mfa__verify .ui-form-field__hint { font-size:.8rem; line-height:1.5; }
+.invitation-mfa__verify > .ui-button--primary { box-sizing:border-box; height:2.75rem; min-height:2.75rem; padding:.5rem 1rem; border-radius:.8rem; font-size:var(--text-sm); }
+
+/* Invitation-only glass material; other AuthLayout pages retain their styling. */
+.auth-layout__panel:has(.invitation-activation) {
+  border-color:var(--glass-edge);
+  background:radial-gradient(ellipse at 0% 0%,rgb(var(--glass-glow-primary) / .12),transparent 52%),radial-gradient(ellipse at 100% 100%,rgb(var(--glass-glow-secondary) / .1),transparent 48%),var(--glass-surface);
+  box-shadow:inset 0 1px 0 var(--glass-highlight),0 12px 36px var(--glass-shadow),0 2px 6px var(--glass-shadow);
+  backdrop-filter:blur(28px) saturate(160%); -webkit-backdrop-filter:blur(28px) saturate(160%);
+}
+.invitation-activation .invitation-account {
+  border-color:var(--glass-edge); background:var(--glass-hover);
+  box-shadow:inset 0 1px 0 var(--glass-highlight);
+}
+.invitation-activation :is(.invitation-account__label,.invitation-expiry,.invitation-security p) { color:var(--glass-muted); }
+.invitation-activation :is(.invitation-expiry,.invitation-mfa__verify) { border-color:var(--glass-table-line); }
+.invitation-activation :is(.invitation-welcome__icon,.invitation-mfa__step) { background:var(--glass-active); color:var(--glass-active-ink); }
+.invitation-activation .invitation-security > svg { color:var(--glass-active-ink); }
+.invitation-activation .ui-button--primary {
+  border:1px solid color-mix(in srgb,var(--color-brand) 65%,var(--glass-edge));
+  box-shadow:inset 0 1px 0 var(--glass-highlight),0 3px 10px var(--glass-shadow);
+}
+.invitation-activation .ui-button--primary:disabled { opacity:1; border-color:var(--glass-edge); background:var(--glass-active); color:var(--glass-muted); box-shadow:inset 0 1px 0 var(--glass-highlight); }
+.auth-layout__panel:has(.invitation-activation) .auth-layout__locale :is(.language-switcher__trigger,.ui-icon-button) {
+  border-color:var(--glass-edge); background:var(--glass-hover); box-shadow:inset 0 1px 0 var(--glass-highlight);
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  .auth-layout__panel:has(.invitation-activation) { background:var(--color-bg-elevated); }
+}

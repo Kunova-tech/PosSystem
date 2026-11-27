@@ -1,0 +1,45 @@
+.ui-text-field {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ui-text-field::placeholder {
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.ui-text-field:focus {
+  border-color: var(--color-border-focus);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+
+.ui-text-field--error {
+  border-color: var(--color-danger);
+}
+
+.ui-text-field--error:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 18%, transparent);
+}
+
+.ui-text-field:disabled,
+.ui-text-field:read-only {
+  background: var(--color-bg-muted);
+}
+
+.ui-text-field:disabled {
+  cursor: not-allowed;
+}
+
+.ui-text-field:read-only {
+  cursor: text;
+}

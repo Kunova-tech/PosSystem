@@ -1,0 +1,57 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { InvitationActivationPage } from '@/modules/core/auth/pages/InvitationActivationPage'
+import { GuestRoute } from '@/routes/GuestRoute'
+import { ProtectedRoute } from '@/routes/ProtectedRoute'
+import { AppShell } from '@/layouts/AppShell'
+import { LoginPage } from '@/modules/core/auth/pages/LoginPage'
+import { ForgotPasswordPage } from '@/modules/core/auth/pages/ForgotPasswordPage'
+import { ResetPasswordPage } from '@/modules/core/auth/pages/ResetPasswordPage'
+import { MfaChallengePage } from '@/modules/core/auth/pages/MfaChallengePage'
+import { LoginMfaSetupPage } from '@/modules/core/auth/pages/LoginMfaSetupPage'
+import { MfaSetupPage } from '@/modules/core/auth/pages/MfaSetupPage'
+import { OAuthCallbackPage } from '@/modules/core/auth/pages/OAuthCallbackPage'
+import { UsersPage } from '@/modules/core/identity/pages/UsersPage'
+import { UserDetailPage } from '@/modules/core/identity/pages/UserDetailPage'
+import { OrganizationPage } from '@/modules/core/identity/pages/OrganizationPage'
+import { IdentityAccessRoute } from '@/modules/core/identity/IdentityAccessRoute'
+import { RolesAndAccessPage } from '@/modules/core/identity/pages/RolesAndAccessPage'
+import { ActivityPage } from '@/modules/core/identity/pages/ActivityPage'
+
+export function AppRouter() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<GuestRoute />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<Navigate to="/login" replace />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+        </Route>
+
+        <Route path="/activate" element={<InvitationActivationPage />} />
+        <Route path="/mfa/challenge" element={<MfaChallengePage />} />
+        <Route path="/mfa/login-setup" element={<LoginMfaSetupPage />} />
+        <Route path="/oauth/:provider/callback" element={<OAuthCallbackPage />} />
+
+        <Route element={<ProtectedRoute />}>
+          <Route element={<AppShell />}>
+            <Route path="/" element={<Navigate to="/customer-revenue/pos/categories" replace />} />
+            <Route path="/mfa/setup" element={<MfaSetupPage />} />
+
+            <Route element={<IdentityAccessRoute />}>
+              <Route path="/system/core/employees" element={<UsersPage />} />
+              <Route path="/system/core/employees/:userId" element={<UserDetailPage />} />
+              <Route path="/system/core/organization" element={<OrganizationPage />} />
+              <Route path="/system/core/roles-and-access" element={<RolesAndAccessPage />} />
+              <Route path="/system/core/activity" element={<ActivityPage />} />
+            </Route>
+            <Route path="*" element={null} />
+          </Route>
+        </Route>
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}
+

@@ -1,0 +1,121 @@
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  --color-bg: #f7f8fc;
+  --color-bg-muted: #eef0f6;
+  --color-bg-elevated: #ffffff;
+  --color-bg-auth: #f7f8fc;
+  --app-background:
+    radial-gradient(ellipse 13.4% 21% at 61.7% 19.2%, rgba(84, 69, 248, .074) 0%, rgba(84, 69, 248, 0) 100%),
+    radial-gradient(ellipse 45.1% 29.3% at 68.2% 1.7%, rgba(78, 141, 247, .16) 0%, rgba(78, 141, 247, 0) 100%),
+    radial-gradient(ellipse 54.6% 30.5% at 47% 63.4%, rgba(250, 251, 254, .734) 0%, rgba(250, 251, 254, 0) 100%),
+    linear-gradient(98deg, #fffffe 0%, #f1f5fd 20%, #edf3fd 40%, #e4edfd 60%, #dfebfd 80%, #d5e9fd 100%);
+  --color-brand: #635bff;
+  --color-brand-hover: #5148e5;
+  --color-brand-soft: #ecebff;
+  --color-on-brand: #ffffff;
+  --color-accent: #22d3ee;
+  --color-accent-soft: #e0fbff;
+  --color-text: #111827;
+  --color-text-muted: #667085;
+  --color-border: #e5e7eb;
+  --color-border-focus: #635bff;
+  --color-focus-ring: color-mix(in srgb, #635bff 22%, transparent);
+  --glass-surface: rgb(248 250 255 / 0.72);
+  --glass-edge: rgb(255 255 255 / 0.85);
+  --glass-highlight: rgb(255 255 255 / 0.9);
+  --glass-shadow: rgb(45 55 100 / 0.09);
+  --glass-hover: rgb(255 255 255 / 0.62);
+  --glass-active: rgb(111 103 246 / 0.12);
+  --glass-active-ink: #5146c9;
+  --glass-muted: #626d84;
+  --glass-table-head: #eef0fa;
+  --glass-table-line: rgb(87 100 145 / 0.1);
+  --glass-table-hover: rgb(115 108 224 / 0.055);
+  --glass-glow-primary: 160 193 255;
+  --glass-glow-secondary: 190 167 255;
+  --color-danger: #ef4444;
+  --color-danger-bg: #fee2e2;
+  --color-success: #10b981;
+  --color-success-bg: #d1fae5;
+  --color-warning: #f59e0b;
+  --color-warning-bg: #fef3c7;
+
+  --shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.05);
+  --shadow-md: 0 16px 40px rgba(17, 24, 39, 0.08);
+}
+
+:root[data-theme='dark'],
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #090b10;
+  --color-bg-muted: #10131a;
+  --color-bg-elevated: #161a23;
+  --color-bg-auth: #090b10;
+  --app-background:
+    radial-gradient(ellipse 38% 34% at 43% 18%, rgba(20, 18, 68), transparent 76%),
+    radial-gradient(ellipse 52% 58% at 18% 78%, rgba(47, 20, 124), transparent 65%),
+    radial-gradient(ellipse 48% 56% at 72% 30%, rgba(117, 77, 204, .28), transparent 72%),
+    radial-gradient(ellipse 34% 30% at 94% 88%, rgba(37, 23, 99), transparent 78%),
+    radial-gradient(ellipse 50% 48% at 94% 86%, rgba(20, 18, 68), transparent 72%),
+    #0c1628;
+  --color-brand: #7c73ff;
+  --color-brand-hover: #958eff;
+  --color-brand-soft: rgba(124, 115, 255, 0.16);
+  --color-on-brand: #ffffff;
+  --color-accent: #22d3ee;
+  --color-accent-soft: rgba(34, 211, 238, 0.14);
+  --color-text: #f5f7fa;
+  --color-text-muted: #98a2b3;
+  --color-border: #252a35;
+  --color-border-focus: #7c73ff;
+  --color-focus-ring: color-mix(in srgb, #7c73ff 28%, transparent);
+  --glass-surface: rgb(26 31 49 / 0.78);
+  --glass-edge: rgb(217 226 255 / 0.15);
+  --glass-highlight: rgb(230 235 255 / 0.16);
+  --glass-shadow: rgb(0 0 0 / 0.22);
+  --glass-hover: rgb(211 221 255 / 0.08);
+  --glass-active: rgb(167 156 255 / 0.19);
+  --glass-active-ink: #d6ceff;
+  --glass-muted: #abb6ce;
+  --glass-table-head: #262c43;
+  --glass-table-line: rgb(194 205 242 / 0.1);
+  --glass-table-hover: rgb(174 162 255 / 0.07);
+  --glass-glow-primary: 160 193 255;
+  --glass-glow-secondary: 190 167 255;
+  --color-danger: #ef4444;
+  --color-danger-bg: rgba(239, 68, 68, 0.16);
+  --color-success: #10b981;
+  --color-success-bg: rgba(16, 185, 129, 0.16);
+  --color-warning: #f59e0b;
+  --color-warning-bg: rgba(245, 158, 11, 0.16);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 18px 44px rgba(0, 0, 0, 0.38);
+}
+
+:root {
+  --font-sans: "DM Sans", "Segoe UI", sans-serif;
+  --font-display: "Instrument Serif", Georgia, serif;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-8: 3rem;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+}

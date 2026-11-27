@@ -1,0 +1,107 @@
+.app-shell {
+  --table-frame-inset: 1rem;
+  --sidebar-workspace-gap: 16px;
+  min-height: 100vh;
+  display: flex;
+  overflow-x: clip;
+  background: var(--app-background);
+}
+
+.app-shell__workspace {
+  flex: 1;
+  min-width: 0;
+  /* The sidebar already contributes a 0.5rem trailing margin. */
+  margin-left: calc(var(--sidebar-workspace-gap) - 0.5rem);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.app-shell__header {
+  /* Stacked above the top-tabs strips so header popovers (language menu) are
+     not painted underneath them. */
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0.85rem 1.15rem;
+  background: color-mix(in srgb, var(--color-bg-elevated) 88%, transparent);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: blur(10px);
+}
+
+/* The header names the current page (see AppShell), so it is sized like a page
+   title - locked to --text-2xl by request, not the old small label style. */
+.app-shell__header-title {
+  font-size: var(--text-2xl);
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--color-text-muted);
+}
+
+.app-shell__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.app-shell__main {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-6);
+  /* Flex column so a page can claim the leftover height instead of guessing it
+     (the AI Assistant workspace does, via `flex: 1`). Content-sized pages are
+     unaffected: stretch + content height is what block children already did. */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Table frames start at the header divider and keep the same bottom inset
+   as the floating sidebar. Pages with their own workspace layout can opt out. */
+.app-shell__main:has(.ui-table-panel):not(:has(.identity-users-page)) {
+  padding: var(--table-frame-inset) var(--table-frame-inset) var(--table-frame-inset) 0;
+}
+
+/* Workspace pages own their own panes and read as full-bleed surfaces (the AI
+   Assistant does): the surrounding card + 2rem inset would be a fourth frame
+   and cost real estate. Opt-in per page by its root class, and browsers without
+   `:has()` simply keep the padded card look. */
+.app-shell__main:has(> .ai-page) {
+  padding: 0;
+}
+
+/* A workspace page scrolls inside its own panes, so its shell needs a DEFINITE
+   height. Without this the shell is sized by content (`min-height: 100vh`), every
+   `flex: 1; min-height: 0` down the chain resolves against content instead of the
+   viewport, and expanding anything (say the provenance trace) grows the document
+   and pushes the composer below the fold. Scoped to the page that needs it. */
+.app-shell:has(.ai-page) .app-shell__workspace {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.app-shell:has(.ai-page) .app-shell__main {
+  /* Last-resort scrollport: the composer's sticky bottom resolves against it. */
+  overflow-y: auto;
+}
+
+.app-shell__header-copy { min-width: 0; }
+.app-shell__header-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.app-shell__header-description {
+  margin: .25rem 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}

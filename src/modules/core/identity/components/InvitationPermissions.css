@@ -1,0 +1,185 @@
+.invitation-permissions {
+  container: invitation-permissions / inline-size;
+}
+
+.employee-access-placement {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.employee-access-placement :is(.ui-form-field, .ui-select-field) { min-width: 0; }
+
+@container invitation-permissions (max-width: 32rem) {
+  .employee-access-placement { grid-template-columns: minmax(0, 1fr); }
+}
+
+.invitation-permissions__content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+.invitation-permissions__settings {
+  display: grid;
+  gap: var(--space-4);
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.invitation-permissions__content[data-placement-only='true'] > .invitation-permissions__settings {
+  flex: 0 1 32rem;
+  max-width: 100%;
+}
+
+.invitation-permissions__list {
+  flex: 2 1 32rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Match the first field's label line and label-to-control gap. */
+.invitation-permissions__list .roles-access__search-row {
+  margin-top: calc(var(--text-sm) * 1.5 + var(--space-2));
+}
+
+.invitation-permissions__list .roles-access__access-search {
+  box-sizing: border-box;
+  min-height: 2.75rem;
+}
+
+@container invitation-permissions (max-width: 51.5rem) {
+  .invitation-permissions__list .roles-access__search-row {
+    margin-top: 0;
+  }
+}
+
+.invitation-permissions__settings .ui-select-field__trigger > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.invitation-permissions__settings .user-access-roles__template {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+}
+
+.invitation-permissions__settings :is(.ui-form-field, .ui-select-field) {
+  min-width: 0;
+}
+
+.invitation-permissions__settings .user-access-roles__template .ui-select-field__trigger {
+  height: auto;
+}
+
+.identity-users-page--inviting .invitation-permissions__settings .ui-select-field__list {
+  background: linear-gradient(var(--glass-hover), var(--glass-hover)), var(--color-bg-elevated);
+  border-color: color-mix(in srgb, var(--color-text) 18%, var(--glass-edge));
+  padding: var(--space-1);
+  max-height: min(16rem, 40dvh);
+  overscroll-behavior: contain;
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 12px 32px var(--glass-shadow);
+}
+
+.identity-users-page--inviting .invitation-permissions__settings .ui-select-field__option {
+  min-height: 2.75rem;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+}
+
+.identity-users-page--inviting .invitation-permissions__settings
+  .ui-select-field__option:is([aria-selected='true'], :hover:not(:disabled), :focus-visible) {
+  background: var(--glass-active);
+  color: var(--glass-active-ink);
+}
+
+.invitation-permissions__settings .ui-form-field:has(.ui-select-field__trigger[aria-expanded='true']) {
+  position: relative;
+  z-index: 3;
+}
+
+.identity-invite-sections > .invitation-permissions:has(.ui-select-field__trigger[aria-expanded='true']) {
+  position: relative;
+  z-index: 2;
+}
+
+.invitation-permissions__settings .invitation-permissions__reset {
+  justify-self: start;
+}
+
+.identity-users-page--inviting .identity-invite-fields--basic {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@container invitation (max-width: 560px) {
+  .identity-users-page--inviting .identity-invite-fields--basic {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.invitation-permissions > h3 {
+  margin: 0 0 var(--space-3);
+}
+
+.invitation-permissions__scopes {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.invitation-permissions__scopes .ui-button {
+  flex-shrink: 0;
+  min-height: 2.25rem;
+  font-size: var(--text-sm);
+  border: 1px solid var(--color-border);
+}
+
+.invitation-permissions__scopes .ui-button[aria-pressed='true'] {
+  background: var(--color-brand-soft);
+  border-color: var(--color-brand);
+  color: var(--color-text);
+}
+
+.invitation-permissions__template-name {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.invitation-permissions .user-access-roles__template {
+  margin-top: 0;
+}
+
+.invitation-permissions .user-access-roles__template > .invitation-permissions__reset {
+  width: auto;
+  height: 2rem;
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.invitation-permissions .invitation-permissions__reset:hover:not(:disabled) {
+  color: var(--color-text);
+}
+
+.invitation-permissions .member-permission-selection {
+  gap: var(--space-3);
+}
+
+@media (max-width: 540px) {
+  .invitation-permissions .user-access-roles__template > .ui-select-field {
+    flex-basis: 100%;
+  }
+
+  .invitation-permissions .user-access-roles__template > .ui-button {
+    width: 100%;
+  }
+}

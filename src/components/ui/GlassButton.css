@@ -1,0 +1,26 @@
+button.ui-button.ui-glass-button {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 1rem;
+  border: 1px solid var(--glass-edge);
+  border-radius: 0.65rem;
+  background: linear-gradient(145deg, var(--glass-hover), transparent), var(--glass-surface);
+  color: var(--color-text);
+  font-family: inherit;
+  font-weight: 500;
+  box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 -1px 0 rgb(255 255 255 / 0.1), 0 2px 8px var(--glass-shadow);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+}
+
+button.ui-button.ui-glass-button:hover:not(:disabled) {
+  background: linear-gradient(145deg, var(--glass-hover), transparent), var(--glass-active);
+  color: var(--glass-active-ink);
+}
+
+button.ui-button.ui-glass-button:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: -2px;
+}

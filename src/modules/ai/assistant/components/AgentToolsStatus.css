@@ -1,0 +1,7 @@
+.ai-agent-tool-details { color: var(--color-text); font-size: var(--text-sm); }
+.ai-agent-tool-details__heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ai-agent-tool-details ul { list-style: none; padding: 0; margin: 12px 0; }
+.ai-agent-tool-details li { padding: 10px 0; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.ai-agent-tool-details li span { color: var(--color-text-muted); margin-right: 8px; }
+.ai-tool-executions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; font-size: 12px; }
+.ai-tool-executions span { border: 1px solid var(--color-border); border-radius: 8px; padding: 4px 8px; }

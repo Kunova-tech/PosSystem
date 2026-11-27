@@ -1,0 +1,159 @@
+.identity-directory-footer .identity-pagination .ui-button {
+  min-width: 2.25rem;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
+}
+.identity-directory-panel .identity-directory-footer {
+  flex-shrink: 0;
+  min-height: 3.5rem;
+  box-sizing: border-box;
+  margin: 0;
+  padding: .4rem var(--space-4);
+  align-items: center;
+  row-gap: .4rem;
+}
+.identity-directory-footer,
+.identity-directory-footer label,
+.identity-directory-footer nav {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+.identity-directory-footer {
+  justify-content: space-between;
+  padding-top: 1rem;
+  margin-top: 1rem;
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+}
+.identity-directory-footer__listing {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+.identity-directory-footer>div,
+.identity-directory-footer>nav {
+  transform: none;
+}
+.identity-directory-footer>nav {
+  flex-wrap: nowrap;
+  margin-left: auto;
+  gap: .5rem;
+}
+.identity-pagination-select {
+  width: 4.25rem;
+  flex-shrink: 0;
+}
+.identity-pagination-select--page {
+  width: 5.5rem;
+}
+.identity-pagination-select .sidebar-select__trigger {
+  min-height: 2.25rem;
+  height: 2.25rem;
+  box-sizing: border-box;
+  padding: .35rem .6rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-muted);
+  font-size: var(--text-xs);
+}
+.identity-pagination-select .sidebar-select__menu {
+  top: auto;
+  bottom: calc(100% + .5rem);
+  min-width: 100%;
+  max-height: min(16rem, 45dvh);
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  padding: .25rem;
+}
+.identity-pagination-select .sidebar-select__option {
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  min-height: 2rem;
+  padding: .4rem .5rem;
+  border-radius: calc(var(--radius-md) - 3px);
+  box-sizing: border-box;
+}
+.identity-pagination-select .sidebar-select__menu::-webkit-scrollbar {
+  width: 6px;
+}
+.identity-pagination-select .sidebar-select__menu::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .identity-pagination-select .sidebar-select__menu {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+  }
+}
+.identity-pagination-select .sidebar-select__option:hover {
+  background: var(--color-bg-muted);
+}
+.identity-pagination-select .sidebar-select__option.is-selected {
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+}
+.identity-directory-footer nav .ui-button {
+  min-height: 2.25rem;
+  height: 2.25rem;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  padding: .35rem .65rem;
+}
+.identity-directory-footer>div,
+  .identity-directory-footer>nav {
+    transform: none;
+  }
+.identity-directory-footer .identity-pagination [aria-current="page"] {
+  color: var(--color-brand);
+  border-color: var(--color-brand);
+  background: var(--color-brand-soft);
+  font-weight: 650;
+}
+.identity-directory-footer .identity-pagination .ui-button:hover:not(:disabled) {
+  color: var(--color-brand);
+  border-color: var(--color-brand);
+}
+.identity-pagination__jump {
+  position: relative;
+}
+.identity-pagination__ellipsis {
+  font-size: .6rem;
+  letter-spacing: .1rem;
+}
+.identity-pagination__jump-arrow {
+  display: none;
+  font-size: 1.15rem;
+}
+.identity-pagination__jump:hover .identity-pagination__ellipsis,
+.identity-pagination__jump:focus-visible .identity-pagination__ellipsis {
+  display: none;
+}
+.identity-pagination__jump:hover .identity-pagination__jump-arrow,
+.identity-pagination__jump:focus-visible .identity-pagination__jump-arrow {
+  display: inline;
+}
+@media (max-width:560px) {
+.identity-directory-footer>.identity-pagination {
+    flex-wrap: wrap;
+    gap: .25rem;
+  }
+.identity-directory-footer .identity-pagination .ui-button {
+    min-width: 1.875rem;
+    height: 2rem;
+    min-height: 2rem;
+    padding: .25rem .4rem;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+.identity-directory-footer .identity-pagination .ui-button {
+    transition: none;
+  }}

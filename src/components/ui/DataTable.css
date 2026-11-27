@@ -1,0 +1,31 @@
+table.ui-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: var(--text-sm);
+}
+
+table.ui-data-table th {
+  padding: 0.75rem 0.65rem;
+  background: var(--color-bg-muted);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+table.ui-data-table.activity-table th {
+  text-transform: uppercase;
+}
+
+table.ui-data-table td {
+  padding: 0.5rem 0.65rem;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  vertical-align: middle;
+}
+
+table.ui-data-table.activity-table td:first-child {
+  padding-left: var(--space-4);
+}

@@ -1,0 +1,187 @@
+/* Shared by employee invitation, edit and view pages. */
+.identity-users-page--inviting {
+  --invite-frame-radius: 1.75rem;
+  --invite-control-radius: 0.85rem;
+}
+
+.identity-users-page--inviting .identity-invite-content {
+  padding: var(--space-4) var(--space-5);
+}
+
+.identity-users-page--inviting .identity-invite-sections {
+  gap: var(--space-4);
+}
+
+.identity-users-page--inviting .identity-invite-content .identity-panel,
+.identity-users-page--inviting .identity-invite-page-footer {
+  background:
+    radial-gradient(ellipse at 0% 0%, rgb(var(--glass-glow-primary) / 0.12), transparent 52%),
+    radial-gradient(ellipse at 100% 100%, rgb(var(--glass-glow-secondary) / 0.1), transparent 48%),
+    var(--glass-surface);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--invite-frame-radius);
+  box-shadow: inset 0 1px 0 var(--glass-highlight),
+    0 12px 36px var(--glass-shadow), 0 2px 6px var(--glass-shadow);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+}
+
+.identity-users-page--inviting .identity-invite-content .identity-panel {
+  min-width: 0;
+  padding: var(--space-5);
+}
+
+.identity-users-page--inviting .identity-panel > h3,
+.identity-users-page--inviting .identity-delivery-heading h3 {
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+.identity-users-page--inviting .identity-invite-fields > .ui-form-field {
+  min-width: 0;
+}
+
+.identity-users-page--inviting :is(.ui-text-field, textarea, .sidebar-select__trigger, .ui-select-field__trigger),
+.identity-users-page--inviting .ui-button--secondary,
+.identity-users-page--inviting .identity-language-toggle {
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--invite-control-radius);
+  background: var(--glass-hover);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 2px 6px var(--glass-shadow);
+}
+
+.identity-users-page--inviting :is(.identity-invite-fields .sidebar-select__trigger, .ui-text-field) {
+  min-height: 2.75rem;
+}
+
+.identity-users-page--inviting textarea {
+  min-height: 6rem;
+  box-sizing: border-box;
+  padding: var(--space-3) var(--space-4);
+}
+
+.identity-users-page--inviting :is(.ui-text-field, textarea, .sidebar-select__trigger, .ui-select-field__trigger):focus-visible {
+  outline: none;
+  border-color: var(--color-border-focus);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+
+.identity-users-page--inviting :is(.ui-text-field--error, [aria-invalid='true']) {
+  border-color: var(--color-danger);
+}
+
+.identity-users-page--inviting :is(.ui-text-field--error, [aria-invalid='true']):focus-visible {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 18%, transparent);
+}
+
+.identity-users-page--inviting :is(.ui-text-field, textarea, .sidebar-select__trigger, .ui-select-field__trigger):disabled {
+  background: var(--glass-hover);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.identity-users-page--inviting :is(.sidebar-select__menu, .ui-select-field__list) {
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-edge);
+  border-radius: 1.1rem;
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 12px 32px var(--glass-shadow);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+}
+
+.identity-users-page--inviting .ui-button {
+  border-radius: var(--invite-control-radius);
+}
+
+.identity-users-page--inviting .ui-button--secondary:hover:not(:disabled),
+.identity-users-page--inviting .identity-company-buttons [aria-pressed='true'],
+.identity-users-page--inviting .roles-access__permission[aria-pressed='true'] {
+  background: var(--glass-active);
+  color: var(--glass-active-ink);
+  border-color: color-mix(in srgb, var(--color-brand) 25%, var(--glass-edge));
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 2px 6px var(--glass-shadow);
+}
+
+.identity-users-page--inviting .identity-company-buttons .ui-button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+[data-theme='dark'] .identity-users-page--inviting .identity-company-buttons [aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-brand) 40%, var(--color-bg-elevated));
+  color: var(--color-text);
+  border-color: var(--color-brand);
+  box-shadow: inset 0 1px 0 var(--glass-highlight),
+    0 0 0 1px color-mix(in srgb, var(--color-brand) 45%, transparent),
+    0 2px 8px var(--glass-shadow);
+}
+
+.identity-users-page--inviting .identity-language-toggle::before {
+  background: var(--glass-active);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+.identity-users-page--inviting .identity-language-toggle button[aria-pressed='true'] {
+  color: var(--glass-active-ink);
+}
+
+.identity-users-page--inviting .roles-access__access-search {
+  background: var(--glass-hover);
+  border-color: var(--glass-edge);
+  border-radius: var(--invite-control-radius);
+}
+
+.identity-users-page--inviting .roles-access__access-search .ui-text-field {
+  min-height: 1.625rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.identity-users-page--inviting .identity-invite-page-footer {
+  margin: 0 var(--space-5) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+}
+
+/* View mode keeps saved values readable while controls remain disabled. */
+.identity-user-detail-page--view :is(.ui-text-field, .sidebar-select__trigger, .ui-select-field__trigger):disabled,
+.identity-user-detail-page--view :is(.identity-company-buttons, .member-permission-selection) .ui-button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.identity-user-detail-page--view :is(.ui-text-field, .sidebar-select__trigger, .ui-select-field__trigger):disabled {
+  color: var(--color-text);
+}
+
+.identity-user-detail-page .roles-access__group {
+  border-bottom-color: var(--glass-table-line);
+}
+
+@container invitation (max-width: 560px) {
+  .identity-users-page--inviting .identity-invite-content {
+    padding: var(--space-3);
+  }
+
+  .identity-users-page--inviting .identity-invite-content .identity-panel {
+    padding: var(--space-4);
+  }
+
+  .identity-users-page--inviting .identity-invite-page-footer {
+    margin: 0 var(--space-3) var(--space-3);
+  }
+
+  .identity-users-page--inviting .identity-invite-page-footer > .ui-button {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .identity-users-page--inviting .identity-invite-content .identity-panel,
+  .identity-users-page--inviting .identity-invite-page-footer,
+  .identity-users-page--inviting :is(.sidebar-select__menu, .ui-select-field__list) {
+    background: var(--color-bg-elevated);
+  }
+}

@@ -1,0 +1,22 @@
+
+.ai-price-sync-dialog {box-sizing:border-box;width:min(1200px,calc(100vw - 2rem));max-width:none;max-height:calc(100dvh - 2rem);padding:0;margin:auto;overflow:auto;border:1px solid var(--glass-edge);border-radius:1.25rem;background:var(--color-bg-elevated);color:var(--color-text);font-size:var(--text-sm);box-shadow:0 24px 80px rgb(0 0 0 / 30%)}
+.ai-price-sync-dialog[open] {display:block}
+.ai-price-sync-dialog::backdrop {background:rgb(5 8 18 / 55%);backdrop-filter:blur(5px)}
+.ai-price-sync-dialog-header {display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.25rem;border-bottom:1px solid var(--glass-edge);background:linear-gradient(120deg,var(--glass-hover),transparent)}
+.ai-price-sync-dialog-header h2 {margin:0;font-size:1rem}
+.ai-price-sync-dialog-header p {margin:.35rem 0 0;color:var(--color-text-muted);line-height:1.5}
+.ai-price-sync-dialog-body {min-width:0;min-height:min(380px,calc(100dvh - 10rem));padding:0 1.25rem 1rem}
+.ai-price-sync-empty {display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:250px;padding:1.5rem;text-align:center;gap:.5rem;box-sizing:border-box}
+.ai-price-sync-empty p {margin:0;font-weight:600}
+.ai-price-sync-empty span {max-width:30rem;color:var(--color-text-muted);font-size:var(--text-xs);line-height:1.6}
+.ai-price-sync-history-note {font-size:.8rem;color:var(--color-text-muted);cursor:help;margin-left:.35rem}
+.ai-price-sync-dialog .ui-button {border-radius:.7rem}
+.ai-price-sync-dialog,.ai-price-sync-dialog * {scrollbar-width:thin;scrollbar-color:rgb(100 116 139 / 58%) transparent}
+@supports selector(::-webkit-scrollbar) {
+.ai-price-sync-dialog,.ai-price-sync-dialog * {scrollbar-width:auto}
+.ai-price-sync-dialog::-webkit-scrollbar,.ai-price-sync-dialog *::-webkit-scrollbar {width:6px;height:6px}
+.ai-price-sync-dialog::-webkit-scrollbar-track,.ai-price-sync-dialog *::-webkit-scrollbar-track {background:transparent}
+.ai-price-sync-dialog::-webkit-scrollbar-thumb,.ai-price-sync-dialog *::-webkit-scrollbar-thumb {border-radius:999px;background:rgb(100 116 139 / 58%)}
+.ai-price-sync-dialog::-webkit-scrollbar-thumb:hover,.ai-price-sync-dialog *::-webkit-scrollbar-thumb:hover {background:rgb(71 85 105 / 72%)}
+.ai-price-sync-dialog::-webkit-scrollbar-button,.ai-price-sync-dialog *::-webkit-scrollbar-button {display:none;width:0;height:0}
+}

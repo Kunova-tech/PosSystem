@@ -1,0 +1,219 @@
+/* ---------------------------------------------------------------------------
+   SidebarSelect — compact dropdown used across the app (Knowledge, Agents,
+   Settings, AI Assistant).
+
+   Popover is styled here, not per-page, so it renders the same everywhere.
+   Row height matches the model picker (2rem) so both lists line up.
+
+   Colours use the sidebar theme variables where they exist, falling back to
+   the base design tokens. That way the composer's compact variant (which
+   overrides --sidebar-*) picks up its own palette without a page-specific
+   stylesheet.
+   --------------------------------------------------------------------------- */
+
+.ai-price-sync-select {
+  position: relative;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.ai-price-sync-select__label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--sidebar-muted, var(--color-text-muted));
+}
+
+/* --- trigger -------------------------------------------------------------- */
+
+.ai-price-sync-select__trigger {
+  width: 100%;
+  min-height: 2.35rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.65rem 0.4rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.8rem;
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
+}
+
+.ai-price-sync-select__trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ai-price-sync-select__trigger:hover:not(:disabled),
+.ai-price-sync-select__trigger.is-open:not(:disabled) {
+  border-color: var(--color-brand);
+  background: var(--color-bg-muted);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+
+.ai-price-sync-select__value {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.ai-price-sync-select__chevron {
+  display: grid;
+  place-items: center;
+  width: 0.9rem;
+  height: 0.9rem;
+  flex-shrink: 0;
+  /* Down-chevron sits rotated 90° to point right when closed. */
+  color: var(--sidebar-muted, var(--color-text-muted));
+  transform: rotate(90deg);
+  transition: transform 0.18s ease;
+}
+
+.ai-price-sync-select__chevron svg {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+.ai-price-sync-select__trigger.is-open .ai-price-sync-select__chevron {
+  /* Flip to point down when the popover is open. */
+  transform: rotate(-90deg);
+  color: var(--sidebar-active-ink, var(--color-brand));
+}
+
+/* --- popover -------------------------------------------------------------- */
+
+.ai-price-sync-select__menu {
+  position: absolute;
+  z-index: 40;
+  margin: 0;
+  padding: 0.3rem;
+  list-style: none;
+  min-width: 12rem;
+  max-width: 24rem;
+  /* Same 6-row cap as the model picker: 6 × 2rem + 2 × 0.2rem = 12.4rem. */
+  max-height: 12.4rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
+.ai-price-sync-select__menu li {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* --- options -------------------------------------------------------------- */
+
+.ai-price-sync-select__option {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  /* Match the model picker's row height exactly. */
+  min-height: 2rem;
+  padding: 0 0.7rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--sidebar-ink, var(--color-text));
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ai-price-sync-select__option:hover {
+  background: var(--sidebar-hover, var(--color-bg-muted));
+}
+
+.ai-price-sync-select__option:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: -2px;
+}
+
+/*
+ * Selected: restrained — muted background, brand text, thin left rail.
+ * One rule covers both the class and the ARIA state so the visible
+ * selection is correct whether the consumer sets `is-selected` or
+ * `aria-selected`.
+ */
+.ai-price-sync-select__option.is-selected,
+.ai-price-sync-select__option[aria-selected='true'] {
+  background: var(--sidebar-active, var(--color-brand-soft));
+  color: var(--sidebar-active-ink, var(--color-brand));
+  font-weight: 650;
+  box-shadow: inset 2px 0 0 var(--color-brand);
+}
+
+/* --- two-line variant (option with `hint`) -------------------------------- */
+
+.ai-price-sync-select__option.has-hint {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.05rem;
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
+  min-height: 2.6rem;
+}
+
+.ai-price-sync-select__option-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ai-price-sync-select__option-hint {
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--color-text-muted);
+  line-height: 1.35;
+}
+
+.ai-price-sync-select__option.is-selected .ai-price-sync-select__option-hint {
+  color: var(--color-brand);
+  opacity: 0.85;
+}
+
+/* --- scrollbar ------------------------------------------------------------ */
+
+.ai-price-sync-select__option-row { display: flex; align-items: stretch; gap: 2px; min-width: 0; }
+.ai-price-sync-select__option-row > .ai-price-sync-select__option { flex: 1; min-width: 0; }
+.ai-price-sync-select__option-row .ai-price-sync-select__option-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.ai-price-sync-select__option-info { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 2rem; width: 2rem; min-height: 2rem; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--sidebar-muted, var(--color-text-muted)); cursor: pointer; }
+.ai-price-sync-select__option-info svg { width: 15px; height: 15px; }
+.ai-price-sync-select__option-info:hover { background: var(--sidebar-hover, var(--color-bg-muted)); color: var(--sidebar-ink, var(--color-text)); }
+.ai-price-sync-select__option-info:focus-visible { outline: 2px solid var(--color-brand); outline-offset: -2px; background:var(--color-bg-muted);color:var(--color-text); }
+
+.ai-price-sync-select__menu::-webkit-scrollbar {
+  width: 8px;
+}
+
+.ai-price-sync-select__menu::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 999px;
+}
+
+.ai-price-sync-select__menu::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ai-price-sync-select--portal { position:fixed; inset:0; pointer-events:none; z-index:200; }
+.ai-price-sync-select--portal .ai-price-sync-select__menu { pointer-events:auto; }
+.ai-price-sync-select__trigger { min-height:2.25rem; border-radius:.65rem; background:var(--glass-surface); border-color:var(--glass-edge); box-shadow:inset 0 1px 0 var(--glass-highlight); }

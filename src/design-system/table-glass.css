@@ -1,0 +1,161 @@
+/* One material across directory, activity and AI console tables. Keep scroll
+   containers and menus unclipped; only the visible frame gets rounded corners. */
+:is(table.ui-data-table, table.identity-table, table.console-table) {
+  box-sizing: content-box;
+}
+
+
+
+.ui-table-panel.ui-table-panel {
+  background:
+    radial-gradient(ellipse at 0% 0%, rgb(var(--glass-glow-primary) / 0.12), transparent 52%),
+    radial-gradient(ellipse at 100% 100%, rgb(var(--glass-glow-secondary) / 0.1), transparent 48%),
+    var(--glass-surface);
+  border: 1px solid var(--glass-edge);
+  border-radius: 1.75rem;
+  box-shadow: inset 0 1px 0 var(--glass-highlight),
+    0 12px 36px var(--glass-shadow), 0 2px 6px var(--glass-shadow);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+}
+
+.ui-table-panel .ui-table-panel__header {
+  border-color: var(--glass-table-line);
+  border-radius: 1.75rem 1.75rem 0 0;
+  background: transparent;
+}
+
+:is(.ui-table-panel, .identity-table-wrap, .console-table-wrap)
+  :is(table.ui-data-table, table.identity-table, table.console-table) thead th {
+  background: linear-gradient(var(--glass-hover), transparent), var(--glass-table-head);
+  color: var(--glass-muted);
+  border-bottom: 1px solid var(--glass-table-line);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+:is(.ui-table-panel, .identity-table-wrap, .console-table-wrap)
+  :is(table.ui-data-table, table.identity-table, table.console-table) td {
+  border-bottom-color: var(--glass-table-line);
+}
+
+:is(.ui-table-panel, .identity-table-wrap, .console-table-wrap)
+  :is(table.ui-data-table, table.identity-table, table.console-table) tbody tr {
+  transition: background-color 160ms ease;
+}
+
+:is(.ui-table-panel, .identity-table-wrap, .console-table-wrap)
+  :is(table.ui-data-table, table.identity-table, table.console-table) tbody tr:hover {
+  background: var(--glass-table-hover);
+}
+
+:is(.ui-table-panel, .identity-table-wrap, .console-table-wrap)
+  :is(table.ui-data-table, table.identity-table, table.console-table) tbody tr.is-selected {
+  background: var(--glass-active);
+  box-shadow: inset 3px 0 0 var(--color-brand);
+}
+
+.ui-table-panel .identity-directory-footer {
+  border-top-color: var(--glass-table-line);
+  border-radius: 0 0 1.75rem 1.75rem;
+  background: var(--glass-hover);
+}
+
+.ui-table-panel .identity-directory-footer .identity-pagination .ui-button,
+.ui-table-panel .identity-pagination-select .sidebar-select__trigger,
+.ui-table-panel .ui-table-toolbar__search:not(:has(> .ui-search-field)),
+.ui-table-panel .ui-table-toolbar .sidebar-select__trigger,
+.ui-table-panel .ui-table-toolbar .ui-button--secondary {
+  border: 1px solid var(--glass-edge);
+  border-radius: 0.85rem;
+  background: var(--glass-hover);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 2px 6px var(--glass-shadow);
+}
+
+.ui-table-panel .identity-directory-footer .identity-pagination [aria-current='page'] {
+  background: var(--glass-active);
+  color: var(--glass-active-ink);
+  border-color: color-mix(in srgb, var(--color-brand) 25%, var(--glass-edge));
+}
+
+.ui-table-panel .identity-directory-footer .identity-pagination .ui-button:hover:not(:disabled) {
+  background: var(--glass-active);
+  color: var(--glass-active-ink);
+  border-color: var(--glass-edge);
+}
+
+.ui-table-panel .ui-table-header-filter__menu,
+.ui-table-panel .identity-pagination-select .sidebar-select__menu,
+.ui-table-panel .ui-table-toolbar .sidebar-select__menu {
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-edge);
+  border-radius: 1.1rem;
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 12px 32px var(--glass-shadow);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+}
+
+/* Body controls only: sorting and filtering buttons in thead stay unchanged.
+   Preserve existing dimensions and status colours, including compact icon buttons. */
+:is(table.ui-data-table, table.identity-table, table.console-table) > tbody
+  button:where(:not(.row-menu__item):not(.directory-design-created):not([role='menuitem']):not([role='switch'])) {
+  border: 1px solid var(--glass-edge);
+  border-radius: 0.85rem;
+  background: linear-gradient(145deg, var(--glass-hover), transparent), var(--glass-hover);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 2px 6px var(--glass-shadow);
+  transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+:is(table.ui-data-table, table.identity-table, table.console-table) > tbody
+  button:where(:not(.row-menu__item):not(.directory-design-created):not([role='menuitem']):not([role='switch'])):hover:not(:disabled) {
+  background: linear-gradient(145deg, var(--glass-hover), transparent), var(--glass-active);
+  border-color: color-mix(in srgb, var(--color-brand) 25%, var(--glass-edge));
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 3px 10px var(--glass-shadow);
+}
+
+:is(table.ui-data-table, table.identity-table, table.console-table) > tbody
+  button:is(.ui-button--primary, .ui-button--danger, .console-icon-button--danger) {
+  color: var(--glass-active-ink);
+  background: linear-gradient(145deg, var(--glass-hover), transparent), var(--glass-active);
+}
+
+:is(table.ui-data-table, table.identity-table, table.console-table) > tbody
+  button:is(.ui-button--danger, .console-icon-button--danger),
+:is(table.ui-data-table, table.identity-table, table.console-table) > tbody
+  button:is(.ui-button--danger, .console-icon-button--danger):hover:not(:disabled) {
+  color: var(--color-danger);
+  border-color: color-mix(in srgb, var(--color-danger) 25%, var(--glass-edge));
+  background: linear-gradient(145deg, var(--glass-hover), transparent),
+    color-mix(in srgb, var(--color-danger) 10%, var(--glass-hover));
+}
+
+:is(table.ui-data-table, table.identity-table, table.console-table) > tbody button:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+:is(table.ui-data-table, table.identity-table, table.console-table) > tbody .row-menu__list {
+  border: 1px solid var(--glass-edge);
+  border-radius: 1.1rem;
+  background: var(--glass-surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 12px 32px var(--glass-shadow);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ui-table-panel.ui-table-panel,
+  .ui-table-panel .ui-table-header-filter__menu,
+  .ui-table-panel .identity-pagination-select .sidebar-select__menu,
+  .ui-table-panel .ui-table-toolbar .sidebar-select__menu,
+  :is(table.ui-data-table, table.identity-table, table.console-table) > tbody .row-menu__list {
+    background: var(--color-bg-elevated);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(table.ui-data-table, table.identity-table, table.console-table) > tbody button,
+  :is(.ui-table-panel, .identity-table-wrap, .console-table-wrap)
+    :is(table.ui-data-table, table.identity-table, table.console-table) tbody tr {
+    transition: none;
+  }
+}

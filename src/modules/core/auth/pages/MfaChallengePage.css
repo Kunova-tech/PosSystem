@@ -1,0 +1,44 @@
+.login-experience .mfa-challenge {
+  gap: 1.25rem;
+}
+
+.login-experience .mfa-challenge .ui-form-field__label {
+  font-size: .95rem;
+  font-weight: 600;
+}
+
+.login-experience .mfa-challenge .ui-form-field__hint {
+  color: var(--login-muted);
+  font-size: .9rem;
+}
+
+.login-experience .mfa-challenge__back {
+  align-self: center;
+  margin: 0;
+  color: var(--login-muted);
+  font-size: .8rem;
+  font-weight: 650;
+  text-decoration: none;
+  text-underline-offset: .15em;
+}
+
+.login-experience .mfa-challenge__back:hover {
+  color: var(--color-brand);
+  text-decoration: underline;
+}
+
+.login-experience .mfa-challenge > .ui-button--primary {
+  box-sizing: border-box;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  padding: .5rem 1rem;
+  border-radius: .8rem;
+  font-size: var(--text-sm);
+}
+
+.login-experience .mfa-challenge > .ui-button--primary:disabled {
+  opacity: 1;
+  background: var(--glass-active);
+  border-color: var(--glass-edge);
+  color: var(--glass-muted);
+}

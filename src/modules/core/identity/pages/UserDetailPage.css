@@ -1,0 +1,171 @@
+.user-access-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }
+
+.identity-user-detail-page .user-save-report {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+  scroll-margin-block: var(--space-5);
+}
+
+.user-save-report__header { display: flex; align-items: center; gap: var(--space-3); }
+.user-save-report__header h3 { margin: 0; font-size: var(--text-md); }
+.user-save-report__header p { margin: var(--space-1) 0 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+.user-save-report__symbol {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+  color: var(--color-warning);
+}
+.user-save-report__symbol svg { width: 1.25rem; height: 1.25rem; }
+.user-save-report__items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-3);
+}
+.user-save-report__item {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-md);
+  background: var(--glass-hover);
+}
+.user-save-report__item--saved { --save-status-color: var(--color-success); }
+.user-save-report__item--failed { --save-status-color: var(--color-danger); }
+.user-save-report__item--pending { --save-status-color: var(--color-text-muted); }
+.user-save-report__status { display: flex; align-items: center; gap: var(--space-2); color: var(--save-status-color); font-size: var(--text-xs); font-weight: 600; }
+.user-save-report__status svg { width: 1rem; height: 1rem; flex-shrink: 0; }
+.user-save-report__item p { margin: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.user-save-report__item small, .user-save-report__hint { color: var(--color-text-muted); font-size: var(--text-xs); line-height: 1.5; overflow-wrap: anywhere; }
+.user-save-report__hint { margin: 0; }
+.user-save-report__link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--glass-active-ink);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  cursor: pointer;
+}
+.user-save-report__link:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 3px; border-radius: var(--radius-sm); }
+
+/* Glass panels form stacking contexts; lift the panel while its picker is open. */
+.identity-user-detail-page .identity-invite-fields .ui-select-field__trigger {
+  box-sizing: border-box;
+  height: 2.875rem;
+  min-height: 2.875rem;
+}
+
+.identity-user-detail-page .identity-invite-fields .ui-select-field__trigger > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.identity-user-detail-page .identity-invite-content .identity-panel:has(.ui-select-field__trigger[aria-expanded='true']) {
+  position: relative;
+  z-index: 3;
+}
+
+.identity-user-detail-page .identity-invite-fields .ui-form-field:has(.ui-select-field__trigger[aria-expanded='true']) {
+  position: relative;
+  z-index: 2;
+}
+
+.identity-user-detail-page .identity-invite-fields .ui-select-field__list {
+  background: linear-gradient(var(--glass-hover), var(--glass-hover)), var(--color-bg-elevated);
+  border-color: color-mix(in srgb, var(--color-text) 18%, var(--glass-edge));
+  max-height: min(18rem, 40dvh);
+  overscroll-behavior: contain;
+  padding: var(--space-1);
+}
+
+.identity-user-detail-page .identity-invite-fields .ui-select-field__option {
+  min-height: 2.75rem;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+}
+
+.identity-user-detail-page .identity-invite-content .identity-invite-fields .ui-select-field__list .ui-select-field__option:is([aria-selected='true'], :hover, :focus-visible):not(:disabled) {
+  background: var(--glass-active);
+  color: var(--glass-active-ink);
+}
+.user-access-heading > span { color: var(--color-text-muted); font-size: var(--text-sm); }
+.identity-user-detail-page .user-access-roles { margin-top: var(--space-3); }
+.identity-user-detail-page .user-mfa-requirement { margin-top: var(--space-3); }
+.identity-user-detail-page .user-access-entities { margin-top: var(--space-3); }
+.user-access-entities h4 { margin: var(--space-3) 0 var(--space-2); font-size: var(--text-sm); }
+.user-access-roles > .user-access-roles__description { margin: var(--space-2) 0 var(--space-3); }
+.identity-user-detail-page .user-edit-footer { justify-content: space-between; gap: var(--space-4); z-index: 2; }
+.user-edit-footer__summary { display: grid; gap: var(--space-1); min-width: 0; font-size: var(--text-sm); }
+.user-edit-footer__summary strong { font-weight: 600; }
+.user-edit-footer__summary > span { color: var(--color-text-muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.user-edit-footer__summary .user-edit-footer__error { color: var(--color-danger); }
+.user-edit-footer__actions { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; flex-shrink: 0; }
+.user-edit-footer__spinner { width: 1rem; height: 1rem; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: user-edit-saving .75s linear infinite; }
+@keyframes user-edit-saving { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .user-edit-footer__spinner { animation: none; } }
+@media (max-width: 600px) {
+  .identity-user-detail-page .user-edit-footer { flex-wrap: wrap; padding: var(--space-3) var(--space-4); }
+  .user-edit-footer__summary { flex-basis: 100%; }
+  .user-edit-footer__actions { width: 100%; }
+  .user-edit-footer__actions .ui-button { flex: 1; }
+}
+.user-access-roles__template {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.user-access-roles__template > .ui-button,
+.user-access-roles__template .ui-select-field__trigger {
+  height: 2.75rem;
+  min-height: 2.75rem;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+.user-access-roles__template small {
+  flex-basis: 100%;
+  color: var(--color-text-muted);
+}
+
+.user-access-roles__template > .ui-select-field {
+  flex: 0 1 24rem;
+  width: 100%;
+  min-width: min(100%, 16rem);
+}
+
+.user-access-roles__template .ui-select-field__trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-access-roles__template .ui-select-field__option {
+  overflow-wrap: break-word;
+}
+
+.member-permission-selection {
+  display: grid;
+  gap: var(--space-3);
+}
+
+
+
+.member-permission-selection .roles-access__groups { padding: 0; }
+.member-permission-selection .roles-access__access-search { margin-top: 0; }

@@ -1,0 +1,122 @@
+# PosSystem backend
+
+Independent Spring Boot skeleton following aiosnova's `server/` Maven layout,
+Java 21 and Spring Boot 4.1.1. No original backend business code, database,
+credentials, AI services, migrations or authentication have been copied.
+
+## Local execution
+
+From `server/` in PowerShell (JDK 21 required):
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+In a second terminal:
+
+```powershell
+curl.exe http://127.0.0.1:8081/api/health
+curl.exe http://127.0.0.1:8081/actuator/health
+```
+
+Package and test:
+
+```powershell
+.\mvnw.cmd verify
+java -jar target/possystem-server.jar
+```
+
+Endpoints:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `/api/health` | Service identity, status and deployed commit |
+| `/actuator/health` | Spring Boot health |
+
+The server binds to `127.0.0.1:8081`, avoiding the existing aiosnova backend on
+8080. All business APIs are currently unimplemented. Frontend mock login/data
+remain enabled; adding this server does not implement real authentication.
+
+## First EC2 setup (Amazon Linux 2023, ARM64)
+
+Use the same reachable EC2 public host and SSH key as the existing frontend
+workflow. This workflow uses SSH, not a self-hosted runner.
+
+1. From Windows PowerShell, copy the setup files (replace the key path and host):
+
+   ```powershell
+   scp -i "C:\path\ec2.pem" -r deploy ec2-user@EC2_PUBLIC_IP:/home/ec2-user/possystem-deploy
+   ```
+
+2. On EC2:
+
+   ```bash
+   sudo bash /home/ec2-user/possystem-deploy/setup-backend.sh
+   ```
+
+   This installs Corretto 21, creates runtime user `posbackend`, prepares
+   `/opt/possystem-backend/releases`, installs a systemd service and permits
+   `posdeploy` to restart only this backend service through passwordless sudo.
+   Existing `/etc/possystem/backend.env` is preserved. The service is enabled
+   for boot but starts only when the first JAR is deployed.
+
+3. Confirm GitHub repository Actions secrets:
+
+   | Secret | Value |
+   | --- | --- |
+   | `EC2_HOST` | EC2 public hostname or IP, reachable by the GitHub runner |
+   | `EC2_USER` | `posdeploy` |
+   | `EC2_SSH_KEY` | Complete unencrypted private deployment key |
+   | `EC2_KNOWN_HOSTS` | Verified EC2 SSH host key record |
+
+   The matching public deployment key must be in
+   `/home/posdeploy/.ssh/authorized_keys`. Keep the existing frontend deployment
+   connection settings if they already work. No port 8081 inbound rule is needed.
+
+4. After EC2 setup, add repository Actions **variable**
+   `BACKEND_DEPLOY_ENABLED` with value `true` (not a secret).
+
+5. Commit `server/`, `deploy/`, `.gitattributes` and
+   `.github/workflows/deploy-backend.yml`, then push to main. The backend workflow
+   runs tests, packages a JAR, uploads it over SSH, atomically switches the release,
+   restarts the service and checks that health reports the expected commit.
+   Pull requests only build/test. Deployment is skipped until the variable is true.
+   For a retry, run the whole workflow to create a fresh release ID.
+
+6. On EC2, verify:
+
+   ```bash
+   sudo systemctl status possystem-backend --no-pager
+   curl -f http://127.0.0.1:8081/api/health
+   sudo journalctl -u possystem-backend -n 100 --no-pager
+   ```
+
+## Nginx API routing
+
+Back up `/etc/nginx/conf.d/possystem.conf`. Insert the contents of
+`deploy/nginx-api.conf.example` **inside the existing HTTPS server block** for
+`possystem.aiosnova.com`. Do not replace the whole file or remove Certbot settings.
+Then:
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+curl -f --resolve possystem.aiosnova.com:443:127.0.0.1 https://possystem.aiosnova.com/api/health
+```
+
+The `/api/` prefix is preserved by `proxy_pass`, and other frontend routes retain
+the existing SPA fallback. The backend Actuator is not exposed by this snippet.
+
+The frontend's MSW handlers still intercept its mock APIs. Implement real business
+APIs and migrate their frontend handlers before turning mock mode off. An external
+`/api/health` request can verify the backend independently of MSW.
+
+## Failure handling
+
+If a deployment fails after switching releases, the script restores the previous
+JAR symlink and attempts to restart it. A first deployment has no previous JAR;
+inspect the journal and fix/redeploy. This is a single-process restart, so a brief
+API interruption is expected. Database rollback is outside this skeleton.
+
+The frontend and backend workflows are independent. A backend deployment does
+not roll back the frontend. Old JAR releases and upload files are retained and
+need periodic cleanup. Environment values live on EC2, not in GitHub artifacts.

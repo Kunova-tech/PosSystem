@@ -1,0 +1,26 @@
+[Unit]
+Description=PosSystem Spring Boot backend
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=posbackend
+Group=posbackend
+WorkingDirectory=/opt/possystem-backend
+EnvironmentFile=/etc/possystem/backend.env
+EnvironmentFile=-/opt/possystem-backend/current/release.env
+ExecStart=/usr/lib/jvm/java-21-amazon-corretto/bin/java -Xms128m -Xmx384m -jar /opt/possystem-backend/current/server.jar
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+SuccessExitStatus=143
+UMask=0022
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

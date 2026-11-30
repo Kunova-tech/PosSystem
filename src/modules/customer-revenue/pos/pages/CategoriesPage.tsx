@@ -11,6 +11,7 @@ type Category = {
   id: string
   name: string
   code: string
+  itemPrefix: string
   description: string
   parentId: string | null
   color: string
@@ -32,7 +33,7 @@ const seedCategories: Category[] = [
   { id: 'cat-9', name: 'Retail', code: 'RETL-001', description: 'Retail products and merchandise', parentId: null, color: '#8472c4', icon: '🛍️', products: 0, status: 'active', updated: 'Oct 28, 2026' },
   { id: 'cat-10', name: 'Merchandise', code: 'RETL-002', description: 'Branded goods and reusable items', parentId: 'cat-9', color: '#8472c4', icon: '🎁', products: 12, status: 'active', updated: 'Oct 28, 2026' },
   { id: 'cat-11', name: 'Seasonal Specials', code: 'SEAS-001', description: 'Limited-time menu items', parentId: null, color: '#c66583', icon: '✨', products: 7, status: 'inactive', updated: 'Oct 20, 2026' },
-]
+].map(category => ({ ...category, status: category.status as Category['status'], itemPrefix: category.code.split('-')[0] }))
 
 type DropPlacement = 'before' | 'inside' | 'after'
 type CategoryRow = { category: Category; depth: number; hasChildren: boolean }
@@ -97,7 +98,7 @@ function buildVisibleRows(categories: Category[], query: string, status: 'all' |
     let anyVisible = false
     siblings.forEach(category => {
       const children = categories.filter(child => child.parentId === category.id)
-      const matchesText = `${category.name} ${category.code} ${category.description}`.toLowerCase().includes(normalized)
+      const matchesText = `${category.name} ${category.code} ${category.description} ${category.itemPrefix}`.toLowerCase().includes(normalized)
       const matchesStatus = status === 'all' || category.status === status
       const ownMatch = matchesText && matchesStatus
       const childStart = rows.length
@@ -122,6 +123,7 @@ export function CategoriesPage() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
+  const [itemPrefix, setItemPrefix] = useState('')
   const [description, setDescription] = useState('')
   const [formError, setFormError] = useState('')
   const [parentId, setParentId] = useState('')
@@ -153,6 +155,7 @@ export function CategoriesPage() {
     setEditingId(null)
     setName('')
     setCode('')
+    setItemPrefix('')
     setDescription('')
     setParentId('')
     setFormError('')
@@ -177,6 +180,7 @@ export function CategoriesPage() {
         ...category,
         name: trimmedName,
         code: code.trim() || category.code,
+        itemPrefix: itemPrefix.trim(),
         description: description.trim() || 'No description added',
         parentId: selectedParentId,
         updated: 'Just now',
@@ -186,6 +190,7 @@ export function CategoriesPage() {
         id: `cat-${Date.now()}`,
         name: trimmedName,
         code: code.trim() || `CAT-${String(current.length + 1).padStart(3, '0')}`,
+        itemPrefix: itemPrefix.trim(),
         description: description.trim() || 'No description added',
         parentId: selectedParentId,
         color: '#7c73ff',
@@ -268,11 +273,13 @@ export function CategoriesPage() {
         filters={<SidebarSelect id="pos-category-status" label="Status" value={status} onChange={value => setStatus(value as typeof status)} options={[{ value: 'all', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} />}
         actions={<Button onClick={openCreate}><IconPlus /> Add category</Button>}
       />
-      <p className="pos-categories__drag-hint">Drag a category to reorder it, or drop it in the center of another category to nest it. Categories can be nested as deeply as needed.</p>
+      <div className="pos-categories__drag-hint">
+        Drag categories up or down to choose which appears first. Drop above or below a category to set its position, or in the center to make it a subcategory.
+      </div>
       {dragMessage ? <p className="pos-categories__drag-error" role="status">{dragMessage}</p> : null}
       <div className="pos-categories__table-wrap">
         <table className="pos-categories__table">
-          <thead><tr><th>Category</th><th>Products</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <thead><tr><th scope="col">Category</th><th scope="col">Category code</th><th scope="col">Category description</th><th scope="col">Item prefix</th><th scope="col">Products</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>{visibleRows.map(({ category, depth, hasChildren }) => <tr
             key={category.id}
             draggable
@@ -298,11 +305,14 @@ export function CategoriesPage() {
             <td><div className="pos-categories__category" style={{ '--category-depth': depth } as CSSProperties}>
               <span className="pos-categories__drag-handle" title="Drag to move" aria-hidden="true">⠿</span>
               {hasChildren ? <button type="button" className={`pos-categories__tree-toggle${expandedIds.has(category.id) || query ? ' is-expanded' : ''}`} aria-label={`${expandedIds.has(category.id) ? 'Collapse' : 'Expand'} ${category.name}`} onClick={() => setExpandedIds(current => { const next = new Set(current); if (next.has(category.id)) next.delete(category.id); else next.add(category.id); return next })}>›</button> : <span className="pos-categories__tree-spacer" />}
-              <span className="pos-categories__category-icon" style={{ '--category-color': category.color } as CSSProperties}>{category.icon}</span><span><strong>{category.name}</strong><small><em className="pos-categories__level">{depth === 0 ? 'Parent' : depth === 1 ? 'Child' : `Level ${depth + 1}`}</em>{category.description}</small></span>
+              <span className="pos-categories__category-icon" style={{ '--category-color': category.color } as CSSProperties}>{category.icon}</span><span><strong>{category.name}</strong><small><em className="pos-categories__level">{depth === 0 ? 'Parent' : depth === 1 ? 'Child' : `Level ${depth + 1}`}</em></small></span>
             </div></td>
+            <td><span className="pos-categories__code">{category.code}</span></td>
+            <td className="pos-categories__description">{category.description}</td>
+            <td>{category.itemPrefix ? <span className="pos-categories__code">{category.itemPrefix}</span> : '—'}</td>
             <td><span className="pos-categories__products">{productCountFor(category.id)}<small> items</small></span></td>
             <td><button type="button" className={`pos-categories__status pos-categories__status--${category.status}`} onClick={() => toggleStatus(category.id)} aria-label={`Set ${category.name} ${category.status === 'active' ? 'inactive' : 'active'}`}>{category.status === 'active' ? 'Active' : 'Inactive'}</button></td>
-            <td><div className="pos-categories__actions"><button type="button" className="pos-categories__view-products" onClick={event => { event.stopPropagation(); setSelectedCategoryId(category.id) }} aria-label={`View products in ${category.name}`}><IconEye /><span>View</span></button><button type="button" aria-label={`Edit ${category.name}`} onClick={event => { event.stopPropagation(); setEditingId(category.id); setName(category.name); setCode(category.code); setDescription(category.description); setParentId(category.parentId ?? ''); setFormError(''); setDialogOpen(true) }}><IconPencil /></button><button type="button" aria-label={`Delete ${category.name}`} onClick={event => { event.stopPropagation(); removeCategory(category.id) }}><IconTrash /></button></div></td>
+            <td><div className="pos-categories__actions"><button type="button" className="pos-categories__view-products" onClick={event => { event.stopPropagation(); setSelectedCategoryId(category.id) }} aria-label={`View products in ${category.name}`}><IconEye /><span>View</span></button><button type="button" aria-label={`Edit ${category.name}`} onClick={event => { event.stopPropagation(); setEditingId(category.id); setName(category.name); setCode(category.code); setItemPrefix(category.itemPrefix); setDescription(category.description); setParentId(category.parentId ?? ''); setFormError(''); setDialogOpen(true) }}><IconPencil /></button><button type="button" aria-label={`Delete ${category.name}`} onClick={event => { event.stopPropagation(); removeCategory(category.id) }}><IconTrash /></button></div></td>
           </tr>)}</tbody>
         </table>
         {visibleRows.length === 0 ? <div className="pos-categories__empty"><span>⌕</span><strong>No categories found</strong><p>Try another search or change the status filter.</p></div> : null}
@@ -337,6 +347,7 @@ export function CategoriesPage() {
         <form onSubmit={saveCategory}>
           <label className="pos-categories__field"><span>Category name <b>*</b></span><TextField autoFocus value={name} onChange={event => { setName(event.target.value); setFormError('') }} placeholder="e.g. Seasonal drinks" hasError={Boolean(formError)} />{formError ? <small className="pos-categories__error">{formError}</small> : null}</label>
           <label className="pos-categories__field"><span>Category code</span><TextField value={code} onChange={event => setCode(event.target.value)} placeholder="e.g. BEV-010" /></label>
+          <label className="pos-categories__field"><span>Item prefix <small>Optional</small></span><TextField value={itemPrefix} onChange={event => setItemPrefix(event.target.value)} placeholder="e.g. BEV" /></label>
           <label className="pos-categories__field"><span>Parent category <small>Optional</small></span><select value={parentId} onChange={event => setParentId(event.target.value)}><option value="">None — top-level category</option>{categories.filter(category => category.id !== editingId && !(editingId && getDescendantIds(editingId, categories).has(category.id))).map(category => <option key={category.id} value={category.id}>{'— '.repeat(getDepth(category.id, categories))}{category.name}</option>)}</select></label>
           <label className="pos-categories__field"><span>Description <small>Optional</small></span><textarea rows={3} value={description} onChange={event => setDescription(event.target.value)} placeholder="What products belong in this category?" /></label>
           <div className="pos-categories__dialog-actions"><Button variant="secondary" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit">Save category</Button></div>

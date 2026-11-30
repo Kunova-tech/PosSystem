@@ -1,0 +1,47 @@
+package com.possystem.category;
+
+import java.net.URI;
+import java.util.List;
+import jakarta.validation.Valid;
+
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+
+
+@RestController
+@RequestMapping ("/api/companies/{companyId}/categories")
+public class CategoryController {
+    private final CategoryService service;
+
+    public CategoryController(CategoryService service){
+        this.service = service;
+    }
+
+    @GetMapping
+    public List<Category> findAll(@PathVariable("companyId") Long companyId) {
+        return service.findAll(companyId);
+    }
+
+    @GetMapping("/{id}")
+    public Category findById(@PathVariable("companyId") Long companyId, @PathVariable("id") Long id) {
+        return service.findById(companyId, id);
+    }
+
+    @PostMapping
+    public ResponseEntity<Category> create(@PathVariable("companyId") Long companyId, @Valid @RequestBody CreateCategoryRequest request) {
+        Category category = service.create(companyId, request);
+
+        URI location = URI.create(
+            "/api/companies/" + companyId + "/categories/" + category.id()   
+        );
+        
+        return ResponseEntity.created(location).body(category);
+    }
+    
+}

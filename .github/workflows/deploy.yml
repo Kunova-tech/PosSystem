@@ -1,9 +1,64 @@
+name: Deploy PosSystem
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: possystem-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build frontend
+        env:
+          VITE_ENABLE_MOCK: "true"
+        run: npm run build
+
+      - name: Check build output
+        run: |
+          set -euo pipefail
+          test -s dist/index.html
+          test -s dist/mockServiceWorker.js
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: possystem-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
   deploy:
     name: Deploy to EC2
     needs: build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
     env:
       EC2_HOST: ${{ secrets.EC2_HOST }}
       EC2_USER: ${{ secrets.EC2_USER }}
@@ -11,7 +66,8 @@
       COMMIT_SHA: ${{ github.sha }}
 
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
         with:
           name: possystem-dist
           path: dist
@@ -19,8 +75,10 @@
       - name: Package frontend
         run: |
           set -euo pipefail
+
           test -s dist/index.html
           test -s dist/mockServiceWorker.js
+
           printf '%s\n' "$COMMIT_SHA" > dist/version.txt
           tar -czf frontend-release.tar.gz -C dist .
 
@@ -30,15 +88,19 @@
           KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
+
           test -n "$EC2_HOST"
           test -n "$EC2_USER"
           test -n "$SSH_KEY"
           test -n "$KNOWN_HOSTS"
 
           install -m 700 -d "$HOME/.ssh"
+
           printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/deploy_key"
           printf '%s\n' "$KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          chmod 600 "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"
+
+          chmod 600 "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/known_hosts"
 
           cat > "$HOME/.ssh/config" <<EOF
           Host pos-ec2
@@ -47,14 +109,18 @@
             IdentityFile ~/.ssh/deploy_key
             IdentitiesOnly yes
             StrictHostKeyChecking yes
+            BatchMode yes
             ConnectTimeout 15
           EOF
+
           chmod 600 "$HOME/.ssh/config"
 
-      - name: Upload release
+      - name: Upload release to EC2
         run: |
           set -euo pipefail
+
           ssh pos-ec2 'mkdir -p /home/posdeploy/uploads'
+
           scp frontend-release.tar.gz \
             "pos-ec2:/home/posdeploy/uploads/$RELEASE.tar.gz"
 
@@ -66,10 +132,11 @@
 
           version="$1"
           commit="$2"
+
           [[ "$version" =~ ^[0-9]+-[0-9]+$ ]]
           [[ "$commit" =~ ^[a-f0-9]{40}$ ]]
 
-          base=/var/www/possystem
+          base="/var/www/possystem"
           release="$base/releases/$version"
           archive="/home/posdeploy/uploads/$version.tar.gz"
           next="$base/current.next-$version"
@@ -82,41 +149,63 @@
           test ! -L "$next"
 
           mkdir "$release"
+
           tar --no-same-owner -xzf "$archive" -C "$release"
+
           test -s "$release/index.html"
           test -s "$release/mockServiceWorker.js"
           test "$(cat "$release/version.txt")" = "$commit"
+
           chmod -R u=rwX,go=rX "$release"
 
           switched=false
+
           rollback() {
             status=$?
             trap - EXIT
+
             if [ "$status" -ne 0 ] && [ "$switched" = true ]; then
               ln -s "$previous" "$next"
               mv -Tf "$next" "$base/current"
               echo "Deployment failed. Previous release restored."
             fi
+
             exit "$status"
           }
+
           trap rollback EXIT
 
           ln -s "$release" "$next"
           mv -Tf "$next" "$base/current"
           switched=true
 
-          host=possystem.aiosnova.com
-          actual="$(curl --fail --silent --show-error \
-            --connect-timeout 10 --max-time 30 \
-            --resolve "$host:443:127.0.0.1" \
-            "https://$host/version.txt")"
-          test "$actual" = "$commit"
+          host="possystem.aiosnova.com"
+          healthy=false
 
-          curl --fail --silent --show-error \
-            --connect-timeout 10 --max-time 30 \
-            --resolve "$host:443:127.0.0.1" \
-            "https://$host/index.html" -o /dev/null
+          for attempt in 1 2 3 4 5; do
+            if actual="$(curl --fail --silent --show-error \
+              --connect-timeout 10 --max-time 15 \
+              --resolve "$host:443:127.0.0.1" \
+              "https://$host/version.txt")" \
+              && [ "$actual" = "$commit" ] \
+              && curl --fail --silent --show-error \
+                --connect-timeout 10 --max-time 15 \
+                --resolve "$host:443:127.0.0.1" \
+                "https://$host/index.html" -o /dev/null; then
+              healthy=true
+              break
+            fi
+
+            sleep 2
+          done
+
+          if [ "$healthy" != true ]; then
+            echo "HTTPS release verification failed."
+            exit 1
+          fi
 
           rm -f "$archive"
-          echo "Deployed $commit to $release"
+
+          echo "Deployed successfully: $commit"
+          echo "Release directory: $release"
           REMOTE

@@ -16,6 +16,8 @@ import { OrganizationPage } from '@/modules/core/identity/pages/OrganizationPage
 import { IdentityAccessRoute } from '@/modules/core/identity/IdentityAccessRoute'
 import { RolesAndAccessPage } from '@/modules/core/identity/pages/RolesAndAccessPage'
 import { ActivityPage } from '@/modules/core/identity/pages/ActivityPage'
+import { CategoriesPage } from '@/modules/customer-revenue/pos/pages/CategoriesPage'
+import { ItemsPage } from '@/modules/customer-revenue/pos/pages/ItemsPage'
 
 export function AppRouter() {
   return (
@@ -37,6 +39,8 @@ export function AppRouter() {
           <Route element={<AppShell />}>
             <Route path="/" element={<Navigate to="/customer-revenue/pos/categories" replace />} />
             <Route path="/mfa/setup" element={<MfaSetupPage />} />
+            <Route path="/customer-revenue/pos/categories" element={<CategoriesPage />} />
+            <Route path="/customer-revenue/pos/items" element={<ItemsPage />} />
 
             <Route element={<IdentityAccessRoute />}>
               <Route path="/system/core/employees" element={<UsersPage />} />

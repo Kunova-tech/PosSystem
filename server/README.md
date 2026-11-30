@@ -2,7 +2,8 @@
 
 Independent Spring Boot skeleton following aiosnova's `server/` Maven layout,
 Java 21 and Spring Boot 4.1.1. No original backend business code, database,
-credentials, AI services, migrations or authentication have been copied.
+credentials, AI services or authentication have been copied. The category API
+and its migration are specific to PosSystem.
 
 ## Local execution
 
@@ -34,8 +35,27 @@ Endpoints:
 | `/actuator/health` | Spring Boot health |
 
 The server binds to `127.0.0.1:8081`, avoiding the existing aiosnova backend on
-8080. All business APIs are currently unimplemented. Frontend mock login/data
-remain enabled; adding this server does not implement real authentication.
+8080. Frontend mock login/data remain enabled; this server does not implement
+real authentication.
+
+## Category database configuration
+
+The default profile runs without a database. To enable category list, detail and
+create APIs at `/api/companies/{companyId}/categories`, configure MySQL using
+environment variables or an ignored `server/.env` file when running from `server/`:
+
+```properties
+SPRING_PROFILES_ACTIVE=database
+DB_URL=jdbc:mysql://127.0.0.1:3306/possystem
+DB_USERNAME=your_database_user
+DB_PASSWORD=your_database_password
+```
+
+Create the database first. Flyway creates the categories table when the database
+profile starts. On EC2, set these variables in `/etc/possystem/backend.env` only
+after MySQL is ready. The profile requires a working database. Category endpoints
+currently have no authentication; keep them private during development.
+The category frontend still uses mock data.
 
 ## First EC2 setup (Amazon Linux 2023, ARM64)
 

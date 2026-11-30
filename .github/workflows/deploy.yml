@@ -1,0 +1,112 @@
+name: Deploy PosSystem
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: possystem-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Check build output
+        run: |
+          test -s dist/index.html
+          test -s dist/mockServiceWorker.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: possystem-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: Deploy to EC2
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Linux, ARM64, possystem]
+    timeout-minutes: 10
+    env:
+      SITE_HOST: possystem.aiosnova.com
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: possystem-dist
+          path: incoming/${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Publish and verify release
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=/var/www/possystem
+          version="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          release="$base/releases/$version"
+          incoming="$GITHUB_WORKSPACE/incoming/$version"
+          next="$base/current.next-$version"
+          previous="$(readlink -f "$base/current")"
+
+          test -s "$previous/index.html"
+          test -s "$incoming/index.html"
+          test -s "$incoming/mockServiceWorker.js"
+          test ! -e "$release"
+          test ! -e "$next"
+          test ! -L "$next"
+
+          mkdir "$release"
+          cp -R "$incoming/." "$release/"
+          printf '%s\n' "$GITHUB_SHA" > "$release/version.txt"
+          chmod -R u=rwX,go=rX "$release"
+
+          switched=false
+          rollback() {
+            status=$?
+            trap - EXIT
+            if [ "$status" -ne 0 ] && [ "$switched" = true ]; then
+              ln -s "$previous" "$next"
+              mv -Tf "$next" "$base/current"
+              echo "Deployment failed. Previous release restored."
+            fi
+            exit "$status"
+          }
+          trap rollback EXIT
+
+          ln -s "$release" "$next"
+          mv -Tf "$next" "$base/current"
+          switched=true
+
+          healthy=false
+          for attempt in 1 2 3 4 5; do
+            if actual="$(curl --fail --silent --show-error --max-time 10 \
+              --resolve "${SITE_HOST}:443:127.0.0.1" \
+              "https://${SITE_HOST}/version.txt")" \
+              && [ "$actual" = "$GITHUB_SHA" ] \
+              && curl --fail --silent --show-error --max-time 10 \
+                --resolve "${SITE_HOST}:443:127.0.0.1" \
+                "https://${SITE_HOST}/index.html" -o /dev/null; then
+              healthy=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$healthy" != true ]; then
+            echo "HTTPS release check failed."
+            exit 1
+          fi
+          echo "Deployed $GITHUB_SHA to $release"

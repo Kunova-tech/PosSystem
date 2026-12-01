@@ -1,44 +1,68 @@
-# Logs
-logs
+# Dependencies and build caches
+node_modules/
+.m2/
+.cache/
+.vite/
+*.tsbuildinfo
+
+# Build output and deployment artifacts
+dist/
+dist-ssr/
+target/
+/frontend-release.tar.gz
+/backend-bundle/
+/incoming/
+
+# Logs, test reports and JVM diagnostics
+logs/
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+coverage/
+playwright-report/
+test-results/
+*.hprof
+hs_err_pid*
+replay_pid*
 
-node_modules
-dist
-dist-ssr
+# Local environment and private credentials
+.env
+.env.*
+*.env
 *.local
+*.pem
+*.key
+*.ppk
+*.p12
+*.pfx
+*.jks
+*.keystore
+# Keep placeholder configuration templates used by setup/deployment.
+!.env.example
+!.env.*.example
+!*.env.example
 
-# Editor
+# Editor and operating system files
 .vscode/*
 !.vscode/extensions.json
-.idea
-.DS_Store
+.idea/
+.settings/
+.classpath
+.project
+*.iml
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
 
-# TypeScript
-*.tsbuildinfo
-.env.development
-AGENTS.md
-
-# API KEY ENV
-.env
-.env.*
-.env.local
-.env.*.local
-*.env
-
-# Common use
+# Local Python tooling
 __pycache__/
 *.pyc
 .venv/
 venv/
-node_modules/
-.DS_Store
+
+# Local agent instructions
+AGENTS.md

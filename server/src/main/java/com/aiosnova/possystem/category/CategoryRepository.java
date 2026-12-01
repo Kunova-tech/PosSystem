@@ -1,4 +1,6 @@
-package com.possystem.category;
+package com.aiosnova.possystem.category;
+
+import org.springframework.context.annotation.Profile;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -12,6 +14,7 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
+@Profile("database")
 @Repository
 public class CategoryRepository {
     private final JdbcTemplate jdbc;

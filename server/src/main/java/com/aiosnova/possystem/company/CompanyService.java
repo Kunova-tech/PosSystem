@@ -1,11 +1,13 @@
-package com.possystem.company;
+package com.aiosnova.possystem.company;
 
 import java.util.List;
 import java.util.Objects;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.context.annotation.Profile;
 
+@Profile("database")
 @Service
 public class CompanyService {
 

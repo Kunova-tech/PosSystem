@@ -1,36 +1,83 @@
 # PosSystem
 
-Complete React + TypeScript + Vite frontend copied from aiosnova, including all source pages, routes, sidebar, company/module tabs, UI components, translations, themes and public assets.
+React + TypeScript + Vite frontend based on aiosnova, with shared UI components,
+translations, themes, and a standalone POS sidebar. The Spring Boot backend in
+`server/` uses Java 21, JdbcTemplate, MySQL, and Flyway.
 
-The Spring Boot backend lives in `server` and uses MySQL, JdbcTemplate, and Flyway. During frontend development, Vite proxies `/api/companies` to `http://localhost:8080`, and MSW passes these requests through. Other modules still use browser demo APIs.
-
-## Run
+## Frontend
 
 ```powershell
 npm.cmd install
 npm.cmd run dev
 ```
 
-Start the configured backend in a separate terminal first:
+Open http://localhost:5175. Guests go to `/login`. Use the prefilled
+`demo@aios.dev` email and click Sign In; no code request or OTP input is needed.
+This is mock authentication, not backend authentication.
 
-```powershell
-cd server
-.\mvnw.cmd spring-boot:run
-```
-
-The backend requires a running MySQL instance and local database settings in `server/.env`, imported by `application.properties`. Flyway applies pending migrations during startup. Keep credentials out of Git.
-
-Open http://localhost:5175, use the mock login, and select a company. The company picker loads from MySQL. POS Categories loads the selected company's categories and saves new categories and subcategories through the backend. The Edit dialog updates details, parent, and status through the PUT endpoint and excludes the category and its descendants from parent choices. Required fields and length limits match the API; the current update DTO limits names to 50 characters, while creation allows 150. Save errors stay in the form. Switching companies resets the form and cancels old requests. Deletion and drag ordering remain disabled until their backend endpoints are ready. Item counts are unavailable; the Items page still uses local demo data.
+Select a company to load its categories from MySQL. Categories can be created
+and edited, including their parent and status. The parent selector excludes the
+category and its descendants. The current update DTO limits names to 50
+characters, while creation allows 150. Switching companies resets the form and
+cancels old requests. The hard-delete backend endpoint exists; its frontend
+button and drag ordering remain disabled. Item counts are unavailable, and
+Items still uses local demo data. Other business routes may remain placeholders.
 
 ```powershell
 npm.cmd run build
 npm.cmd run preview
 ```
 
-The Vite API proxy is for `npm.cmd run dev`. A production deployment or production preview needs a reverse proxy for `/api/companies`; the frontend build alone does not supply one.
+During development, Vite proxies `/api/companies` to `http://localhost:8080`, and
+MSW passes these requests through. Production hosting and preview require an
+appropriate API reverse proxy; the frontend build does not supply one.
 
-## Demo data
+## Spring Boot backend
 
-Employee, organization, Agent and Knowledge fixtures are retained. A sample Provider and Model are added. Browser API fixtures are registered in `src/mocks/browser.ts` and `src/mocks/handlers/previewHandlers.ts`. Company names are seeded by backend migrations; the picker uses database IDs.
+The default profile runs the deployment health endpoints without a database on
+`127.0.0.1:8081`. Company and category APIs use the explicit `database` profile.
+For local database development, configure an ignored `server/.env` file:
 
-Real authentication, company membership authorization, model calls, and email delivery are not connected. Company-scoped category URLs select a catalog but do not yet authorize the caller. New categories persist in MySQL; edits in remaining demo modules are browser memory only and reset on reload. Unsupported mock API operations return an explicit demo error. Pages that were placeholders in the source remain placeholders.
+```properties
+SPRING_PROFILES_ACTIVE=database
+SERVER_PORT=8080
+DB_URL=jdbc:mysql://127.0.0.1:3307/possystem
+DB_USERNAME=your_database_user
+DB_PASSWORD=your_database_password
+FLYWAY_ENABLED=false
+```
+
+The example URL assumes a separate SSH tunnel on local port 3307. Adjust it for
+your database. Keep credentials out of Git. `FLYWAY_ENABLED=false` prevents local
+startup from applying migrations to a shared database; schema changes and seed
+migrations need to be coordinated before enabling Flyway.
+
+Start the backend in another terminal:
+
+```powershell
+cd server
+.\mvnw.cmd spring-boot:run
+```
+
+The database profile defaults to port 8080 for the existing Vite proxy.
+`SERVER_PORT` overrides this, so deployment can continue using port 8081.
+See [server/README.md](server/README.md) for verification and EC2 installation.
+
+## Deployment
+
+- Frontend: `.github/workflows/deploy.yml`, built on GitHub and uploaded via SSH.
+- Backend: `.github/workflows/deploy-backend.yml`, tests/packages a JAR and
+  restarts the EC2 systemd service after switching releases.
+- Backend deployment is skipped until the repository variable
+  `BACKEND_DEPLOY_ENABLED=true` is set after one-time EC2 setup.
+- Templates and scripts are in `deploy/`; mock authentication remains enabled.
+- Domain: `https://possystem.aiosnova.com`.
+
+## Remaining demo functionality
+
+Employee, organization, Agent and Knowledge fixtures remain in browser MSW
+handlers. Real authentication, company membership authorization, model calls,
+and email delivery are not connected. Company-scoped URLs select a catalog but
+do not authorize access. Categories persist in MySQL; changes in remaining demo
+modules reset on reload. Company/group seed data is supplied by backend
+migrations; the picker uses database IDs.

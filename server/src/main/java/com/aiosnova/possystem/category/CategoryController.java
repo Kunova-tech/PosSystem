@@ -1,4 +1,6 @@
-package com.possystem.category;
+package com.aiosnova.possystem.category;
+
+import org.springframework.context.annotation.Profile;
 
 import java.net.URI;
 import java.util.List;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 
 
 
+@Profile("database")
 @RestController
 @RequestMapping ("/api/companies/{companyId}/categories")
 public class CategoryController {
@@ -41,9 +44,9 @@ public class CategoryController {
         Category category = service.create(companyId, request);
 
         URI location = URI.create(
-            "/api/companies/" + companyId + "/categories/" + category.id()   
+            "/api/companies/" + companyId + "/categories/" + category.id()
         );
-        
+
         return ResponseEntity.created(location).body(category);
     }
 

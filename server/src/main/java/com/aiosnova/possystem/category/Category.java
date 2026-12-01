@@ -1,4 +1,4 @@
-package com.possystem.category;
+package com.aiosnova.possystem.category;
 
 import java.time.LocalDateTime;
 

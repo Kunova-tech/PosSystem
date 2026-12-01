@@ -1,0 +1,110 @@
+name: Build and deploy POS backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - 'deploy/**'
+      - '.github/workflows/deploy-backend.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - 'deploy/**'
+      - '.github/workflows/deploy-backend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: possystem-backend-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: server/pom.xml
+      - name: Test and package backend
+        working-directory: server
+        run: bash mvnw -B -ntp verify
+      - name: Prepare release
+        run: |
+          set -euo pipefail
+          mkdir backend-bundle
+          cp server/target/possystem-server.jar backend-bundle/server.jar
+          cp deploy/deploy-backend.sh backend-bundle/deploy-backend.sh
+          cd backend-bundle
+          sha256sum server.jar > server.jar.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: possystem-backend
+          path: backend-bundle/
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.BACKEND_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+      EC2_USER: ${{ secrets.EC2_USER }}
+      RELEASE: ${{ github.run_id }}-${{ github.run_attempt }}
+      COMMIT_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: possystem-backend
+          path: backend-bundle
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$EC2_HOST"
+          test "$EC2_USER" = posdeploy
+          test -n "$SSH_KEY"
+          test -n "$KNOWN_HOSTS"
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"
+          if ! ssh-keygen -y -P '' -f "$HOME/.ssh/deploy_key" > /dev/null 2>&1; then
+            echo '::error::EC2_SSH_KEY must be a complete, valid, unencrypted private key.'
+            exit 1
+          fi
+          cat > "$HOME/.ssh/config" <<EOF
+          Host pos-ec2
+            HostName $EC2_HOST
+            User $EC2_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ConnectTimeout 15
+          EOF
+          chmod 600 "$HOME/.ssh/config"
+      - name: Upload backend
+        run: |
+          set -euo pipefail
+          ssh pos-ec2 "mkdir -p '/home/posdeploy/backend-uploads/$RELEASE'"
+          scp backend-bundle/server.jar backend-bundle/server.jar.sha256 \
+            "pos-ec2:/home/posdeploy/backend-uploads/$RELEASE/"
+      - name: Restart and verify backend
+        run: |
+          set -euo pipefail
+          ssh pos-ec2 "bash -s -- '$RELEASE' '$COMMIT_SHA'" < backend-bundle/deploy-backend.sh

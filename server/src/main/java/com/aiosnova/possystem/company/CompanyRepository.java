@@ -1,10 +1,12 @@
-package com.possystem.company;
+package com.aiosnova.possystem.company;
 
 import java.util.List;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.context.annotation.Profile;
 
+@Profile("database")
 @Repository
 public class CompanyRepository {
 

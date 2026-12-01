@@ -1,4 +1,6 @@
-package com.possystem.category;
+package com.aiosnova.possystem.category;
+
+import org.springframework.context.annotation.Profile;
 
 import java.util.HashSet;
 import java.util.List;
@@ -13,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+@Profile("database")
 @Service
 public class CategoryService {
     private final CategoryRepository repository;
@@ -39,7 +42,7 @@ public class CategoryService {
                         "Category not found."));
     }
 
-    @Transactional 
+    @Transactional
     public Category create(Long companyId, CreateCategoryRequest request){
         validateId(companyId, "Company ID");
 

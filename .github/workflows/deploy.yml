@@ -102,6 +102,11 @@ jobs:
           chmod 600 "$HOME/.ssh/deploy_key"
           chmod 600 "$HOME/.ssh/known_hosts"
 
+          if ! ssh-keygen -y -P '' -f "$HOME/.ssh/deploy_key" > /dev/null 2>&1; then
+            echo '::error::EC2_SSH_KEY must be a complete, valid, unencrypted private key.'
+            exit 1
+          fi
+
           cat > "$HOME/.ssh/config" <<EOF
           Host pos-ec2
             HostName $EC2_HOST

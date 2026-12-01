@@ -93,7 +93,7 @@ jobs:
           test -n "$EC2_USER"
           test -n "$SSH_KEY"
           test -n "$KNOWN_HOSTS"
-
+          test "$EC2_USER" = posdeploy
           install -m 700 -d "$HOME/.ssh"
 
           printf '%s\n' "$SSH_KEY" | tr -d '\r' > "$HOME/.ssh/deploy_key"

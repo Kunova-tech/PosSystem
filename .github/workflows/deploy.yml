@@ -93,3 +93,119 @@ jobs:
           test -n "$EC2_USER"
           test -n "$SSH_KEY"
           test -n "$KNOWN_HOSTS"
+          test "$EC2_USER" = posdeploy
+          install -m 700 -d "$HOME/.ssh"
+
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > "$HOME/.ssh/known_hosts"
+
+          chmod 600 "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+          cat > "$HOME/.ssh/config" <<EOF
+          Host pos-ec2
+            HostName $EC2_HOST
+            User $EC2_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ConnectTimeout 15
+          EOF
+
+          chmod 600 "$HOME/.ssh/config"
+
+      - name: Upload release to EC2
+        run: |
+          set -euo pipefail
+
+          ssh pos-ec2 'mkdir -p /home/posdeploy/uploads'
+
+          scp frontend-release.tar.gz \
+            "pos-ec2:/home/posdeploy/uploads/$RELEASE.tar.gz"
+
+      - name: Publish and verify release
+        run: |
+          ssh pos-ec2 "bash -s -- '$RELEASE' '$COMMIT_SHA'" <<'REMOTE'
+          set -euo pipefail
+          umask 022
+
+          version="$1"
+          commit="$2"
+
+          [[ "$version" =~ ^[0-9]+-[0-9]+$ ]]
+          [[ "$commit" =~ ^[a-f0-9]{40}$ ]]
+
+          base="/var/www/possystem"
+          release="$base/releases/$version"
+          archive="/home/posdeploy/uploads/$version.tar.gz"
+          next="$base/current.next-$version"
+          previous="$(readlink -f "$base/current")"
+
+          test -s "$previous/index.html"
+          test -f "$archive"
+          test ! -e "$release"
+          test ! -e "$next"
+          test ! -L "$next"
+
+          mkdir "$release"
+
+          tar --no-same-owner -xzf "$archive" -C "$release"
+
+          test -s "$release/index.html"
+          test -s "$release/mockServiceWorker.js"
+          test "$(cat "$release/version.txt")" = "$commit"
+
+          chmod -R u=rwX,go=rX "$release"
+
+          switched=false
+
+          rollback() {
+            status=$?
+            trap - EXIT
+
+            if [ "$status" -ne 0 ] && [ "$switched" = true ]; then
+              ln -s "$previous" "$next"
+              mv -Tf "$next" "$base/current"
+              echo "Deployment failed. Previous release restored."
+            fi
+
+            exit "$status"
+          }
+
+          trap rollback EXIT
+
+          ln -s "$release" "$next"
+          mv -Tf "$next" "$base/current"
+          switched=true
+
+          host="possystem.aiosnova.com"
+          healthy=false
+
+          for attempt in 1 2 3 4 5; do
+            if actual="$(curl --fail --silent --show-error \
+              --connect-timeout 10 --max-time 15 \
+              --resolve "$host:443:127.0.0.1" \
+              "https://$host/version.txt")" \
+              && [ "$actual" = "$commit" ] \
+              && curl --fail --silent --show-error \
+                --connect-timeout 10 --max-time 15 \
+                --resolve "$host:443:127.0.0.1" \
+                "https://$host/index.html" -o /dev/null; then
+              healthy=true
+              break
+            fi
+
+            sleep 2
+          done
+
+          if [ "$healthy" != true ]; then
+            echo "HTTPS release verification failed."
+            exit 1
+          fi
+
+          rm -f "$archive"
+
+          echo "Deployed successfully: $commit"
+          echo "Release directory: $release"
+          REMOTE

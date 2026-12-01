@@ -1,5 +1,4 @@
 import { apiRequest } from '@/services/httpClient'
-import { fetchAccessibleCompanies } from './identityService'
 import type { CompanyGroupRecord } from '@/mocks/data/identity'
 
 type PickerData = {
@@ -7,78 +6,84 @@ type PickerData = {
   groups: CompanyGroupRecord[]
 }
 
-export async function fetchCompanyPickerData(signal?: AbortSignal, backendSession = false): Promise<PickerData> {
-  const main =
-    import.meta.env.VITE_AI_BACKEND_MODE?.trim() === 'main'
+type PickerResponse = {
+  companies: {
+    id: string
+    name: string
+    code: string
+  }[]
+  groups: CompanyGroupRecord[]
+}
 
-  if (main || backendSession) {
-    const result = await apiRequest<{
-      companies: {
-        id: string
-        name: string
-        code: string
-      }[]
-      groups: { id: string; name: string; companyIds: string[] }[]
-    }>('/api/identity/accessible-entities', {
-      auth: true,
-      skipRefresh: true,
+export async function fetchCompanyPickerData(
+  signal?: AbortSignal,
+  _backendSession = false,
+): Promise<PickerData> {
+  const result = await apiRequest<PickerResponse>(
+    '/api/companies/picker',
+    {
       cache: 'no-store',
       signal,
-    })
+    },
+  )
 
-    if (!result || !Array.isArray(result.companies) || !Array.isArray(result.groups)) {
+  if (
+    !result ||
+    !Array.isArray(result.companies) ||
+    !Array.isArray(result.groups)
+  ) {
+    throw new Error('Invalid company list.')
+  }
+
+  const companyIds = new Set<string>()
+
+  const companies = result.companies.map(company => {
+    if (
+      !company ||
+      typeof company.id !== 'string' ||
+      !/^[1-9]\d*$/.test(company.id) ||
+      typeof company.name !== 'string' ||
+      !company.name.trim() ||
+      companyIds.has(company.id)
+    ) {
       throw new Error('Invalid company list.')
     }
 
-    const seen = new Set<string>()
-    const companies = result.companies.map(item => {
-      if (
-        !item ||
-        typeof item.id !== 'string' ||
-        !/^[A-Za-z0-9_-]{1,64}$/.test(item.id) ||
-        typeof item.name !== 'string' ||
-        !item.name.trim() ||
-        seen.has(item.id)
-      ) {
-        throw new Error('Invalid company list.')
-      }
+    companyIds.add(company.id)
 
-      seen.add(item.id)
+    return {
+      value: company.id,
+      label: company.name,
+    }
+  })
 
-      return {
-        value: item.id,
-        label: item.name,
-      }
-    })
+  const groupIds = new Set<string>()
 
-    const groupIds = new Set<string>()
-    const groups = result.groups.map(group => {
-      if (!group || typeof group.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(group.id)
-        || groupIds.has(group.id) || seen.has(group.id) || typeof group.name !== 'string' || !group.name.trim()
-        || !Array.isArray(group.companyIds) || group.companyIds.some(id => typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id))
-        || new Set(group.companyIds).size !== group.companyIds.length) {
-        throw new Error('Invalid company group list.')
-      }
-      groupIds.add(group.id)
-      // Group membership can never expand the Session's accessible company list.
-      return { id: group.id, name: group.name, companyIds: group.companyIds.filter(id => seen.has(id)) }
-    })
-    return { companies, groups }
-  }
+  const groups = result.groups.map(group => {
+    if (
+      !group ||
+      typeof group.id !== 'string' ||
+      !/^group-[1-9]\d*$/.test(group.id) ||
+      groupIds.has(group.id) ||
+      typeof group.name !== 'string' ||
+      !group.name.trim() ||
+      !Array.isArray(group.companyIds) ||
+      group.companyIds.some(
+        id => typeof id !== 'string' || !companyIds.has(id),
+      ) ||
+      new Set(group.companyIds).size !== group.companyIds.length
+    ) {
+      throw new Error('Invalid company group list.')
+    }
 
-  const { identityCompanyGroups } =
-    await import('@/mocks/data/identity')
+    groupIds.add(group.id)
 
-  const result = await fetchAccessibleCompanies()
-  const items = Array.isArray(result.items) ? result.items : []
+    return {
+      id: group.id,
+      name: group.name,
+      companyIds: group.companyIds,
+    }
+  })
 
-  return {
-    companies: items
-      .filter(item => item.status === 'active')
-      .map(item => ({
-        value: item.id,
-        label: item.name,
-      })),
-    groups: identityCompanyGroups,
-  }
+  return { companies, groups }
 }

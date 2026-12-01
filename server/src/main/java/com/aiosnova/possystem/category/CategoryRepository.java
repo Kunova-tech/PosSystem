@@ -150,6 +150,33 @@ public class CategoryRepository {
                 categoryId));
     }
 
+    public List<Long> findSiblingIds(Long companyId, Long parentId) {
+        return jdbc.queryForList("""
+                        SELECT id
+                        FROM categories
+                        WHERE company_id = ? AND parent_id <=> ?
+                        ORDER BY display_order, id
+                """, Long.class, companyId, parentId);
+    }
+
+    public int updateDisplayOrder(
+            Long companyId,
+            Long parentId,
+            Long id,
+            int displayOrder) {
+        return jdbc.update("""
+                UPDATE categories
+                SET display_order = ?
+                WHERE company_id = ?
+                    AND parent_id <=> ?
+                    AND id = ?
+                """,
+                displayOrder,
+                companyId,
+                parentId,
+                id);
+    }
+
     private Category mapCategory(ResultSet rs, int rowNum)
             throws SQLException {
 

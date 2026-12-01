@@ -9,6 +9,6 @@
 .ui-select-field__option:focus-visible { outline:2px solid var(--color-border-focus); outline-offset:-2px; }
 .ui-select-field__list:not(:has(.ui-select-field__option:hover:not(:disabled), .ui-select-field__option:focus-visible)) .ui-select-field__option[aria-selected='true'],
 .ui-select-field__list:not(:has(.ui-select-field__option:hover:not(:disabled))) .ui-select-field__option:focus-visible,
-.ui-select-field__option:hover:not(:disabled) { background:color-mix(in srgb,#7c73ff 16%,var(--color-bg-elevated)); color:#7c73ff; }
+.ui-select-field__option:hover:not(:disabled) { background:var(--select-option-highlight, color-mix(in srgb,#7c73ff 16%,var(--color-bg-elevated))); color:var(--select-option-ink, #7c73ff); }
 .ui-select-field__option:disabled { color:var(--color-text-muted); opacity:.5; cursor:default; }
 .ui-select-field__list[data-floating='true'] { position:fixed; inset:auto; margin:0; box-sizing:border-box; }

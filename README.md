@@ -16,11 +16,21 @@ Open http://localhost:5175. Guests go to `/login`. Use the prefilled
 This is mock authentication, not backend authentication.
 
 Select a company to load its categories from MySQL. Categories can be created
-and edited, including their parent and status. The parent selector excludes the
+and edited, including their parent and status. Status badges also toggle Active/Inactive
+directly, updating after the API succeeds. The parent selector excludes the
 category and its descendants. The current update DTO limits names to 50
 characters, while creation allows 150. Switching companies resets the form and
-cancels old requests. The hard-delete backend endpoint exists; its frontend
-button and drag ordering remain disabled. Item counts are unavailable, and
+cancels old requests. Delete actions are shown only for inactive categories.
+Category deletion requires confirmation and permanently
+removes the selected category after the API succeeds. Categories with known
+subcategories cannot be confirmed for deletion; server conflicts remain visible
+in the dialog. Drag handles save category order within the same
+parent. Drag vertically to pick an insertion point and horizontally to change the
+indentation (right to nest, left to move out). The insertion line and highlighted
+parent preview the move; releasing saves directly without a dialog. Escape cancels.
+Category branches stay together and circular placements are blocked.
+Clear search and select All statuses to reorder; refresh after an ordering
+conflict before retrying. Item counts are unavailable, and
 Items still uses local demo data. Other business routes may remain placeholders.
 
 ```powershell

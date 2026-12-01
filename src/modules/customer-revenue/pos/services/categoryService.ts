@@ -26,6 +26,26 @@ export type UpdateCategoryRequest = CreateCategoryRequest & {
   status: CategoryResponse['status']
 }
 
+export type ReorderCategoriesRequest = {
+  parentId: number | null
+  orderedIds: number[]
+}
+
+export function reorderCategories(
+  companyId: string,
+  body: ReorderCategoriesRequest,
+  signal?: AbortSignal,
+): Promise<CategoryResponse[]> {
+  if ((body.parentId !== null && (!Number.isSafeInteger(body.parentId) || body.parentId <= 0))
+    || body.orderedIds.some(id => !Number.isSafeInteger(id) || id <= 0)
+    || new Set(body.orderedIds).size !== body.orderedIds.length) {
+    throw new Error('Invalid category order. Refresh the list before trying again.')
+  }
+  return apiRequest<CategoryResponse[]>(`${categoryPath(companyId)}/order`, {
+    method: 'PUT', body, signal,
+  })
+}
+
 function categoryPath(companyId: string): string {
   if (!/^[1-9]\d*$/.test(companyId)) {
     throw new Error('Select a company first.')
@@ -75,5 +95,20 @@ export function updateCategory(
   return apiRequest<CategoryResponse>(
     `${categoryPath(companyId)}/${encodeURIComponent(categoryId)}`,
     { method: 'PUT', body, signal },
+  )
+}
+
+export function deleteCategory(
+  companyId: string,
+  categoryId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (!/^[1-9]\d*$/.test(categoryId)) {
+    throw new Error('Select a valid category.')
+  }
+
+  return apiRequest<void>(
+    `${categoryPath(companyId)}/${encodeURIComponent(categoryId)}`,
+    { method: 'DELETE', signal },
   )
 }

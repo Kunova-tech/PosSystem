@@ -44,7 +44,7 @@ list, detail, create, update and hard-delete APIs, configure MySQL using
 environment variables or an ignored `server/.env` file when running from `server/`:
 
 ```properties
-SPRING_PROFILES_ACTIVE=database
+spring.profiles.active=database
 SERVER_PORT=8080
 DB_URL=jdbc:mysql://127.0.0.1:3307/possystem
 DB_USERNAME=your_database_user
@@ -52,6 +52,8 @@ DB_PASSWORD=your_database_password
 FLYWAY_ENABLED=false
 ```
 
+The example is for the imported `.env` properties file. For actual operating-system
+environment variables, use `SPRING_PROFILES_ACTIVE=database` instead.
 The example uses a separately opened SSH tunnel on port 3307. Adjust the URL for
 your database. The database profile defaults to port 8080 for the local Vite
 proxy; deployment's `SERVER_PORT=8081` overrides this. Flyway is enabled by default
@@ -59,8 +61,19 @@ unless `FLYWAY_ENABLED=false` is configured. Coordinate migrations and developme
 seeds before enabling them on the shared database. On EC2, set environment values
 in `/etc/possystem/backend.env`. The profile requires a working database. Company
 and category endpoints have no authentication; keep them private during development.
-The category frontend loads, creates and updates backend data. Its delete and
-drag-ordering controls remain disabled.
+The category frontend loads, creates and updates backend data. Deletion uses the
+hard-delete endpoint after confirmation and displays reference conflicts without
+removing the row. Drag handles persist sibling order through
+`PUT /api/companies/{companyId}/categories/order`, sending the complete sibling
+list, including inactive categories. Ordering is disabled while filters are active;
+conflicts require refreshing the list before retrying.
+Direct tree dragging previews the insertion point and indentation, then saves on
+release without a dialog. Nesting and moving to the top level use the existing
+update endpoint. Positioning across parents first updates
+the parent, fetches the current sibling list, then saves the order. These are separate
+requests; if ordering fails after the parent is saved, the frontend reports the partial
+result and requires a refresh. The frontend blocks circular placements, and the server
+validates the parent hierarchy. Nesting appends after the new parent's existing children.
 
 ## First EC2 setup (Amazon Linux 2023, ARM64)
 

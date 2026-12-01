@@ -43,45 +43,44 @@ public class CategoryService {
     }
 
     @Transactional
-    public Category create(Long companyId, CreateCategoryRequest request){
+    public Category create(Long companyId, CreateCategoryRequest request) {
         validateId(companyId, "Company ID");
 
         Long parentId = request.parentId();
 
-        if (parentId != null){
+        if (parentId != null) {
             validateId(parentId, "Parent category ID");
             requireActiveCompany(companyId);
 
-            if(repository.findById(companyId, parentId).isEmpty()){
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Parent category does not exist in this company");
+            if (repository.findById(companyId, parentId).isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Parent category does not exist in this company");
             }
         }
 
         Category category = new Category(
-            null,
-            companyId,
-            parentId,
-            request.code().trim(),
-            request.name().trim(),
-            request.description(),
-            request.itemPrefix() == null
-                    ? null
-                    : request.itemPrefix().trim(),
-            repository.nextDisplayOrder(companyId, parentId),
-            "ACTIVE",
-            null,
-            null
-        );
+                null,
+                companyId,
+                parentId,
+                request.code().trim(),
+                request.name().trim(),
+                request.description(),
+                request.itemPrefix() == null
+                        ? null
+                        : request.itemPrefix().trim(),
+                repository.nextDisplayOrder(companyId, parentId),
+                "ACTIVE",
+                null,
+                null);
 
-        try{
+        try {
             Long id = repository.create(category);
             return findById(companyId, id);
-        }catch (DuplicateKeyException exception){
+        } catch (DuplicateKeyException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Category code already exists in this company");
-        }catch (DataIntegrityViolationException exception){
+        } catch (DataIntegrityViolationException exception) {
             throw new ResponseStatusException(
-                HttpStatus.CONFLICT, "Category could not be saved. Check its parent category."
-            );
+                    HttpStatus.CONFLICT, "Category could not be saved. Check its parent category.");
         }
     }
 
@@ -93,58 +92,53 @@ public class CategoryService {
         }
     }
 
-    private void requireActiveCompany(Long companyId){
-        if(!repository.lockCompany(companyId)){
+    private void requireActiveCompany(Long companyId) {
+        if (!repository.lockCompany(companyId)) {
             throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
-                "Active company not found."
-            );
+                    HttpStatus.NOT_FOUND,
+                    "Active company not found.");
         }
     }
 
     private void validateParent(
-        Long companyId,
-        Long categoryId,
-        Long parentId) {
+            Long companyId,
+            Long categoryId,
+            Long parentId) {
 
-    Set<Long> visited = new HashSet<>();
-    Long currentParentId = parentId;
+        Set<Long> visited = new HashSet<>();
+        Long currentParentId = parentId;
 
-    while (currentParentId != null) {
-        validateId(currentParentId, "Parent category ID");
+        while (currentParentId != null) {
+            validateId(currentParentId, "Parent category ID");
 
-        if (categoryId.equals(currentParentId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "A category cannot be placed inside itself "
-                            + "or one of its descendants."
-            );
-        }
-
-        if (!visited.add(currentParentId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "The existing category hierarchy contains a cycle."
-            );
-        }
-
-        Category parent = repository
-                .findById(companyId, currentParentId)
-                .orElseThrow(() -> new ResponseStatusException(
+            if (categoryId.equals(currentParentId)) {
+                throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
-                        "Parent category does not exist in this company."
-                ));
+                        "A category cannot be placed inside itself "
+                                + "or one of its descendants.");
+            }
 
-        currentParentId = parent.parentId();
+            if (!visited.add(currentParentId)) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "The existing category hierarchy contains a cycle.");
+            }
+
+            Category parent = repository
+                    .findById(companyId, currentParentId)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Parent category does not exist in this company."));
+
+            currentParentId = parent.parentId();
+        }
     }
-}
 
-    @Transactional 
+    @Transactional
     public Category update(
-        Long companyId,
-        Long id,
-        UpdateCategoryRequest request
-    ){
+            Long companyId,
+            Long id,
+            UpdateCategoryRequest request) {
         validateId(companyId, "Company ID");
         validateId(id, "Category ID");
 
@@ -152,82 +146,122 @@ public class CategoryService {
 
         Category current = findById(companyId, id);
 
-        validateParent(companyId, id,request.parentId());
+        validateParent(companyId, id, request.parentId());
 
         int displayOrder = Objects.equals(
-            current.parentId(),
-            request.parentId()
-        )
-            ? current.displayOrder()
-            : repository.nextDisplayOrder(
-                companyId,
-                request.parentId()
-            );
+                current.parentId(),
+                request.parentId())
+                        ? current.displayOrder()
+                        : repository.nextDisplayOrder(
+                                companyId,
+                                request.parentId());
 
         Category updated = new Category(
-            id,
-            companyId,
-            request.parentId(),
-            request.code().trim(),
-            request.name().trim(),
-            request.description(),
-            request.itemPrefix() == null
-                    ? null
-                    : request.itemPrefix().trim(),
-            displayOrder,
-            request.status(),
-            current.createdAt(),
-            current.updatedAt()
-        );
+                id,
+                companyId,
+                request.parentId(),
+                request.code().trim(),
+                request.name().trim(),
+                request.description(),
+                request.itemPrefix() == null
+                        ? null
+                        : request.itemPrefix().trim(),
+                displayOrder,
+                request.status(),
+                current.createdAt(),
+                current.updatedAt());
 
-        try{
+        try {
             repository.update(updated);
             return findById(companyId, id);
         } catch (DuplicateKeyException exception) {
             throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Category code already exists in this company."
-            );
-        } catch (DataIntegrityViolationException exception){
+                    HttpStatus.CONFLICT,
+                    "Category code already exists in this company.");
+        } catch (DataIntegrityViolationException exception) {
             throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Category could not be updated. Check its parent."
-            );
+                    HttpStatus.CONFLICT,
+                    "Category could not be updated. Check its parent.");
         }
     }
 
-    @Transactional 
-    public void  delete(Long companyId, Long id){
+    @Transactional
+    public void delete(Long companyId, Long id) {
         validateId(companyId, "Company ID");
         validateId(id, "Category ID");
 
         requireActiveCompany(companyId);
 
-        findById(companyId, id);
+        Category category = findById(companyId, id);
 
-        if(repository.hasChildren(companyId, id)){
+        if (!"INACTIVE".equals(category.status())) {
             throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Move or delete the subcategories before"
-                        + "deleting this category."   
-            );
+                    HttpStatus.CONFLICT,
+                    "Deactivate the category before deleting it.");
+        }
+
+        if (repository.hasChildren(companyId, id)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Move or delete the subcategories before"
+                            + "deleting this category.");
         }
 
         try {
             int deleted = repository.delete(companyId, id);
 
-            if(deleted == 0){
+            if (deleted == 0) {
                 throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Category not found."
-                );
+                        HttpStatus.NOT_FOUND,
+                        "Category not found.");
             }
         } catch (DataIntegrityViolationException exception) {
             throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "This category is stil referenced by other records "
-                        + "and cannot be deleted."
-            );
+                    HttpStatus.CONFLICT,
+                    "This category is stil referenced by other records "
+                            + "and cannot be deleted.");
         }
+    }
+
+    @Transactional
+    public List<Category> reorder(
+            Long companyId,
+            ReorderCategoriesRequest request) {
+        validateId(companyId, "Company ID");
+        requireActiveCompany(companyId);
+
+        Long parentId = request.parentId();
+
+        if (parentId != null) {
+            validateId(parentId, "Parent category ID");
+            findById(companyId, parentId);
+        }
+
+        List<Long> orderedIds = request.orderedIds();
+        Set<Long> requestedIds = new HashSet<>(orderedIds);
+
+        if (requestedIds.size() != orderedIds.size()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Category IDs must not contain duplicates.");
+        }
+
+        List<Long> existingIds = repository.findSiblingIds(companyId, parentId);
+
+        if (!requestedIds.equals(new HashSet<>(existingIds))) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "The category list change and contains invalid IDs"
+                            + "Refresh and submit the complete sibling list.");
+        }
+        for (int position = 0; position < orderedIds.size(); position++) {
+            repository.updateDisplayOrder(
+                    companyId,
+                    parentId,
+                    orderedIds.get(position),
+                    position);
+        }
+
+        return repository.findAllByCompanyId(companyId);
     }
 }

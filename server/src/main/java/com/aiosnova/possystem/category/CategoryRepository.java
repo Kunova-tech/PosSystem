@@ -115,7 +115,7 @@ public class CategoryRepository {
                 """, companyId, id);
     }
 
-    public int nextDisplayOrder(Long companyId, Long parentId){
+    public int nextDisplayOrder(Long companyId, Long parentId) {
         return jdbc.queryForObject("""
                 SELECT COALESCE(MAX(display_order), -1) + 1
                 FROM categories
@@ -124,6 +124,30 @@ public class CategoryRepository {
                 Integer.class,
                 companyId,
                 parentId);
+    }
+
+    public boolean lockCompany(Long companyId) {
+        return !jdbc.queryForList("""
+                SELECT id
+                FROM companies
+                WHERE id = ? AND status = 'ACTIVE'
+                FOR UPDATE
+                """,
+                Long.class,
+                companyId).isEmpty();
+    }
+
+    public boolean hasChildren(Long companyId, Long categoryId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM categories
+                    WHERE company_id = ? AND parent_id = ?
+                )
+                """,
+                Boolean.class,
+                companyId,
+                categoryId));
     }
 
     private Category mapCategory(ResultSet rs, int rowNum)

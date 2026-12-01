@@ -104,6 +104,10 @@
 .pos-categories__actions button:hover,
 .pos-categories__dialog > header > button:hover { color: var(--color-text); background: var(--color-bg-muted); }
 .pos-categories__actions svg { width: .95rem; height: .95rem; }
+.pos-categories__actions button:disabled { opacity: .4; cursor: not-allowed; }
+.pos-categories__actions button:disabled:hover { color: var(--color-text-muted); background: transparent; }
+.pos-categories__category-icon { --category-color: #7c73ff; }
+.pos-categories__table span.pos-categories__status { cursor: default; }
 .pos-categories__actions .pos-categories__view-products { display: flex; align-items: center; gap: .35rem; width: auto; padding: 0 .55rem; color: #7c73ff; font-size: .7rem; font-weight: 650; white-space: nowrap; }
 .pos-categories__actions .pos-categories__view-products:hover { color: #6259df; background: color-mix(in srgb, #7c73ff 12%, transparent); }
 .pos-categories__actions .pos-categories__view-products svg { width: .9rem; height: .9rem; }

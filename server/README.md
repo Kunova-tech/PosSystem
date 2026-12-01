@@ -1,9 +1,8 @@
 # PosSystem backend
 
-Independent Spring Boot skeleton following aiosnova's `server/` Maven layout,
-Java 21 and Spring Boot 4.1.1. No original backend business code, database,
-credentials, AI services or authentication have been copied. The category API
-and its migration are specific to PosSystem.
+Spring Boot backend following aiosnova's `server/` Maven layout, Java 21 and
+Spring Boot 4.1.1. Company picker and category CRUD APIs are specific to PosSystem
+and use JdbcTemplate. Deployment health endpoints run without database access.
 
 ## Local execution
 
@@ -40,22 +39,28 @@ real authentication.
 
 ## Category database configuration
 
-The default profile runs without a database. To enable category list, detail and
-create APIs at `/api/companies/{companyId}/categories`, configure MySQL using
+The default profile runs without a database. To enable company picker and category
+list, detail, create, update and hard-delete APIs, configure MySQL using
 environment variables or an ignored `server/.env` file when running from `server/`:
 
 ```properties
 SPRING_PROFILES_ACTIVE=database
-DB_URL=jdbc:mysql://127.0.0.1:3306/possystem
+SERVER_PORT=8080
+DB_URL=jdbc:mysql://127.0.0.1:3307/possystem
 DB_USERNAME=your_database_user
 DB_PASSWORD=your_database_password
+FLYWAY_ENABLED=false
 ```
 
-Create the database first. Flyway creates the categories table when the database
-profile starts. On EC2, set these variables in `/etc/possystem/backend.env` only
-after MySQL is ready. The profile requires a working database. Category endpoints
-currently have no authentication; keep them private during development.
-The category frontend still uses mock data.
+The example uses a separately opened SSH tunnel on port 3307. Adjust the URL for
+your database. The database profile defaults to port 8080 for the local Vite
+proxy; deployment's `SERVER_PORT=8081` overrides this. Flyway is enabled by default
+unless `FLYWAY_ENABLED=false` is configured. Coordinate migrations and development
+seeds before enabling them on the shared database. On EC2, set environment values
+in `/etc/possystem/backend.env`. The profile requires a working database. Company
+and category endpoints have no authentication; keep them private during development.
+The category frontend loads, creates and updates backend data. Its delete and
+drag-ordering controls remain disabled.
 
 ## First EC2 setup (Amazon Linux 2023, ARM64)
 

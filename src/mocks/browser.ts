@@ -1,4 +1,4 @@
-import { http, HttpResponse } from 'msw'
+import { http, HttpResponse, passthrough } from 'msw'
 import { setupWorker } from 'msw/browser'
 import { previewHandlers } from './handlers/previewHandlers'
 import { authHandlers } from './handlers/authHandlers'
@@ -8,9 +8,12 @@ import { knowledgeHandlers } from './handlers/knowledgeHandlers'
 import { activityHandlers } from './handlers/activityHandlers'
 
 export const worker = setupWorker(
+    http.all('/api/companies/*', () => passthrough()),
+
   ...previewHandlers, ...authHandlers, ...identityHandlers,
   ...agentHandlers, ...knowledgeHandlers, ...activityHandlers,
   http.all('/api/*', () => HttpResponse.json({
     message: 'This action is not available in the frontend demo. No backend is connected.',
   }, { status: 501 })),
 )
+

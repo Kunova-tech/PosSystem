@@ -64,5 +64,13 @@ public class CategoryController {
 
         return ResponseEntity.noContent().build();
     }
+
+    @PutMapping("/order")
+    public List<Category> reorder(
+        @PathVariable ("companyId") Long companyid,
+        @Valid @RequestBody ReorderCategoriesRequest request
+    ){
+        return service.reorder(companyid, request);
+    }
     
 }

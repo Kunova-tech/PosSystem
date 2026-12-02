@@ -30,8 +30,14 @@ indentation (right to nest, left to move out). The insertion line and highlighte
 parent preview the move; releasing saves directly without a dialog. Escape cancels.
 Category branches stay together and circular placements are blocked.
 Clear search and select All statuses to reorder; refresh after an ordering
-conflict before retrying. Item counts are unavailable, and
-Items still uses local demo data. Other business routes may remain placeholders.
+conflict before retrying. Category item counts are unavailable.
+
+Items also load from MySQL for the selected company. Create and edit items with
+category, descriptions, barcode, UOM, kitchen queue, item settings, and multiple
+selling prices. Exactly one price must be the default; amounts accept at most
+two decimal places. Status changes save through the API. Existing price IDs are
+preserved when editing. Item deletion is not available yet. Other business
+routes may remain placeholders.
 
 ```powershell
 npm.cmd run build
@@ -45,7 +51,7 @@ appropriate API reverse proxy; the frontend build does not supply one.
 ## Spring Boot backend
 
 The default profile runs the deployment health endpoints without a database on
-`127.0.0.1:8081`. Company and category APIs use the explicit `database` profile.
+`127.0.0.1:8081`. Company, category and item APIs use the explicit `database` profile.
 For local database development, configure an ignored `server/.env` file:
 
 ```properties
@@ -88,6 +94,6 @@ See [server/README.md](server/README.md) for verification and EC2 installation.
 Employee, organization, Agent and Knowledge fixtures remain in browser MSW
 handlers. Real authentication, company membership authorization, model calls,
 and email delivery are not connected. Company-scoped URLs select a catalog but
-do not authorize access. Categories persist in MySQL; changes in remaining demo
+do not authorize access. Categories and items persist in MySQL; changes in remaining demo
 modules reset on reload. Company/group seed data is supplied by backend
 migrations; the picker uses database IDs.

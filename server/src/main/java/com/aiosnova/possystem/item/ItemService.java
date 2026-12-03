@@ -16,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.aiosnova.possystem.category.CategoryRepository;
+import com.aiosnova.possystem.category.Category;
 
 @Profile("database")
 @Service
@@ -63,7 +64,7 @@ public class ItemService {
             CreateItemRequest request) {
         validateId(companyId, "Company ID");
         requireActiveCompany(companyId);
-        validateCategory(companyId, request.categoryId());
+        validateCategory(companyId, request.categoryId(), null);
         validatePrices(request.prices());
 
         if (request.prices().stream().anyMatch(price -> price.id() != null)) {
@@ -131,17 +132,25 @@ public class ItemService {
 
     private void validateCategory(
             Long companyId,
-            Long categoryId) {
+            Long categoryId,
+            Long existingCategoryId) {
         if (categoryId == null) {
             return;
         }
 
         validateId(categoryId, "Category ID");
 
-        if (categoryRepository.findById(companyId, categoryId).isEmpty()) {
+        Category category = categoryRepository.findById(companyId, categoryId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Category does not exist in this company."));
+
+        // Retain historical assignments during ordinary edits and status changes,
+        // but do not allow an inactive category to receive a new item assignment.
+        if (!"ACTIVE".equals(category.status()) && !categoryId.equals(existingCategoryId)) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Category does not exist in this company.");
+                    HttpStatus.CONFLICT,
+                    "Select an active category for this item.");
         }
     }
 
@@ -220,7 +229,7 @@ public ItemResponse update(
                     HttpStatus.NOT_FOUND,
                     "Item not found."));
 
-    validateCategory(companyId, request.categoryId());
+    validateCategory(companyId, request.categoryId(), current.categoryId());
     validatePrices(request.prices());
 
     List<ItemPrice> existingPrices =

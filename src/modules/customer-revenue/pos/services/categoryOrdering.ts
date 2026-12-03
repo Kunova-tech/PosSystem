@@ -1,9 +1,22 @@
-type OrderedCategory = { id: string; parentId: string | null; displayOrder: number }
+type OrderedCategory = { id: string; parentId: string | null; displayOrder: number; status: 'active' | 'inactive' }
+
+/** Check the full chain too, so legacy invalid hierarchies cannot gain children. */
+export function isActiveCategoryParent(categories: readonly OrderedCategory[], parentId: string | null): boolean {
+  const visited = new Set<string>()
+  while (parentId !== null) {
+    if (visited.has(parentId)) return false
+    visited.add(parentId)
+    const parent = categories.find(category => category.id === parentId)
+    if (!parent || parent.status !== 'active') return false
+    parentId = parent.parentId
+  }
+  return true
+}
 
 /** Moving a branch beneath itself would make the category tree circular. */
 export function canMoveCategory(categories: readonly OrderedCategory[], sourceId: string, parentId: string | null): boolean {
   const source = categories.find(category => category.id === sourceId)
-  if (!source || source.parentId === parentId) return false
+  if (!source || source.parentId === parentId || !isActiveCategoryParent(categories, parentId)) return false
   const visited = new Set<string>([sourceId])
   let ancestorId = parentId
   while (ancestorId !== null) {
@@ -56,6 +69,7 @@ export function projectCategoryDrop(
   const parent = depth === 0 ? undefined : rows.slice(0, slot).reverse().find(row => row.depth === depth - 1)
   if (depth > 0 && !parent) return null
   const parentId = parent?.id ?? null
+  if (!isActiveCategoryParent(categories, parentId)) return null
   if (source.parentId !== parentId && !canMoveCategory(categories, sourceId, parentId)) return null
   const nextSibling = rows.slice(slot).find(row => row.depth <= depth)
   const previousSibling = rows.slice(0, slot).reverse().find(row => row.depth === depth && row.parentId === parentId)

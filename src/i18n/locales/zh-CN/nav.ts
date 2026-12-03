@@ -41,6 +41,8 @@ export const nav: Record<string, string> = {
   'nav.customer-revenue.sales.sales-forecast': '销售预测',
   'nav.customer-revenue.pos': '门店收银',
   'nav.customer-revenue.pos.pos-terminal': '收银终端',
+  'nav.customer-revenue.pos.categories': '分类',
+  'nav.customer-revenue.pos.items': '商品',
   'nav.customer-revenue.pos.orders': '订单',
   'nav.customer-revenue.pos.payments': '支付',
   'nav.customer-revenue.pos.refunds': '退款',

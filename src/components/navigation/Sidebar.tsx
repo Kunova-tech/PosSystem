@@ -10,6 +10,7 @@ import {
 import { BrandLogo } from '@/components/brand/BrandLogo'
 import {
   getModuleIcon,
+  getPosPageIcon,
   getSectionIcon,
   IconBuilding,
   IconChevron,
@@ -763,20 +764,23 @@ export function Sidebar() {
         {posModule && (
           <section className="sidebar__section sidebar__pos-section" aria-label="POS">
             {collapsed ? (
-              <button type="button" className="sidebar__item sidebar__section-icon-only is-active" aria-label="Expand POS menu" title="POS" onClick={() => setCollapsed(false)}>
+              <button type="button" className="sidebar__item sidebar__section-icon-only is-active" aria-label={t('pos.expandPOSMenu')} title="POS" onClick={() => setCollapsed(false)}>
                 <span className="sidebar__icon"><PosIcon /></span>
               </button>
             ) : (
               <section className="sidebar-flyout__section">
                 <header className="sidebar-flyout__section-head sidebar__pos-heading"><PosIcon /><span>POS</span></header>
                 <ul className="sidebar-flyout__list">
-                  {posModule.items.map(item => (
-                    <li key={item.id}>
-                      <GlassNavLink to={item.path}>
-                        <span className="sidebar__row-main"><span className="sidebar__label">{navLabel(item)}</span></span>
-                      </GlassNavLink>
-                    </li>
-                  ))}
+                  {posModule.items.map(item => {
+                    const ItemIcon = getPosPageIcon(item.path)
+                    return (
+                      <li key={item.id}>
+                        <GlassNavLink to={item.path}>
+                          <span className="sidebar__row-main"><span className="sidebar__icon" aria-hidden="true"><ItemIcon /></span><span className="sidebar__label">{navLabel(item)}</span></span>
+                        </GlassNavLink>
+                      </li>
+                    )
+                  })}
                 </ul>
               </section>
             )}

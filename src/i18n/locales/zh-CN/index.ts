@@ -1,3 +1,4 @@
+import { pos } from './pos'
 import { ai } from './ai'
 import { activity } from './activity'
 import { access } from './access'
@@ -14,6 +15,7 @@ import { users } from './users'
  */
 export const zhCN: Record<string, string> = {
   ...common,
+  ...pos,
   ...activity,
   ...access,
   ...home,

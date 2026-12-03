@@ -44,18 +44,11 @@ public class CategoryService {
     @Transactional
     public Category create(Long companyId, CreateCategoryRequest request) {
         validateId(companyId, "Company ID");
-
+        // Share the company lock with updates so adding a child and deactivating
+        // its parent cannot both pass validation concurrently.
+        requireActiveCompany(companyId);
         Long parentId = request.parentId();
-
-        if (parentId != null) {
-            validateId(parentId, "Parent category ID");
-            requireActiveCompany(companyId);
-
-            if (repository.findById(companyId, parentId).isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Parent category does not exist in this company");
-            }
-        }
+        validateParent(companyId, null, parentId);
 
         Category category = new Category(
                 null,
@@ -110,7 +103,7 @@ public class CategoryService {
         while (currentParentId != null) {
             validateId(currentParentId, "Parent category ID");
 
-            if (categoryId.equals(currentParentId)) {
+            if (Objects.equals(categoryId, currentParentId)) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "A category cannot be placed inside itself "
@@ -128,6 +121,12 @@ public class CategoryService {
                     .orElseThrow(() -> new ResponseStatusException(
                             HttpStatus.BAD_REQUEST,
                             "Parent category does not exist in this company."));
+
+            if (!"ACTIVE".equals(parent.status())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Select an active parent category. Its ancestors must also be active.");
+            }
 
             currentParentId = parent.parentId();
         }

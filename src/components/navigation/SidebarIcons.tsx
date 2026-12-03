@@ -327,6 +327,41 @@ export function IconCloud(props: IconProps) {
   )
 }
 
+function IconReceipt(props: IconProps) {
+  return <Svg {...props}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 7h6M9 11h6M9 15h3" /></Svg>
+}
+
+function IconRefund(props: IconProps) {
+  return <Svg {...props}><path d="m8 4-4 4 4 4M4 8h10a6 6 0 0 1 0 12h-3" /><path d="M13 12v5M15 13h-3a1 1 0 0 0 0 2h1a1 1 0 0 1 0 2h-3" /></Svg>
+}
+
+function IconDiscount(props: IconProps) {
+  return <Svg {...props}><path d="m5 19 14-14" /><circle cx="7" cy="7" r="3" /><circle cx="17" cy="17" r="3" /></Svg>
+}
+
+function IconCashDrawer(props: IconProps) {
+  return <Svg {...props}><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M3 12h18M9 16h6M7 7V3h10v4" /></Svg>
+}
+
+const POS_PAGE_ICONS: Record<string, (props: IconProps) => ReactNode> = {
+  'pos-terminal': IconPos,
+  categories: IconApps,
+  items: IconBox,
+  orders: IconReceipt,
+  payments: IconWallet,
+  refunds: IconRefund,
+  discounts: IconDiscount,
+  promotions: IconMegaphone,
+  membership: IconUsers,
+  shifts: IconClock,
+  'cash-drawer': IconCashDrawer,
+  outlets: IconStore,
+}
+
+export function getPosPageIcon(path: string) {
+  return POS_PAGE_ICONS[path.split('/').at(-1) ?? ''] ?? IconPos
+}
+
 const SECTION_ICONS: Record<string, (props: IconProps) => ReactNode> = {
   overview: IconLayout,
   ai: IconSpark,

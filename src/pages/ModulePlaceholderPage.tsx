@@ -1,12 +1,15 @@
 import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { findSidebarLabelByPath } from '@/navigation/sidebarNav'
+import { findNavItemByPath } from '@/navigation/sidebarNav'
+import { useNavLabel } from '@/i18n/useNavLabel'
 import './ModulePlaceholderPage.css'
 
 export function ModulePlaceholderPage() {
   const location = useLocation()
   const { t } = useTranslation()
-  const label = findSidebarLabelByPath(location.pathname) ?? t('placeholder.fallbackLabel')
+  const navLabel = useNavLabel()
+  const item = findNavItemByPath(location.pathname)
+  const label = item ? navLabel(item) : t('placeholder.fallbackLabel')
 
   return (
     <section className="module-placeholder">

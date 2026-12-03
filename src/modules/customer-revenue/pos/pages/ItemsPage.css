@@ -11,7 +11,6 @@
 .pos-items__stat-icon--green { color: color-mix(in srgb, var(--color-success) 65%, var(--color-text)); background: color-mix(in srgb, var(--color-success) 14%, transparent); }
 .pos-items__stat-icon--amber { color: color-mix(in srgb, var(--color-warning) 65%, var(--color-text)); background: color-mix(in srgb, var(--color-warning) 14%, transparent); }
 .pos-items__panel { min-width: 0; min-height: 31rem; overflow: hidden; }
-.pos-items .ui-icon-button.pos-items__refresh { width: 2.25rem; min-width: 2.25rem; height: 2.25rem; min-height: 2.25rem; padding: 0; border-radius: .65rem; }
 .pos-items__table-wrap { overflow-x: auto; }
 .pos-items__table-wrap, .pos-items__dialog form, .pos-items__dialog .ui-select-field__list { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--glass-muted) 45%, transparent) transparent; }
 .pos-items__table { width: 100%; border-collapse: collapse; text-align: left; }

@@ -3,6 +3,7 @@ package com.aiosnova.possystem;
 import com.aiosnova.possystem.category.Category;
 import com.aiosnova.possystem.category.CategoryController;
 import com.aiosnova.possystem.category.CategoryService;
+import com.aiosnova.possystem.category.CreateCategoryRequest;
 import com.aiosnova.possystem.category.UpdateCategoryRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,31 @@ class CategoryControllerTest {
                         """)).andReturn().getResponse();
 
         assertEquals(400, response.getStatus());
+        verify(service, never()).update(any(), any(), any());
+    }
+
+    @Test
+    void createAndUpdateAccept150CharacterNames() throws Exception {
+        String name = "N".repeat(150);
+        Category saved = new Category(7L, 1L, null, "FOOD", name, null,
+                null, 0, "ACTIVE", null, null);
+        when(service.create(eq(1L), any(CreateCategoryRequest.class))).thenReturn(saved);
+        when(service.update(eq(1L), eq(7L), any(UpdateCategoryRequest.class))).thenReturn(saved);
+        String body = "{\"code\":\"FOOD\",\"name\":\"" + name + "\",\"status\":\"ACTIVE\"}";
+        assertEquals(201, mvc.perform(MockMvcRequestBuilders.post("/api/companies/1/categories")
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse().getStatus());
+        assertEquals(200, mvc.perform(MockMvcRequestBuilders.put("/api/companies/1/categories/7")
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse().getStatus());
+    }
+
+    @Test
+    void createAndUpdateReject151CharacterNames() throws Exception {
+        String body = "{\"code\":\"FOOD\",\"name\":\"" + "N".repeat(151) + "\",\"status\":\"ACTIVE\"}";
+        assertEquals(400, mvc.perform(MockMvcRequestBuilders.post("/api/companies/1/categories")
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse().getStatus());
+        assertEquals(400, mvc.perform(MockMvcRequestBuilders.put("/api/companies/1/categories/7")
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse().getStatus());
+        verify(service, never()).create(any(), any());
         verify(service, never()).update(any(), any(), any());
     }
 

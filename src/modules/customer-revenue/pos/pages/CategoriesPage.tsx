@@ -2,17 +2,21 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEven
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { TextField } from '@/components/ui/TextField'
+import { SearchField } from '@/components/ui/SearchField'
 import { SelectField } from '@/components/ui/SelectField'
 import { TablePanel } from '@/components/ui/TablePanel'
+import { TablePagination } from '@/components/ui/TablePagination'
+import { useTablePagination } from '@/components/ui/useTablePagination'
 import { TableToolbar } from '@/components/ui/TableToolbar'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { SidebarSelect } from '@/components/navigation/SidebarSelect'
-import { IconPlus, IconSearch, IconPencil, IconTrash, IconX, IconRefresh } from '@/components/icons/Icons'
+import { ColumnFilter } from '@/components/ui/ColumnFilter'
+import { IconPlus, IconPencil, IconTrash, IconX, IconRefresh } from '@/components/icons/Icons'
 import { useCompanyStore } from '@/stores/companyStore'
 import { ApiError } from '@/services/httpClient'
 import { createCategory, deleteCategory, fetchCategories, reorderCategories, updateCategory, type CategoryResponse } from '../services/categoryService'
 import { canMoveCategory, projectCategoryDrop, getReorderedSiblingIds, type CategoryDrop } from '../services/categoryOrdering'
 import './CategoriesPage.css'
+import './PosDirectory.css'
 
 type Category = {
   id: string
@@ -104,6 +108,13 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
   const [description, setDescription] = useState('')
   const [parentId, setParentId] = useState('')
   const [formError, setFormError] = useState('')
+  const [validationAttempted, setValidationAttempted] = useState(false)
+  const [conflictingCode, setConflictingCode] = useState('')
+  const normalizedCode = code.trim().toLowerCase()
+  const duplicateCode = Boolean(normalizedCode) && (conflictingCode === normalizedCode
+    || categories.some(category => category.id !== editingId && category.code.trim().toLowerCase() === normalizedCode))
+  const nameError = validationAttempted && !name.trim() ? 'Category name is required.' : ''
+  const codeError = validationAttempted ? !code.trim() ? 'Category code is required.' : duplicateCode ? 'Category code is already in use.' : '' : ''
   const [saving, setSaving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null)
   const [deleteError, setDeleteError] = useState('')
@@ -171,10 +182,14 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
 
   const orderedCategories = useMemo(() => [...categories].sort((a, b) => a.displayOrder - b.displayOrder || Number(a.id) - Number(b.id)), [categories])
   const visibleRows = useMemo(() => buildVisibleRows(orderedCategories, query, status, expandedIds), [orderedCategories, query, status, expandedIds])
+  const categoryPages = useTablePagination(visibleRows, loading, `${query}\u0000${status}\u0000${[...expandedIds].sort().join(',')}`)
   const unavailableParentIds = useMemo(() => editingId ? getBranchIds(editingId, categories) : new Set<string>(), [editingId, categories])
   const parentOptions = useMemo(() => buildVisibleRows(orderedCategories, '', 'all', new Set(categories.map(category => category.id)))
     .filter(({ category }) => !unavailableParentIds.has(category.id)), [orderedCategories, categories, unavailableParentIds])
   const activeCount = categories.filter(category => category.status === 'active').length
+  const editingHasChildren = Boolean(editingId && categories.some(category => category.parentId === editingId))
+  const categoryStatusError = validationAttempted && editingHasChildren && categoryStatus === 'INACTIVE'
+    ? 'Move or delete the subcategories before making this category inactive.' : ''
   const deleteHasChildren = Boolean(deleteTarget && categories.some(category => category.parentId === deleteTarget.id))
   const deleteIsInactive = Boolean(deleteTarget && categories.find(category => category.id === deleteTarget.id)?.status === 'inactive')
   const mutationBusy = saving || deleting || ordering
@@ -187,9 +202,14 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
   function projectDrag(event: DragEvent<HTMLElement>, overId: string | null): CategoryDrop | null {
     if (!canDrag || !draggedCategory.current || orderInProgress.current || saveInProgress.current || deleteInProgress.current) return null
     const bounds = event.currentTarget.getBoundingClientRect()
-    return projectCategoryDrop(categories, visibleRows.map(({ category, depth }) => ({ ...category, depth })),
-      draggedCategory.current, overId, event.clientY >= bounds.top + bounds.height / 2,
+    const projected = projectCategoryDrop(categories, visibleRows.map(({ category, depth }) => ({ ...category, depth })),
+      draggedCategory.current, overId ?? categoryPages.rows.at(-1)?.category.id ?? null, overId === null || event.clientY >= bounds.top + bounds.height / 2,
       dragOrigin.current.depth + Math.round((event.clientX - dragOrigin.current.x) / dragOrigin.current.indent))
+    if (projected && !categoryPages.rows.some(row => row.category.id === projected.rowId)) {
+      const last = categoryPages.rows.at(-1)
+      return last ? { ...projected, rowId: last.category.id, edge: 'after' } : null
+    }
+    return projected
   }
 
   function previewDrop(event: DragEvent<HTMLElement>, overId: string | null) {
@@ -322,6 +342,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
     const controller = requests.current
     if (!controller || controller.signal.aborted || dialogOpen || deleteTarget || statusError
       || saveInProgress.current || deleteInProgress.current || orderInProgress.current) return
+    if (category.status === 'active' && categories.some(child => child.parentId === category.id)) return
     if (category.name.length > 50) {
       setStatusError('The update API limits category names to 50 characters. Shorten this name using Edit, then refresh before changing its status.')
       return
@@ -420,6 +441,8 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
     setDescription('')
     setParentId('')
     setFormError('')
+    setValidationAttempted(false)
+    setConflictingCode('')
     setDialogOpen(true)
   }
 
@@ -434,6 +457,8 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
     setDescription(category.description)
     setParentId(category.parentId ?? '')
     setFormError('')
+    setValidationAttempted(false)
+    setConflictingCode('')
     setDialogOpen(true)
   }
 
@@ -447,8 +472,15 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
     event.preventDefault()
     const controller = requests.current
     if (saveInProgress.current || orderInProgress.current || deleteInProgress.current || !controller || controller.signal.aborted) return
-    if (!name.trim() || !code.trim()) {
-      setFormError('Enter a category name and code.')
+    setValidationAttempted(true)
+    if (!name.trim() || !code.trim() || duplicateCode) {
+      setFormError('')
+      event.currentTarget.querySelector<HTMLInputElement>(!name.trim() ? '#pos-category-name' : '#pos-category-code')?.focus()
+      return
+    }
+    if (editingHasChildren && categoryStatus === 'INACTIVE') {
+      setFormError('')
+      event.currentTarget.querySelector<HTMLButtonElement>('#pos-category-form-status')?.focus()
       return
     }
     if (name.trim().length > (editingId ? 50 : 150)) {
@@ -485,12 +517,22 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
       setExpandedIds(new Set([...categories.map(category => category.id), saved.id]))
       setQuery('')
       setStatus('all')
+      categoryPages.pagination.onPageChange(1)
       setDialogOpen(false)
       dialogTrigger.current?.focus()
     } catch (error) {
       if (controller.signal.aborted) return
       if (error instanceof ApiError && error.status === 409) {
-        setFormError('The category code is already in use, or the parent category changed. Check the code and parent before saving again.')
+        try {
+          const latest = await fetchCategories(companyId, controller.signal)
+          if (controller.signal.aborted) return
+          if (latest.some(category => String(category.companyId) === companyId && String(category.id) !== editingId && category.code.trim().toLowerCase() === normalizedCode)) {
+            setConflictingCode(normalizedCode)
+            setFormError('')
+          } else setFormError('The category changed or conflicts with existing data. Check its code and parent, then try again.')
+        } catch {
+          if (!controller.signal.aborted) setFormError('Could not check the conflicting category. Close and refresh the list.')
+        }
       } else if (error instanceof ApiError && error.status === 400) {
         setFormError('Check the category fields and parent, then try again.')
       } else if (error instanceof ApiError && error.status === 404) {
@@ -516,18 +558,18 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
 
     <TablePanel className="pos-categories__panel pos-categories__category-panel">
       <TableToolbar
-        search={<><IconSearch /><TextField type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search categories" aria-label="Search categories" /></>}
-        filters={<SidebarSelect id="pos-category-status" label="Status" value={status} onChange={value => setStatus(value as typeof status)} options={[{ value: 'all', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} />}
+        search={<SearchField value={query} onChange={event => setQuery(event.target.value)} placeholder="Search categories" aria-label="Search categories" />}
+
         actions={<>{ordering ? <span className="pos-categories__saving-indicator" aria-hidden="true" /> : null}<IconButton label="Refresh categories" className="pos-categories__refresh" disabled={mutationBusy} onClick={() => setReload(value => value + 1)}><IconRefresh /></IconButton><Button ref={addButton} disabled={mutationBusy} onClick={openCreate}><IconPlus /> Add category</Button></>}
       />
       {draggedId ? <p className="sr-only" role="status">{dropLabel}</p> : null}
       {orderMessage ? <p className="sr-only" role="status">{orderMessage}</p> : null}
       {orderError ? <p className="pos-categories__drag-error" role="alert">{orderError}</p> : null}
       {statusError ? <p className="pos-categories__drag-error" role="alert">{statusError}</p> : null}
-      <div className="pos-categories__table-wrap">
+      <div ref={categoryPages.tableRef} className="pos-categories__table-wrap">
         <table className="pos-categories__table">
-          <thead><tr><th scope="col">Category</th><th scope="col">Category code</th><th scope="col">Category description</th><th scope="col">Item prefix</th><th scope="col">Products</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
-          <tbody>{visibleRows.map(({ category, depth, hasChildren }) => <tr
+          <thead><tr><th scope="col">Category</th><th scope="col">Category code</th><th scope="col">Category description</th><th scope="col">Item prefix</th><th scope="col">Products</th><th scope="col"><span className="ui-column-heading">Status<ColumnFilter id="pos-category-status" label="Filter categories by status" value={status} onChange={value => setStatus(value as typeof status)} options={[{ value: 'all', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} /></span></th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody>{categoryPages.rows.map(({ category, depth, hasChildren }) => <tr
             key={category.id}
             className={[draggedId === category.id ? 'pos-categories__row--dragging' : '', dropTarget?.rowId === category.id ? `pos-categories__row--drop-${dropTarget.edge}` : '', dropTarget?.parentId === category.id ? 'pos-categories__row--drop-parent' : ''].filter(Boolean).join(' ')}
             style={dropTarget?.rowId === category.id ? { '--drop-depth': dropTarget.depth } as CSSProperties : undefined}
@@ -563,7 +605,8 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
             <td>{category.itemPrefix ? <span className="pos-categories__code">{category.itemPrefix}</span> : '—'}</td>
             <td><span title="Item counts are not available yet">—</span></td>
             <td><button type="button" role="switch" aria-label={`${category.name} active`} aria-checked={category.status === 'active'} aria-busy={statusUpdatingId === category.id}
-              className={`pos-categories__status pos-categories__status--${category.status}`} disabled={mutationBusy || dialogOpen || Boolean(deleteTarget) || Boolean(statusError)}
+              className={`pos-categories__status pos-categories__status--${category.status}`} disabled={mutationBusy || dialogOpen || Boolean(deleteTarget) || Boolean(statusError) || (hasChildren && category.status === 'active')}
+              title={hasChildren && category.status === 'active' ? 'Move or delete subcategories before making this category inactive.' : undefined}
               onClick={() => void toggleCategoryStatus(category)}>
               {statusUpdatingId === category.id ? <span className="pos-categories__status-progress" aria-hidden="true" /> : null}
               {category.status === 'active' ? 'Active' : 'Inactive'}
@@ -577,7 +620,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
         {draggedId ? <div className="pos-categories__end-drop" aria-label="End of category list" onDragOver={event => previewDrop(event, null)} onDrop={event => void applyDrop(event, null)} /> : null}
         {visibleRows.length === 0 ? <div className="pos-categories__empty"><strong>{categories.length ? 'No categories found' : 'No categories yet'}</strong><p>{categories.length ? 'Try another search or change the status filter.' : 'Add the first category for this company.'}</p></div> : null}
       </div>
-      <footer className="pos-categories__panel-footer"><span>Showing <strong>{visibleRows.length}</strong> of <strong>{categories.length}</strong> categories</span><span>Company category catalog</span></footer>
+      <div className="pos-pagination" inert={mutationBusy || Boolean(draggedId) || dialogOpen || Boolean(deleteTarget)}><TablePagination id="pos-category-page-size" {...categoryPages.pagination} pagesLabel="Category pages" menuPortal /></div>
     </TablePanel>
 
     <ConfirmDialog
@@ -600,14 +643,14 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
     {dialogOpen ? <div className="pos-categories__scrim" onMouseDown={event => { if (event.target === event.currentTarget) closeDialog() }}>
       <section className="pos-categories__dialog" role="dialog" aria-modal="true" aria-labelledby="category-dialog-title" aria-busy={saving}>
         <header><div><span className="pos-categories__dialog-icon">▦</span><div><h2 id="category-dialog-title">{editingId ? 'Edit category' : 'New category'}</h2><p>{editingId ? 'Update this category in the selected company.' : 'Add a category to the selected company.'}</p></div></div><button type="button" disabled={saving} aria-label="Close dialog" onClick={closeDialog}><IconX /></button></header>
-        <form onSubmit={saveCategory}>
+        <form noValidate onSubmit={saveCategory}>
           {formError ? <p className="pos-categories__error" role="alert">{formError}</p> : null}
-          <label className="pos-categories__field"><span>Category name <b>*</b></span><TextField autoFocus required maxLength={editingId ? 50 : 150} disabled={saving} value={name} onChange={event => setName(event.target.value)} placeholder="e.g. Seasonal drinks" /></label>
-          <label className="pos-categories__field"><span>Category code <b>*</b></span><TextField required maxLength={50} disabled={saving} value={code} onChange={event => setCode(event.target.value)} placeholder="e.g. BEV-010" /></label>
+          <label className="pos-categories__field"><span>Category name <b>*</b></span><TextField id="pos-category-name" autoFocus required maxLength={editingId ? 50 : 150} disabled={saving} value={name} hasError={Boolean(nameError)} aria-invalid={Boolean(nameError)} aria-describedby={nameError ? 'pos-category-name-error' : undefined} onChange={event => setName(event.target.value)} placeholder="e.g. Seasonal drinks" />{nameError ? <small id="pos-category-name-error" className="pos-categories__field-error" role="alert">{nameError}</small> : null}</label>
+          <label className="pos-categories__field"><span>Category code <b>*</b></span><TextField id="pos-category-code" required maxLength={50} disabled={saving} value={code} hasError={Boolean(codeError)} aria-invalid={Boolean(codeError)} aria-describedby={codeError ? 'pos-category-code-error' : undefined} onChange={event => { setCode(event.target.value); setConflictingCode('') }} placeholder="e.g. BEV-010" />{codeError ? <small id="pos-category-code-error" className="pos-categories__field-error" role="alert">{codeError}</small> : null}</label>
           <label className="pos-categories__field"><span>Item prefix <small>Optional</small></span><TextField maxLength={12} disabled={saving} value={itemPrefix} onChange={event => setItemPrefix(event.target.value)} placeholder="e.g. BEV" /></label>
           <div className="pos-categories__field"><label htmlFor="pos-category-parent">Parent category <small>Optional</small></label><SelectField id="pos-category-parent" label="Parent category" disabled={saving} value={parentId} onChange={setParentId} options={[{ value: '', label: 'None — top-level category' }, ...parentOptions.map(({ category, depth }) => ({ value: category.id, label: `${'— '.repeat(depth)}${category.name}` }))]} /></div>
           <label className="pos-categories__field"><span>Description <small>Optional</small></span><textarea rows={3} maxLength={10000} disabled={saving} value={description} onChange={event => setDescription(event.target.value)} placeholder="What products belong in this category?" /></label>
-          {editingId ? <div className="pos-categories__field"><label htmlFor="pos-category-form-status">Status</label><SelectField id="pos-category-form-status" label="Status" disabled={saving} value={categoryStatus} onChange={value => setCategoryStatus(value as CategoryResponse['status'])} options={[{ value: 'ACTIVE', label: 'Active' }, { value: 'INACTIVE', label: 'Inactive' }]} /></div> : null}
+          {editingId ? <div className="pos-categories__field"><label htmlFor="pos-category-form-status">Status</label><SelectField id="pos-category-form-status" label="Status" title={editingHasChildren ? 'Move or delete subcategories before making this category inactive.' : undefined} aria-invalid={Boolean(categoryStatusError)} aria-describedby={categoryStatusError ? 'pos-category-status-error' : undefined} disabled={saving} value={categoryStatus} onChange={value => setCategoryStatus(value as CategoryResponse['status'])} options={[{ value: 'ACTIVE', label: 'Active' }, { value: 'INACTIVE', label: 'Inactive', disabled: editingHasChildren }]} />{categoryStatusError ? <small id="pos-category-status-error" className="pos-categories__field-error" role="alert">{categoryStatusError}</small> : null}</div> : null}
           <div className="pos-categories__dialog-actions"><Button variant="secondary" disabled={saving} onClick={closeDialog}>Cancel</Button><Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save category'}</Button></div>
         </form>
       </section>

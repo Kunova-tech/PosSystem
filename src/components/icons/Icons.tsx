@@ -21,6 +21,10 @@ export function IconSvg({ children, ...props }: IconProps & { children: ReactNod
   )
 }
 
+export function IconFilter(props: IconProps) {
+  return <IconSvg {...props}><path d="M4 5h16l-6 7v6l-4 2v-8L4 5Z" /></IconSvg>
+}
+
 export function IconEye(props: IconProps) {
   return (
     <IconSvg {...props}>

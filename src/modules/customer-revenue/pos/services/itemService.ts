@@ -103,3 +103,8 @@ export async function updateItem(companyId: string, itemId: string, body: Update
   assertItem(result, companyId, itemId)
   return result
 }
+
+export async function deleteItem(companyId: string, itemId: string, signal?: AbortSignal): Promise<void> {
+  const result = await apiRequest<void>(itemPath(companyId, itemId), { method: 'DELETE', signal })
+  if (result !== undefined) throw new Error('Could not confirm item deletion. Refresh the list.')
+}

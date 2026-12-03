@@ -2,12 +2,13 @@ import { SearchField } from '@/components/ui/SearchField'
 import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import { InvitationPermissions, type InvitationPermissionDraft } from '../components/InvitationPermissions'
 import { EmployeeEntityAccessSelection } from '../components/EmployeeEntityAccessSelection'
-import { useCallback,useContext,useEffect,useMemo,useRef,useState,type FormEvent } from 'react'
+import { useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type FormEvent } from 'react'
 import { Link,useLocation,useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { FlashToasts } from '@/components/ui/FlashToasts'
 import { TablePanel } from '@/components/ui/TablePanel'
 import { TablePagination } from '@/components/ui/TablePagination'
+import { observeTableRowFitting } from '@/components/ui/tableRowFitting'
 import { DataTable } from '@/components/ui/DataTable'
 import { TableToolbar } from '@/components/ui/TableToolbar'
 import { TableHeaderWithFilterComponent } from '@/components/ui/TableHeaderWithFilterComponent'
@@ -482,58 +483,14 @@ function EmployeeDirectory() {
   useEffect(()=>{if(selectAllUsersRef.current) selectAllUsersRef.current.indeterminate=someVisibleUsersSelected&&!allVisibleUsersSelected},[someVisibleUsersSelected,allVisibleUsersSelected,statusFilter,isOwner])
   useEffect(() => { setPage(1) },[query,employeeFilter,statusFilter,mfaFilter,placementFilter,effectivePageSize,sort])
   useEffect(() => { if(tableRef.current) tableRef.current.scrollTop=0 },[currentPage,effectivePageSize])
-  useEffect(() => {
+  useLayoutEffect(() => { autoFitRowMeasurement.current = { width: 0, height: 0 } }, [filteredUsers])
+  useLayoutEffect(() => {
     if (showInvite || isLoading || !filteredUsers.length || pageSize !== 0) return
     const container = tableRef.current
-    const table = container?.querySelector('table')
-    if (!container || !table) return
-    let frame = 0
-    function measureRows() {
-      if (!container || !table) return
-      const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>('tbody tr'))
-      if (!rows.length) return
-      // Measure natural row sizes before fitting them to the available area.
-      table.style.height = 'auto'
-      table.querySelector('thead')?.style.removeProperty('height')
-      rows.forEach(row => row.style.removeProperty('height'))
-      const width = container.clientWidth
-      const headerHeight = table.querySelector('thead')?.getBoundingClientRect().height ?? 0
-      const availableHeight = container.clientHeight - headerHeight
-      if (availableHeight <= 0) return
-      if (autoFitRowMeasurement.current.width !== width) {
-        autoFitRowMeasurement.current = { width, height: 0 }
-      }
-      // Recompute the natural row height from page one after layout changes.
-      if (currentPage === 1 || !autoFitRowMeasurement.current.height) {
-        const naturalHeight = Math.max(1, ...rows.map(row => row.getBoundingClientRect().height))
-        autoFitRowMeasurement.current.height = naturalHeight
-      }
-      const capacity = Math.max(1, Math.floor(availableHeight / autoFitRowMeasurement.current.height))
-      setAutoPageSize(current => current === capacity ? current : capacity)
-      if (rows.length <= capacity) {
-        const fittedHeight = availableHeight / capacity
-        const header = table.querySelector('thead')
-        if (header) header.style.height = headerHeight + 'px'
-        rows.forEach(row => { row.style.height = fittedHeight + 'px' })
-        table.style.height = headerHeight + fittedHeight * rows.length + 'px'
-      }
-    }
-    function scheduleMeasure() {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(measureRows)
-    }
-    const observer = new ResizeObserver(scheduleMeasure)
-    observer.observe(container)
-    observer.observe(table)
-    scheduleMeasure()
-    return () => {
-      observer.disconnect()
-      cancelAnimationFrame(frame)
-      table.querySelector('thead')?.style.removeProperty('height')
-      table.style.removeProperty('height')
-      table.querySelectorAll<HTMLTableRowElement>('tbody tr').forEach(row => row.style.removeProperty('height'))
-    }
-  }, [showInvite,isLoading,filteredUsers.length,pageSize,currentPage,effectivePageSize])
+    if (!container) return
+    return observeTableRowFitting(container, autoFitRowMeasurement.current,
+      capacity => setAutoPageSize(current => current === capacity ? current : capacity))
+  }, [showInvite,isLoading,filteredUsers,pageSize,currentPage,effectivePageSize])
 
   useEffect(() => { if(showInvite) document.getElementById('user-email')?.focus() },[showInvite])
   useEffect(() => {

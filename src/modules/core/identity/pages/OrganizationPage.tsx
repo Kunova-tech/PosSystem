@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { FlashToasts } from '@/components/ui/FlashToasts'
 import { TablePanel } from '@/components/ui/TablePanel'
 import { TablePagination } from '@/components/ui/TablePagination'
+import { observeTableRowFitting } from '@/components/ui/tableRowFitting'
 import { TableToolbar } from '@/components/ui/TableToolbar'
 import { Button } from '@/components/ui/Button'
 import { GlassButton } from '@/components/ui/GlassButton'
@@ -541,50 +542,14 @@ function OrganizationDirectory() {
   }
   useEffect(()=>{setPage(1)},[query,departmentFilter,levelFilter,statusFilter,effectivePageSize,positionSort])
   useEffect(()=>{if(tableRef.current) tableRef.current.scrollTop=0},[currentPage,effectivePageSize])
-  useEffect(() => {
-    if (tab!=='positions' || isLoading || !filteredPositions.length || pageSize !== 0) return
+  useLayoutEffect(() => { autoFitRowMeasurement.current = { width: 0, height: 0 } }, [positions,query,departmentFilter,levelFilter,statusFilter,positionSort,t])
+  useLayoutEffect(() => {
+    if (tab !== 'positions' || isLoading || !filteredPositions.length || pageSize !== 0) return
     const container = tableRef.current
-    const table = container?.querySelector('table')
-    if (!container || !table) return
-    let frame = 0
-    function measureRows() {
-      if (!container || !table) return
-      const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>('tbody tr'))
-      if (!rows.length) return
-      // Read natural row sizes before distributing spare space. Otherwise padded
-      // rows would feed back into the next capacity calculation.
-      rows.forEach(row => row.style.removeProperty('height'))
-      const width = container.clientWidth
-      const headerHeight = table.querySelector('thead')?.getBoundingClientRect().height ?? 0
-      const availableHeight = container.clientHeight - headerHeight
-      if (availableHeight <= 0) return
-      if (autoFitRowMeasurement.current.width !== width) {
-        autoFitRowMeasurement.current = { width, height: 0 }
-      }
-      // Use a stable natural row height instead of recalculating from each page.
-      if (currentPage === 1 || !autoFitRowMeasurement.current.height) {
-        const naturalHeight = Math.max(1, ...rows.map(row => row.getBoundingClientRect().height))
-        autoFitRowMeasurement.current.height = Math.max(autoFitRowMeasurement.current.height, naturalHeight)
-      }
-      const limit = Math.max(1, Math.floor(availableHeight / autoFitRowMeasurement.current.height))
-      setAutoPageSize(current => current === limit ? current : limit)
-      const uniformHeight = availableHeight / limit
-      rows.forEach(row => { row.style.height = uniformHeight + 'px' })
-    }
-    function scheduleMeasure() {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(measureRows)
-    }
-    const observer = new ResizeObserver(scheduleMeasure)
-    observer.observe(container)
-    observer.observe(table)
-    scheduleMeasure()
-    return () => {
-      observer.disconnect()
-      cancelAnimationFrame(frame)
-      table.querySelectorAll<HTMLTableRowElement>('tbody tr').forEach(row => row.style.removeProperty('height'))
-    }
-  }, [tab,isLoading,filteredPositions.length,pageSize,currentPage,effectivePageSize])
+    if (!container) return
+    return observeTableRowFitting(container, autoFitRowMeasurement.current,
+      capacity => setAutoPageSize(current => current === capacity ? current : capacity))
+  }, [tab,isLoading,filteredPositions.length,pageSize,currentPage,effectivePageSize,query,departmentFilter,levelFilter,statusFilter,positionSort])
 
   const hasPositionFilters=Boolean(query||departmentFilter!=='all'||levelFilter!=='all'||statusFilter!=='all')
   function clearPositionFilters() {

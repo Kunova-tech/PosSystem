@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Table row fitting regression fixture</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px; font: 14px/1.5 system-ui; }
+  h1 { margin: 0; font-size: 16px; }
+  button { min-height: 36px; margin: 8px 0; }
+  #scrollport { height: calc(100dvh - 180px); min-height: 100px; overflow: auto; border: 1px solid #777; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 8px; text-align: left; border-bottom: 1px solid #ccc; }
+  td small { display: block; font-size: 12px; }
+  output { display: block; }
+</style>
+<h1>Shared employee/POS row fitting</h1>
+<button id="jitter">Run one-pixel viewport jitter</button>
+<output id="result">Ready</output>
+<output>Capacity updates: <span id="capacity-updates">0</span>; style writes: <span id="style-writes">0</span>; rows: <span id="row-count">0</span></output>
+<div id="scrollport"><table><thead><tr><th>Employee</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+<script type="module">
+  import { observeTableRowFitting } from '/src/components/ui/tableRowFitting.ts'
+  const container = document.getElementById('scrollport')
+  const table = container.querySelector('table')
+  const measurement = { width: 0, height: 0 }
+  let stop, capacity = 10, updates = 0, writes = 0
+  new MutationObserver(records => {
+    writes += records.length
+    document.getElementById('style-writes').textContent = String(writes)
+  }).observe(table, { subtree: true, attributes: true, attributeFilter: ['style'] })
+  function render() {
+    stop?.()
+    const body = table.querySelector('tbody')
+    body.replaceChildren(...Array.from({ length: capacity }, (_, index) => {
+      const row = document.createElement('tr')
+      const employee = document.createElement('td')
+      employee.textContent = `Synthetic employee ${index + 1}`
+      const description = document.createElement('small')
+      description.textContent = 'Synthetic department for layout verification'
+      employee.append(description)
+      const status = document.createElement('td')
+      status.textContent = 'Active'
+      row.append(employee, status)
+      return row
+    }))
+    document.getElementById('row-count').textContent = String(capacity)
+    stop = observeTableRowFitting(container, measurement, next => {
+      updates++
+      document.getElementById('capacity-updates').textContent = String(updates)
+      if (capacity === next) return
+      capacity = next
+      queueMicrotask(render)
+    })
+  }
+  render()
+  document.getElementById('jitter').addEventListener('click', () => {
+    const baseline = writes, baselineUpdates = updates, height = container.clientHeight + 2
+    document.getElementById('result').textContent = 'Running'
+    let frames = 0
+    const timer = setInterval(() => {
+      container.style.height = `${height + frames % 2}px`
+      if (++frames < 120) return
+      clearInterval(timer)
+      document.getElementById('result').textContent = writes === baseline && updates === baselineUpdates ? 'PASS: no repeated table writes or capacity changes' : 'FAIL: table changed during one-pixel jitter'
+      container.style.removeProperty('height')
+    }, 16)
+  })
+</script>
+</html>

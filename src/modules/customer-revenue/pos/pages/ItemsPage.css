@@ -44,6 +44,16 @@
 .pos-items__actions button:focus-visible, .pos-items__dialog > header > button:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
 .pos-items__actions button:disabled, .pos-items__dialog > header > button:disabled { opacity: .5; cursor: not-allowed; }
 .pos-items__actions svg, .pos-items__dialog > header > button svg { width: 1rem; height: 1rem; }
+.pos-items__actions .pos-items__action--danger { color: var(--color-danger); }
+.ui-confirm-dialog.pos-items__delete-dialog { border: 1px solid var(--glass-edge); border-radius: 1.25rem; background: radial-gradient(ellipse at 0% 0%, rgb(var(--glass-glow-primary) / .12), transparent 52%), var(--glass-surface); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 24px 64px var(--glass-shadow); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); }
+.pos-items__delete-dialog .ui-confirm-dialog__copy { max-width: none; margin: 0; }
+.pos-items__delete-dialog .ui-confirm-dialog__body { color: var(--glass-muted); }
+.pos-items__delete-dialog .ui-confirm-dialog__error { border: 1px solid color-mix(in srgb, var(--color-danger) 25%, var(--glass-edge)); background: color-mix(in srgb, var(--color-danger) 10%, var(--glass-hover)); }
+.pos-items__delete-dialog .ui-confirm-dialog__icon { border: 1px solid color-mix(in srgb, var(--color-danger) 25%, var(--glass-edge)); background: color-mix(in srgb, var(--color-danger) 10%, var(--glass-hover)); box-shadow: inset 0 1px 0 var(--glass-highlight); }
+.pos-items__delete-dialog .ui-confirm-dialog__actions { border-top-color: var(--glass-table-line); }
+.pos-items__delete-dialog .ui-confirm-dialog__actions .ui-button { border-color: var(--button-edge, var(--glass-edge)); background: linear-gradient(145deg, var(--glass-hover), transparent), var(--button-surface, var(--glass-hover)); color: var(--button-ink, var(--color-text)); }
+.pos-items__delete-dialog .ui-confirm-dialog__actions .ui-button:hover:not(:disabled) { border-color: var(--button-edge-hover, var(--glass-edge)); background: linear-gradient(145deg, var(--glass-hover), transparent), var(--button-hover, var(--glass-active)); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .ui-confirm-dialog.pos-items__delete-dialog { background: var(--color-bg-elevated); } }
 .pos-items__footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.2rem; padding: .65rem 1.25rem; border-top: 1px solid var(--glass-table-line); color: var(--glass-muted); font-size: .7rem; }
 .pos-items__footer strong { color: var(--color-text); }
 .pos-items__empty { display: grid; justify-items: center; gap: .4rem; padding: 3rem 1rem; color: var(--glass-muted); }
@@ -68,6 +78,10 @@
 .pos-items__dialog :is(.ui-text-field, .ui-select-field__trigger, textarea):focus { outline: none; border-color: var(--color-brand); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 0 0 3px var(--color-focus-ring); }
 .pos-items__dialog :is(.ui-text-field, .ui-select-field__trigger, textarea):disabled { opacity: .55; cursor: not-allowed; }
 .pos-items__dialog :is(.ui-text-field, textarea)::placeholder { color: var(--glass-muted); }
+.pos-items__dialog .ui-text-field[aria-invalid='true'] { border-color: var(--color-danger); }
+.pos-items__dialog .ui-text-field[aria-invalid='true']:focus { border-color: var(--color-danger); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 0 0 3px color-mix(in srgb, var(--color-danger) 18%, transparent); }
+.pos-items__field-error { color: var(--color-danger); font-size: .7rem; font-weight: 400; line-height: 1.4; }
+.pos-items__price-field { display: grid; gap: .4rem; min-width: 0; }
 .pos-items__dialog textarea { resize: vertical; min-height: 4.5rem; }
 .pos-items__field--id { grid-area: item-id; }
 .pos-items__field--name { grid-area: name; }
@@ -94,7 +108,7 @@
 .pos-items__price-row, .pos-items__price-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) 4rem 2rem; align-items: center; gap: .65rem; }
 .pos-items__price-head { padding: 0 .6rem .4rem; color: var(--glass-muted); font-size: .65rem; font-weight: 600; }
 .pos-items__price-head > span:nth-child(3) { text-align: center; }
-.pos-items__price-row { margin-bottom: .4rem; padding: .6rem; border: 1px solid transparent; border-radius: .75rem; }
+.pos-items__price-row { align-items: start; margin-bottom: .4rem; padding: .6rem; border: 1px solid transparent; border-radius: .75rem; }
 .pos-items__price-row.is-default { border-color: color-mix(in srgb, var(--color-brand) 22%, var(--glass-edge)); background: color-mix(in srgb, var(--glass-active) 40%, transparent); }
 .pos-items__default-choice { display: grid; place-items: center; min-height: 2.65rem; cursor: pointer; }
 .pos-items__default-choice input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--color-brand); cursor: pointer; }

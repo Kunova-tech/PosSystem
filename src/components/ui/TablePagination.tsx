@@ -13,6 +13,7 @@ type TablePaginationProps = {
   pageCount: number
   pagesLabel: string
   translationPrefix?: string
+  menuPortal?: boolean
   onPageSizeChange: (size: number) => void
   onPageChange: (page: number) => void
 }
@@ -29,14 +30,14 @@ function paginationItems(current: number, total: number): (number | 'backward' |
   return items
 }
 
-export function TablePagination({ id, total, pageSize, autoPageSize, effectivePageSize, currentPage, pageCount, pagesLabel, translationPrefix = 'users', onPageSizeChange, onPageChange }: TablePaginationProps) {
+export function TablePagination({ id, total, pageSize, autoPageSize, effectivePageSize, currentPage, pageCount, pagesLabel, translationPrefix = 'users', menuPortal = false, onPageSizeChange, onPageChange }: TablePaginationProps) {
   const { t } = useTranslation()
   const translate = (key: string, values?: Record<string, number>) => t(`${translationPrefix}.${key}`, values)
   return (
         <footer className="identity-directory-footer">
           <div className="identity-directory-footer__listing">
             <label htmlFor={id}>{translate('rowsPerPage')}</label>
-            <SidebarSelect id={id} hideLabel className="identity-pagination-select" label={translate('rowsPerPage')} title={pageSize===0? translate('autoRowsHint', { count: autoPageSize }):undefined} value={String(pageSize)} options={[{ value: '0', label: '–' }, ...[10,25,50,100,200].map(n => ({ value: String(n), label: String(n) }))]} onChange={value => onPageSizeChange(Number(value))} />
+            <SidebarSelect id={id} hideLabel menuPortal={menuPortal} menuWidth={menuPortal ? 96 : undefined} menuMaxHeight={menuPortal ? 256 : undefined} scrollSelectedIntoView={menuPortal} className={`identity-pagination-select${menuPortal ? ' identity-pagination-select--floating' : ''}`} label={translate('rowsPerPage')} title={pageSize===0? translate('autoRowsHint', { count: autoPageSize }):undefined} value={String(pageSize)} options={[{ value: '0', label: '–' }, ...[10,25,50,100,200].map(n => ({ value: String(n), label: String(n) }))]} onChange={value => onPageSizeChange(Number(value))} />
             <span>{translate('listingRange', { start: total ? (currentPage-1)*effectivePageSize+1 : 0, end: Math.min(currentPage*effectivePageSize,total), total: total })}</span>
           </div>
           <nav className="identity-pagination" aria-label={pagesLabel}>

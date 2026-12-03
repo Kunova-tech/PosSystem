@@ -10,7 +10,6 @@ import java.util.Set;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -145,6 +144,13 @@ public class CategoryService {
         requireActiveCompany(companyId);
 
         Category current = findById(companyId, id);
+        if ("INACTIVE".equals(request.status())
+                && repository.hasChildren(companyId, id)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Move or delete the subcategories before "
+                            + "making this category inactive.");
+        }
 
         validateParent(companyId, id, request.parentId());
 

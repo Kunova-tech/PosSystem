@@ -36,13 +36,32 @@ Items also load from MySQL for the selected company. Create and edit items with
 category, descriptions, barcode, UOM, kitchen queue, item settings, and multiple
 selling prices. Exactly one price must be the default; amounts accept at most
 two decimal places. Status changes save through the API. Existing price IDs are
-preserved when editing. Item deletion is not available yet. Other business
+preserved when editing. Inactive items show a delete action in place of Edit.
+After confirmation, the API soft-deletes the item and the frontend removes it
+only after success. Its database record and prices remain. If deletion fails,
+cancel and refresh before retrying. Migration V5 must be applied before using
+the updated item queries. Other business
 routes may remain placeholders.
+
+Categories and Items share `PosDirectory.css`, aligned with System Core's
+Employee directory and forms: shared search controls, toolbar spacing, table
+typography, viewport-filling panels, footer height and form control dimensions.
+Both tables use System Core's pagination controls with automatic row fitting or
+10/25/50/100/200 rows per page. Pagination runs in the frontend over the fetched
+company catalog. Category pagination counts visible tree rows; searching,
+filtering or expanding/collapsing branches resets the page. Dragging still saves
+the complete sibling order, including categories on other pages.
 
 ```powershell
 npm.cmd run build
 npm.cmd run preview
 ```
+
+Run the table-fitting regression checks with `npm.cmd test`. Employees,
+Organization positions and POS tables share `tableRowFitting.ts`: it observes
+only the scroll container, ignores unchanged sizes, coalesces animated viewport
+resizes and stabilizes row-count boundaries. Keep fitting logic in this shared
+controller so changes are covered by the same regression tests.
 
 During development, Vite proxies `/api/companies` to `http://localhost:8080`, and
 MSW passes these requests through. Production hosting and preview require an

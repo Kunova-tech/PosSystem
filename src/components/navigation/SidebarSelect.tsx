@@ -41,6 +41,9 @@ type SidebarSelectProps = Pick<AriaAttributes, 'aria-invalid' | 'aria-describedb
   open?: boolean
   onOpenChange?: (open: boolean) => void
   menuPortal?: boolean
+  /** Width of a portaled menu when its trigger is a compact icon. */
+  menuWidth?: number
+  menuMaxHeight?: number
   /** Keep the current option visible when reopening a long menu. */
   scrollSelectedIntoView?: boolean
   onOptionInfo?: (value: string) => void
@@ -76,6 +79,8 @@ export function SidebarSelect({
   open: controlledOpen,
   onOpenChange,
   menuPortal = false,
+  menuWidth,
+  menuMaxHeight = 198,
   scrollSelectedIntoView = false,
   onOptionInfo,
   infoActionText,
@@ -108,12 +113,13 @@ export function SidebarSelect({
       const trigger=rootRef.current?.querySelector('button'),menu=menuRef.current
       if(!trigger||!menu)return
       const rect=trigger.getBoundingClientRect(),below=window.innerHeight-rect.bottom-16,above=rect.top-16
-      const height=Math.min(menu.scrollHeight,198),up=below<height&&above>below
-      Object.assign(menu.style,{position:'fixed',left:Math.max(8,Math.min(rect.left,window.innerWidth-rect.width-8))+'px',width:Math.min(rect.width,window.innerWidth-16)+'px',minWidth:'0',maxWidth:'none',maxHeight:Math.max(32,Math.min(198,up?above:below))+'px',top:up?'auto':rect.bottom+6+'px',bottom:up?window.innerHeight-rect.top+6+'px':'auto',zIndex:'200'})
+      const width=Math.min(menuWidth ?? rect.width,window.innerWidth-16)
+      const height=Math.min(menu.scrollHeight,menuMaxHeight),up=below<height&&above>below
+      Object.assign(menu.style,{position:'fixed',left:Math.max(8,Math.min(rect.left,window.innerWidth-width-8))+'px',width:width+'px',minWidth:'0',maxWidth:'none',maxHeight:Math.max(32,Math.min(menuMaxHeight,up?above:below))+'px',top:up?'auto':rect.bottom+6+'px',bottom:up?window.innerHeight-rect.top+6+'px':'auto',zIndex:'200'})
     }
     position();window.addEventListener('resize',position);window.addEventListener('scroll',position,true)
     return()=>{window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true)}
-  },[open,menuPortal,items.length])
+  },[open,menuPortal,menuWidth,menuMaxHeight,items.length])
 
   useLayoutEffect(() => {
     if (!open || !scrollSelectedIntoView) return

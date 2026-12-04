@@ -1,6 +1,9 @@
 package com.aiosnova.possystem.item;
 
 import java.util.List;
+import java.math.BigDecimal;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -12,6 +15,9 @@ import jakarta.validation.constraints.Size;
 public record CreateItemRequest(
         @NotBlank @Size(max = 50)
         String code,
+
+        @NotBlank @Size(max = 150)
+        String name,
 
         @NotBlank @Size(max = 150)
         String description,
@@ -30,6 +36,9 @@ public record CreateItemRequest(
 
         @NotBlank @Size(max = 20)
         String uomCode,
+
+        @NotNull @DecimalMin("0.000") @Digits(integer = 11, fraction = 3)
+        BigDecimal itemQuantity,
 
         @Size(max = 50)
         String kitchenQueue,

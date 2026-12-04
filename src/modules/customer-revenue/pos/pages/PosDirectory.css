@@ -20,27 +20,6 @@
   overflow: auto;
   font-size: var(--text-sm);
 }
-.app-shell :is(.pos-categories__stats, .pos-items__stats) {
-  flex-shrink: 0;
-  gap: var(--space-3);
-  margin-bottom: 0;
-}
-.app-shell :is(.pos-categories__stat, .pos-items__stats article) {
-  min-height: 6rem;
-  padding: var(--space-4) var(--space-5);
-  column-gap: var(--space-3);
-  row-gap: var(--space-1);
-  border-radius: 1.75rem;
-}
-.app-shell :is(.pos-categories__stat-icon, .pos-items__stat-icon) {
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: .85rem;
-  font-size: var(--text-md);
-}
-.app-shell :is(.pos-categories__stat > div > span, .pos-items__stats article > span:nth-child(2) small, .pos-categories__stat > small, .pos-items__stats article > small) {
-  font-size: var(--text-xs);
-}
 .app-shell :is(.pos-categories__panel, .pos-items__panel) {
   flex: 1;
   min-height: 16rem;
@@ -133,8 +112,6 @@
 .app-shell :is(.pos-categories__dialog, .pos-items__dialog) .ui-select-field__option { min-height: 2.25rem; padding: var(--space-2) var(--space-3); font-size: var(--text-sm); }
 @media (max-width: 700px) {
   .app-shell :is(.pos-categories, .pos-items) { padding: var(--space-3); }
-  .app-shell :is(.pos-categories__stats, .pos-items__stats) { grid-template-columns: 1fr; }
-  .app-shell :is(.pos-categories__stat, .pos-items__stats article) { min-height: auto; padding: var(--space-3) var(--space-4); }
 }
 @media (max-width: 480px) {
   .app-shell :is(.pos-categories, .pos-items) .ui-table-toolbar__actions { margin-left: 0; width: 100%; justify-content: flex-end; }

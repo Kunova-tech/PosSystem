@@ -75,6 +75,42 @@ requests; if ordering fails after the parent is saved, the frontend reports the 
 result and requires a refresh. The frontend blocks circular placements, and the server
 validates the parent hierarchy. Nesting appends after the new parent's existing children.
 
+## Item name and item quantity migration
+
+Apply `V6__add_item_name_and_quantity.sql` through Flyway before running
+the updated item API. Coordinate this with whoever manages the shared database.
+The migration gives existing items unique initial names in the form `CODE [ID]`
+and initializes item quantity to zero. Existing descriptions are preserved;
+rename those items and enter their actual counts as needed.
+
+POST and PUT item bodies now require `name` (1–150 characters) and
+`itemQuantity` (0–99999999999.999, up to three decimal places). Names are
+case-insensitive and unique among non-deleted items per company, including
+inactive items. Soft deletion releases the name for reuse; item codes remain
+reserved after deletion. A generated marker enforces this name rule in MySQL.
+PUT also requires `expectedItemQuantity`, copied from the last GET response.
+A changed stock count returns 409 rather than overwriting a newer value;
+repeating the same absolute quantity does not add stock again.
+
+V6 creates `item_quantity` as `DECIMAL(14, 3)`. The API uses `BigDecimal` for
+`itemQuantity` and `expectedItemQuantity`; both reject negative values and more
+than three decimal places.
+
+For example, a stock edit from 25 to 30 uses these fields alongside the other
+required item fields and complete price list:
+
+```json
+{
+  "name": "Vanilla Latte",
+  "uomCode": "CUP",
+  "itemQuantity": 30,
+  "expectedItemQuantity": 25
+}
+```
+
+This is a manual company-level count in the selected UOM. It does not perform
+UOM conversion, maintain an inventory movement ledger, or deduct sales stock.
+
 ## First EC2 setup (Amazon Linux 2023, ARM64)
 
 Use the same reachable EC2 public host and SSH key as the existing frontend

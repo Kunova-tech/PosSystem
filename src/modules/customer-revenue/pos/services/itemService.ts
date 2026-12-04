@@ -18,12 +18,14 @@ export type ItemResponse = {
   companyId: number
   categoryId: number | null
   code: string
+  name: string
   description: string
   longDescription: string | null
   shortDescription: string | null
   kitchenDescription: string | null
   barcode: string | null
   uomCode: string
+  itemQuantity: number
   kitchenQueue: string | null
   weighingItem: boolean
   lotTracking: boolean
@@ -44,7 +46,7 @@ export type ItemPriceRequest = {
 export type CreateItemRequest = Omit<ItemResponse, 'id' | 'companyId' | 'createdAt' | 'updatedAt' | 'status' | 'prices'> & {
   prices: ItemPriceRequest[]
 }
-export type UpdateItemRequest = CreateItemRequest & { status: ItemStatus }
+export type UpdateItemRequest = CreateItemRequest & { status: ItemStatus; expectedItemQuantity?: number }
 
 function positiveId(value: number): boolean {
   return Number.isSafeInteger(value) && value > 0
@@ -62,7 +64,11 @@ function assertItem(item: ItemResponse, companyId: string, itemId?: string): voi
     || (itemId !== undefined && String(item.id) !== itemId)
     || (item.categoryId !== null && !positiveId(item.categoryId))
     || !['ACTIVE', 'INACTIVE'].includes(item.status)
-    || !['code', 'description', 'uomCode'].every(key => typeof item[key as keyof ItemResponse] === 'string')
+    || !['code', 'name', 'description', 'uomCode'].every(key => typeof item[key as keyof ItemResponse] === 'string')
+    || !item.name.trim() || item.name.length > 150
+    || typeof item.itemQuantity !== 'number' || !Number.isFinite(item.itemQuantity)
+    || item.itemQuantity < 0 || item.itemQuantity > 99999999999.999
+    || Number(item.itemQuantity.toFixed(3)) !== item.itemQuantity
     || !['weighingItem', 'lotTracking', 'openItem'].every(key => typeof item[key as keyof ItemResponse] === 'boolean')
     || !['longDescription', 'shortDescription', 'kitchenDescription', 'barcode', 'kitchenQueue'].every(key => item[key as keyof ItemResponse] === null || typeof item[key as keyof ItemResponse] === 'string')
     || !Array.isArray(item.prices) || !item.prices.length) invalid()

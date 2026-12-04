@@ -190,7 +190,6 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
   const unavailableParentIds = useMemo(() => editingId ? getBranchIds(editingId, categories) : new Set<string>(), [editingId, categories])
   const parentOptions = useMemo(() => buildVisibleRows(orderedCategories, '', 'all', new Set(categories.map(category => category.id)))
     .filter(({ category }) => !unavailableParentIds.has(category.id)), [orderedCategories, categories, unavailableParentIds])
-  const activeCount = categories.filter(category => category.status === 'active').length
   const editingHasChildren = Boolean(editingId && categories.some(category => category.parentId === editingId))
   const categoryStatusError = validationAttempted && editingHasChildren && categoryStatus === 'INACTIVE'
     ? 'pos.moveOrDeleteTheSubcategoriesBeforeMakingThisCategoryInactive' : ''
@@ -549,12 +548,6 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
   if (loadError) return <main className="pos-categories"><div className="pos-categories__empty"><p role="alert">{t(loadError)}</p><Button onClick={() => setReload(value => value + 1)}>{t('pos.retry')}</Button></div></main>
 
   return <main className="pos-categories">
-    <section className="pos-categories__stats" aria-label={t('pos.categoryOverview')}>
-      <article className="pos-categories__stat"><span className="pos-categories__stat-icon pos-categories__stat-icon--violet">▦</span><div><span>{t('pos.totalCategories')}</span><strong>{categories.length}</strong></div><small>{t('pos.inThisCompany')}</small></article>
-      <article className="pos-categories__stat"><span className="pos-categories__stat-icon pos-categories__stat-icon--green">✓</span><div><span>{t('pos.activeCategories')}</span><strong>{activeCount}</strong></div><small>{t('pos.inThisCompany')}</small></article>
-      <article className="pos-categories__stat"><span className="pos-categories__stat-icon pos-categories__stat-icon--amber">◈</span><div><span>{t('pos.productsAssigned')}</span><strong>—</strong></div><small>{t('pos.itemCountsNotAvailableYet')}</small></article>
-    </section>
-
     <TablePanel className="pos-categories__panel pos-categories__category-panel">
       <TableToolbar
         search={<SearchField value={query} onChange={event => setQuery(event.target.value)} placeholder={t('pos.searchCategories')} aria-label={t('pos.searchCategories')} />}

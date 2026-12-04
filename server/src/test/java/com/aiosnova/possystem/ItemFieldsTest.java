@@ -1,0 +1,201 @@
+package com.aiosnova.possystem;
+
+import com.aiosnova.possystem.category.CategoryRepository;
+import com.aiosnova.possystem.category.Category;
+import com.aiosnova.possystem.item.CreateItemRequest;
+import com.aiosnova.possystem.item.Item;
+import com.aiosnova.possystem.item.ItemNameConflictException;
+import com.aiosnova.possystem.item.ItemPriceRepository;
+import com.aiosnova.possystem.item.ItemPriceRequest;
+import com.aiosnova.possystem.item.ItemRepository;
+import com.aiosnova.possystem.item.ItemService;
+import com.aiosnova.possystem.item.ItemQuantityConflictException;
+import com.aiosnova.possystem.item.UpdateItemRequest;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.argThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class ItemFieldsTest {
+    private ItemRepository items;
+    private ItemPriceRepository prices;
+    private CategoryRepository categories;
+    private ItemService service;
+
+    private Item current(BigDecimal quantity) {
+        return current(1L, quantity);
+    }
+
+    private Item current(Long companyId, BigDecimal quantity) {
+        return new Item(7L, companyId, null, "COFFEE", "Vanilla Latte", "Coffee with milk", null, null, null,
+                null, "CUP", quantity, null, false, false, false, "ACTIVE", null, null);
+    }
+
+    private List<ItemPriceRequest> priceRequests() {
+        return List.of(new ItemPriceRequest(null, "Regular", new BigDecimal("10.00"), true));
+    }
+
+    private CreateItemRequest create(String name, BigDecimal quantity) {
+        return create(name, quantity, null);
+    }
+
+    private CreateItemRequest create(String name, BigDecimal quantity, Long categoryId) {
+        return new CreateItemRequest("COFFEE", name, "Coffee with milk", null, null, null, null,
+                "CUP", quantity, null, categoryId, false, false, false, priceRequests());
+    }
+
+    private UpdateItemRequest update(BigDecimal quantity, BigDecimal expected) {
+        return update(quantity, expected, null);
+    }
+
+    private UpdateItemRequest update(BigDecimal quantity, BigDecimal expected, Long categoryId) {
+        return new UpdateItemRequest("COFFEE", "Vanilla Latte", "Coffee with milk", null, null, null, null,
+                "CUP", quantity, expected, null, categoryId, false, false, false, "ACTIVE", priceRequests());
+    }
+
+    @BeforeEach
+    void setUp() {
+        items = mock(ItemRepository.class);
+        prices = mock(ItemPriceRepository.class);
+        categories = mock(CategoryRepository.class);
+        service = new ItemService(items, prices, categories);
+        when(items.lockCompany(1L)).thenReturn(true);
+        when(items.create(any())).thenReturn(7L);
+        when(items.update(any())).thenReturn(1);
+        when(items.findById(1L, 7L)).thenReturn(Optional.of(current(new BigDecimal("25.125"))));
+        when(prices.findAllByItemId(1L, 7L)).thenReturn(List.of());
+    }
+
+    private void category(String status) {
+        when(categories.findById(1L, 2L)).thenReturn(Optional.of(
+                new Category(2L, 1L, null, "DRINKS", "Drinks", null, null, 0, status, null, null)));
+    }
+
+    @Test
+    void newItemsCannotSelectInactiveCategories() {
+        category("INACTIVE");
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.create(1L, create("Vanilla Latte", BigDecimal.ZERO, 2L)));
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(items, never()).create(any());
+        verify(prices, never()).create(any());
+    }
+
+    @Test
+    void existingItemsCannotBeReassignedToInactiveCategories() {
+        category("INACTIVE");
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.update(1L, 7L, update(new BigDecimal("25.125"), new BigDecimal("25.125"), 2L)));
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(items, never()).update(any());
+        verify(prices, never()).clearDefaults(any(), any());
+    }
+
+    @Test
+    void activeCategoryAssignmentsRemainSupported() {
+        category("ACTIVE");
+        service.create(1L, create("Vanilla Latte", BigDecimal.ZERO, 2L));
+        service.update(1L, 7L, update(new BigDecimal("25.125"), new BigDecimal("25.125"), 2L));
+        verify(items).create(argThat(item -> Long.valueOf(2L).equals(item.categoryId())));
+        verify(items).update(argThat(item -> Long.valueOf(2L).equals(item.categoryId())));
+    }
+
+    @Test
+    void previouslyAssignedInactiveCategoryCanBeRetainedDuringEdits() {
+        category("INACTIVE");
+        when(items.findById(1L, 7L)).thenReturn(Optional.of(
+                new Item(7L, 1L, 2L, "COFFEE", "Vanilla Latte", "Coffee with milk", null, null, null,
+                        null, "CUP", new BigDecimal("25.125"), null, false, false, false, "ACTIVE", null, null)));
+        service.update(1L, 7L, update(new BigDecimal("25.125"), new BigDecimal("25.125"), 2L));
+        verify(items).update(any());
+    }
+
+    @Test
+    void duplicateNonDeletedNameIsRejectedBeforeWriting() {
+        when(items.nameExists(1L, "Vanilla Latte", null)).thenReturn(true);
+        assertThrows(ItemNameConflictException.class, () -> service.create(1L, create("  Vanilla Latte  ", BigDecimal.ZERO)));
+        verify(items, never()).create(any());
+        verify(prices, never()).create(any());
+    }
+
+    @Test
+    void nameReleasedBySoftDeletionCanBeUsedForCreateAndUpdate() {
+        when(items.nameExists(1L, "Vanilla Latte", null)).thenReturn(false);
+        when(items.nameExists(1L, "Vanilla Latte", 7L)).thenReturn(false);
+        service.create(1L, create("Vanilla Latte", BigDecimal.ZERO));
+        service.update(1L, 7L, update(new BigDecimal("25.125"), new BigDecimal("25.125")));
+        verify(items).create(any());
+        verify(items).update(any());
+    }
+
+    @Test
+    void reusingANameDoesNotAllowReusingADeletedItemsCode() {
+        when(items.nameExists(1L, "Vanilla Latte", null)).thenReturn(false);
+        when(items.create(any())).thenThrow(new DuplicateKeyException("uk_item_company_code"));
+        var error = assertThrows(ResponseStatusException.class,
+                () -> service.create(1L, create("Vanilla Latte", BigDecimal.ZERO)));
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(prices, never()).create(any());
+    }
+
+    @Test
+    void createPersistsTrimmedNameAndDecimalQuantity() {
+        service.create(1L, create("  Vanilla Latte  ", new BigDecimal("0.125")));
+        verify(items).create(argThat(item -> item.name().equals("Vanilla Latte")
+                && item.description().equals("Coffee with milk") && item.itemQuantity().compareTo(new BigDecimal("0.125")) == 0));
+        verify(items).nameExists(1L, "Vanilla Latte", null);
+    }
+
+    @Test
+    void namesAreScopedByCompanyAndUpdatesExcludeTheirOwnId() {
+        when(items.lockCompany(2L)).thenReturn(true);
+        when(items.findById(2L, 7L)).thenReturn(Optional.of(current(2L, BigDecimal.ZERO)));
+        when(prices.findAllByItemId(2L, 7L)).thenReturn(List.of());
+        service.create(2L, create("Vanilla Latte", BigDecimal.ZERO));
+        verify(items).nameExists(2L, "Vanilla Latte", null);
+        service.update(1L, 7L, update(new BigDecimal("25.125"), new BigDecimal("25.125")));
+        verify(items).nameExists(1L, "Vanilla Latte", 7L);
+    }
+
+    @Test
+    void staleStockCannotOverwriteAnotherEdit() {
+        assertThrows(ItemQuantityConflictException.class,
+                () -> service.update(1L, 7L, update(new BigDecimal("30"), new BigDecimal("20"))));
+        verify(items, never()).update(any());
+        verify(prices, never()).clearDefaults(any(), any());
+    }
+
+    @Test
+    void repeatedAbsoluteStockSaveDoesNotAddStockAgain() {
+        var request = update(new BigDecimal("30"), new BigDecimal("25.125"));
+        service.update(1L, 7L, request);
+        when(items.findById(1L, 7L)).thenReturn(Optional.of(current(new BigDecimal("30.000"))));
+        service.update(1L, 7L, request);
+        verify(items, times(2)).update(argThat(item -> item.itemQuantity().compareTo(new BigDecimal("30")) == 0));
+    }
+
+    @Test
+    void quantityBoundariesAreEnforcedBeforeWriting() {
+        for (BigDecimal quantity : new BigDecimal[]{new BigDecimal("-0.001"), new BigDecimal("0.0001"), new BigDecimal("100000000000"), null}) {
+            assertThrows(ResponseStatusException.class, () -> service.create(1L, create("Vanilla Latte", quantity)));
+        }
+        verify(items, never()).create(any());
+        service.create(1L, create("Vanilla Latte", new BigDecimal("99999999999.999")));
+        verify(items).create(any());
+    }
+}

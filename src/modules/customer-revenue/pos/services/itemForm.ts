@@ -3,12 +3,15 @@ import type { ItemResponse, ItemStatus, UpdateItemRequest } from './itemService'
 export type PriceDraft = { key: string; id: number | null; priceName: string; amount: string; isDefault: boolean }
 export type ItemDraft = {
   code: string
+  name: string
   description: string
   longDescription: string
   shortDescription: string
   kitchenDescription: string
   barcode: string
   uomCode: string
+  itemQuantity: string
+  originalItemQuantity: number | null
   kitchenQueue: string
   categoryId: string
   weighingItem: boolean
@@ -39,27 +42,41 @@ export function normalizeSellingPrice(value: string): string | null {
   return `${whole}.${fraction.padEnd(2, '0')}`
 }
 
+export function normalizeItemQuantity(value: string): string | null {
+  const text = value.trim()
+  if (!/^(?:\d+(?:\.\d{0,3})?|\.\d{1,3})$/.test(text)) return null
+  const [integer, fraction = ''] = text.split('.')
+  const whole = (integer || '0').replace(/^0+(?=\d)/, '')
+  if (whole.length > 11) return null
+  return `${whole}.${fraction.padEnd(3, '0')}`
+}
+
 export function newItemDraft(defaultPriceName = 'Regular'): ItemDraft {
   return {
-    code: '', description: '', longDescription: '', shortDescription: '', kitchenDescription: '', barcode: '',
-    uomCode: '', kitchenQueue: '', categoryId: '', weighingItem: false, lotTracking: false, openItem: false, status: 'ACTIVE',
+    code: '', name: '', description: '', longDescription: '', shortDescription: '', kitchenDescription: '', barcode: '',
+    uomCode: '', itemQuantity: '0', originalItemQuantity: null, kitchenQueue: '', categoryId: '', weighingItem: false, lotTracking: false, openItem: false, status: 'ACTIVE',
     prices: [{ key: 'new-0', id: null, priceName: defaultPriceName, amount: '', isDefault: true }],
   }
 }
 
 export function itemToDraft(item: ItemResponse): ItemDraft {
   return {
-    code: item.code, description: item.description, longDescription: item.longDescription ?? '',
+    code: item.code, name: item.name, description: item.description, longDescription: item.longDescription ?? '',
     shortDescription: item.shortDescription ?? '', kitchenDescription: item.kitchenDescription ?? '', barcode: item.barcode ?? '',
-    uomCode: item.uomCode, kitchenQueue: item.kitchenQueue ?? '', categoryId: item.categoryId === null ? '' : String(item.categoryId),
+    uomCode: item.uomCode, itemQuantity: String(item.itemQuantity), originalItemQuantity: item.itemQuantity,
+    kitchenQueue: item.kitchenQueue ?? '', categoryId: item.categoryId === null ? '' : String(item.categoryId),
     weighingItem: item.weighingItem, lotTracking: item.lotTracking, openItem: item.openItem, status: item.status,
     prices: item.prices.map(price => ({ key: `price-${price.id}`, id: price.id, priceName: price.priceName, amount: price.sellingPrice.toFixed(2), isDefault: price.isDefault })),
   }
 }
 
 export function buildItemRequest(draft: ItemDraft): UpdateItemRequest {
-  const limits = { code: 50, description: 150, longDescription: 10000, shortDescription: 180, kitchenDescription: 300, barcode: 50, uomCode: 20, kitchenQueue: 50 } as const
-  if (!draft.code.trim() || !draft.description.trim() || !draft.uomCode.trim()) throw new ItemFormError('pos.enterAnItemCodeDescriptionAndUOMCode')
+  const limits = { code: 50, name: 150, description: 150, longDescription: 10000, shortDescription: 180, kitchenDescription: 300, barcode: 50, uomCode: 20, kitchenQueue: 50 } as const
+  if (!draft.code.trim() || !draft.name.trim() || !draft.description.trim() || !draft.uomCode.trim()) throw new ItemFormError('pos.enterAnItemCodeNameDescriptionAndUOMCode')
+  const itemQuantity = normalizeItemQuantity(draft.itemQuantity)
+  if (itemQuantity === null) throw new ItemFormError('pos.itemQuantityInvalid')
+  if (draft.originalItemQuantity !== null && (typeof draft.originalItemQuantity !== 'number'
+    || normalizeItemQuantity(String(draft.originalItemQuantity)) === null)) throw new ItemFormError('pos.itemQuantityReopen')
   for (const [field, max] of Object.entries(limits)) {
     if (draft[field as keyof typeof limits].length > max) throw new ItemFormError('pos.itemFieldLimit', { max })
   }
@@ -85,9 +102,11 @@ export function buildItemRequest(draft: ItemDraft): UpdateItemRequest {
   })
   const optional = (value: string) => value.trim() || null
   return {
-    code: draft.code.trim(), description: draft.description.trim(), longDescription: optional(draft.longDescription),
+    code: draft.code.trim(), name: draft.name.trim(), description: draft.description.trim(), longDescription: optional(draft.longDescription),
     shortDescription: optional(draft.shortDescription), kitchenDescription: optional(draft.kitchenDescription), barcode: optional(draft.barcode),
-    uomCode: draft.uomCode.trim(), kitchenQueue: optional(draft.kitchenQueue), categoryId: draft.categoryId ? Number(draft.categoryId) : null,
+    uomCode: draft.uomCode.trim(), itemQuantity: Number(itemQuantity),
+    expectedItemQuantity: draft.originalItemQuantity ?? undefined,
+    kitchenQueue: optional(draft.kitchenQueue), categoryId: draft.categoryId ? Number(draft.categoryId) : null,
     weighingItem: draft.weighingItem, lotTracking: draft.lotTracking, openItem: draft.openItem, status: draft.status, prices,
   }
 }

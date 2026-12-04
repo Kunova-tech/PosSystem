@@ -64,6 +64,8 @@ public class ItemService {
             CreateItemRequest request) {
         validateId(companyId, "Company ID");
         requireActiveCompany(companyId);
+        validateName(companyId, request.name(), null);
+        validateItemQuantity(request.itemQuantity());
         validateCategory(companyId, request.categoryId(), null);
         validatePrices(request.prices());
 
@@ -78,12 +80,14 @@ public class ItemService {
                 companyId,
                 request.categoryId(),
                 request.code().trim(),
+                request.name().trim(),
                 request.description().trim(),
                 optionalText(request.longDescription()),
                 optionalText(request.shortDescription()),
                 optionalText(request.kitchenDescription()),
                 optionalText(request.barcode()),
                 request.uomCode().trim(),
+                request.itemQuantity(),
                 optionalText(request.kitchenQueue()),
                 request.weighingItem(),
                 request.lotTracking(),
@@ -92,8 +96,9 @@ public class ItemService {
                 null,
                 null);
 
+        Long itemId = null;
         try {
-            Long itemId = itemRepository.create(item);
+            itemId = itemRepository.create(item);
 
             for (ItemPriceRequest price : request.prices()) {
                 priceRepository.create(new ItemPrice(
@@ -108,6 +113,9 @@ public class ItemService {
             }
             return findById(companyId, itemId);
         } catch (DuplicateKeyException exception) {
+            if (itemId == null && itemRepository.nameExists(companyId, request.name().trim(), null)) {
+                throw new ItemNameConflictException();
+            }
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "The item code or price name already exists.");
@@ -120,6 +128,24 @@ public class ItemService {
 
     private ItemResponse toResponse(Item item) {
         return ItemResponse.from(item, priceRepository.findAllByItemId(item.companyId(), item.id()));
+    }
+
+    private void validateName(Long companyId, String name, Long excludedItemId) {
+        if (name == null || name.isBlank() || name.length() > 150) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Item name is required and must be 150 characters or fewer.");
+        }
+        if (itemRepository.nameExists(companyId, name.trim(), excludedItemId)) {
+            throw new ItemNameConflictException();
+        }
+    }
+
+    private void validateItemQuantity(BigDecimal quantity) {
+        if (quantity == null || quantity.signum() < 0 || quantity.scale() > 3
+                || quantity.compareTo(new BigDecimal("99999999999.999")) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Item quantity must be from 0 to 99999999999.999, with at most three decimal places.");
+        }
     }
 
     private void requireActiveCompany(Long companyId) {
@@ -229,6 +255,15 @@ public ItemResponse update(
                     HttpStatus.NOT_FOUND,
                     "Item not found."));
 
+    validateName(companyId, request.name(), id);
+    validateItemQuantity(request.itemQuantity());
+    validateItemQuantity(request.expectedItemQuantity());
+    // All item writes hold the company lock. Reject stale counts, while allowing
+    // a repeated absolute quantity to be saved without adding stock twice.
+    if (request.itemQuantity().compareTo(current.itemQuantity()) != 0
+            && request.expectedItemQuantity().compareTo(current.itemQuantity()) != 0) {
+        throw new ItemQuantityConflictException();
+    }
     validateCategory(companyId, request.categoryId(), current.categoryId());
     validatePrices(request.prices());
 
@@ -267,12 +302,14 @@ public ItemResponse update(
             companyId,
             request.categoryId(),
             request.code().trim(),
+            request.name().trim(),
             request.description().trim(),
             optionalText(request.longDescription()),
             optionalText(request.shortDescription()),
             optionalText(request.kitchenDescription()),
             optionalText(request.barcode()),
             request.uomCode().trim(),
+            request.itemQuantity(),
             optionalText(request.kitchenQueue()),
             request.weighingItem(),
             request.lotTracking(),
@@ -347,6 +384,9 @@ public ItemResponse update(
 
         return findById(companyId, id);
     } catch (DuplicateKeyException exception) {
+        if (itemRepository.nameExists(companyId, request.name().trim(), id)) {
+            throw new ItemNameConflictException();
+        }
         throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
                 "The item code or price name already exists.");

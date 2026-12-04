@@ -32,7 +32,12 @@ Category branches stay together and circular placements are blocked.
 Clear search and select All statuses to reorder; refresh after an ordering
 conflict before retrying. Category item counts are unavailable.
 
-Items also load from MySQL for the selected company. Create and edit items with
+Items also load from MySQL for the selected company. Item names are required,
+up to 150 characters, and unique among non-deleted items within a company.
+Names can be reused after soft deletion; item codes remain reserved.
+Item quantity is a manually maintained count in the item's UOM, with up to
+three decimal places; it is not automatically deducted by sales or split by outlet.
+Create and edit items with
 category, descriptions, barcode, UOM, kitchen queue, item settings, and multiple
 selling prices. Exactly one price must be the default; amounts accept at most
 two decimal places. Status changes save through the API. Existing price IDs are

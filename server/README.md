@@ -111,6 +111,43 @@ required item fields and complete price list:
 This is a manual company-level count in the selected UOM. It does not perform
 UOM conversion, maintain an inventory movement ledger, or deduct sales stock.
 
+## Automatic category and item codes
+
+Generate is a read-only preview in the new-category and new-item forms.
+Category codes are numeric
+strings such as `001`; the separate item prefix field is unchanged. Items use
+the selected active category's prefix (`BEV-001`), or plain `001` when no prefix
+is configured. Prefixes already ending in `-` do not get another hyphen.
+
+The endpoints are:
+
+```http
+POST /api/companies/{companyId}/categories/generate-code
+POST /api/companies/{companyId}/items/generate-code
+```
+
+The item endpoint takes `{"categoryId": 2}` or `{"categoryId": null}`. Both
+return `{"code": "001"}` (with the prefix where applicable). Generation reads
+the highest saved numeric code per company and item prefix, then suggests the
+next available number. Existing codes are skipped, including soft-deleted item
+codes. After `999`, numbering continues with `1000`.
+
+Manual numeric codes also advance generation: an existing `011` produces `012`,
+and `BEV-011` produces `BEV-012` within that prefix. Non-numeric codes do not
+affect the numeric maximum. With saved `011`, repeated Generate clicks return
+`012`; only after `012` is saved does the suggestion become `013`. Cancelling a
+form does not advance any counter. The maximum includes soft-deleted item codes.
+
+Generation fills an editable suggestion, not a reserved catalog record. Final
+save still checks database uniqueness: concurrent users may see the same preview,
+and another user may save it first. Changing the category or closing the form cancels pending
+results so a late response cannot overwrite a different form's code.
+
+The legacy `V7__create_code_sequences.sql` migration is retained for Flyway
+history compatibility. `V8__drop_code_sequences.sql` removes the unused table
+and its counter rows. Apply V8 with the updated read-only generator deployed;
+it does not remove category or item records.
+
 ## First EC2 setup (Amazon Linux 2023, ARM64)
 
 Use the same reachable EC2 public host and SSH key as the existing frontend

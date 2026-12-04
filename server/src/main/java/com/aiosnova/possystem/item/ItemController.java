@@ -30,7 +30,7 @@ public class ItemController {
         this.service = service;
     }
 
-    @ExceptionHandler({ItemNameConflictException.class, ItemQuantityConflictException.class})
+    @ExceptionHandler({ItemCodeConflictException.class, ItemNameConflictException.class, ItemQuantityConflictException.class})
     public ResponseEntity<Map<String, String>> handleItemConflict(RuntimeException exception) {
         return ResponseEntity.status(409).body(Map.of("message", exception.getMessage()));
     }

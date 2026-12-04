@@ -35,6 +35,16 @@ conflict before retrying. Category item counts are unavailable.
 Items also load from MySQL for the selected company. Item names are required,
 up to 150 characters, and unique among non-deleted items within a company.
 Names can be reused after soft deletion; item codes remain reserved.
+New category and item forms offer a Generate button beside the code field.
+Category codes are numeric (`001`); item codes use the selected category's
+optional prefix (`BEV-001`), otherwise numeric codes. Generation only previews
+the next number after the highest saved numeric code in that company/prefix.
+Repeated clicks and cancelled forms do not reserve or record numbers. Saving
+`011` makes the next suggestion `012` (or `BEV-012` after saved `BEV-011`).
+Codes remain editable and final save enforces uniqueness.
+The item form places Category before Item code and previews its prefix in the
+placeholder. Changing category refreshes a generated code; manually entered or
+edited codes and existing items' codes are preserved.
 Item quantity is a manually maintained count in the item's UOM, with up to
 three decimal places; it is not automatically deducted by sales or split by outlet.
 Create and edit items with

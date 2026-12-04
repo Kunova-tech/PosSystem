@@ -14,6 +14,8 @@ import { SearchField } from '@/components/ui/SearchField'
 import { IconPlus, IconPencil, IconTrash, IconX } from '@/components/icons/Icons'
 import { useCompanyStore } from '@/stores/companyStore'
 import { ApiError } from '@/services/httpClient'
+import { useCodeGeneration } from '../hooks/useCodeGeneration'
+import { generateItemCode, itemCodeExample } from '../services/codeGenerationService'
 import { fetchCategories, type CategoryResponse } from '../services/categoryService'
 import { createItem, deleteItem, fetchItem, fetchItems, updateItem, type ItemResponse } from '../services/itemService'
 import { buildItemRequest, ItemFormError, itemToDraft, newItemDraft, normalizeItemQuantity, type ItemDraft, type PriceDraft } from '../services/itemForm'
@@ -29,6 +31,7 @@ export function ItemsPage() {
 
 function CompanyItemsPage({ companyId }: { companyId: string }) {
   const { t } = useTranslation()
+  const codeGeneration = useCodeGeneration()
   const [items, setItems] = useState<ItemResponse[]>([])
   const [categories, setCategories] = useState<CategoryResponse[]>([])
   const [loading, setLoading] = useState(true)
@@ -61,6 +64,7 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
   const dialogRef = useRef<HTMLElement>(null)
   const dialogTrigger = useRef<HTMLElement | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)
+  const generatedCode = useRef<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -90,9 +94,9 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
   useEffect(() => {
     if (!dialogOpen) return
     const previous = dialogTrigger.current
-    dialogRef.current?.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus()
+    dialogRef.current?.querySelector<HTMLElement>('[role="combobox"]:not(:disabled), input:not(:disabled)')?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !writeBusy.current) setDialogOpen(false)
+      if (event.key === 'Escape' && !writeBusy.current) closeDialog()
       if (event.key !== 'Tab') return
       const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]') ?? []).filter(control => control.getClientRects().length > 0)
       const first = controls[0], last = controls[controls.length - 1]
@@ -116,6 +120,7 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
   }, [draft.prices.length])
 
   const categoryById = useMemo(() => new Map(categories.map(category => [category.id, category])), [categories])
+  const codeExample = itemCodeExample(categoryById.get(Number(draft.categoryId))?.itemPrefix)
   const categoryOptions = useMemo(() => [{ value: '', label: t('pos.none') }, ...[...categories].sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id).map(category => {
     const path = [category.name], visited = new Set([category.id])
     let parent = category.parentId === null ? undefined : categoryById.get(category.parentId)
@@ -131,7 +136,7 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
     return text.includes(query.trim().toLowerCase()) && (statusFilter === 'all' || item.status === statusFilter)
   }), [items, query, statusFilter, categoryById])
   const itemPages = useTablePagination(filteredItems, loading, `${query}\u0000${statusFilter}`)
-  const busy = saving || deleting || openingId !== null || statusUpdatingId !== null
+  const busy = saving || deleting || openingId !== null || statusUpdatingId !== null || codeGeneration.generating
   const cannotEdit = busy || requiresRefresh || Boolean(categoryError) || Boolean(deleteTarget)
   function getFieldErrors() {
     const errors: Record<string, string> = {}
@@ -157,6 +162,7 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
     return errors
   }
   const fieldErrors = validationAttempted ? getFieldErrors() : {}
+  if (codeGeneration.error) fieldErrors.code = t(codeGeneration.error)
 
   function fieldProps(field: string, id: string) {
     return { id, hasError: Boolean(fieldErrors[field]), 'aria-invalid': Boolean(fieldErrors[field]), 'aria-describedby': fieldErrors[field] ? `${id}-error` : undefined }
@@ -166,12 +172,61 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
   }
 
   function clearFieldError() { if (!requiresRefresh) setFormError('') }
-  function patchDraft(patch: Partial<ItemDraft>) { clearFieldError(); if ('code' in patch) setConflictingCode(''); if ('name' in patch) setConflictingName(''); setDraft(current => ({ ...current, ...patch })) }
+
+  const formNeedsReload = requiresRefresh || formError === 'pos.couldNotCheckTheConflictingItemCloseAndRefreshTheList'
+
+  function reloadList() {
+    if (writeBusy.current || loading) return
+    generatedCode.current = null
+    codeGeneration.cancel()
+    setDialogOpen(false)
+    setDeleteTarget(null)
+    setFormError('')
+    setDeleteError('')
+    setLoading(true)
+    setReload(value => value + 1)
+  }
+  function patchDraft(patch: Partial<ItemDraft>) {
+    clearFieldError()
+    if ('code' in patch) {
+      generatedCode.current = null
+      codeGeneration.cancel()
+      setConflictingCode('')
+    }
+    if ('name' in patch) setConflictingName('')
+    setDraft(current => ({ ...current, ...patch }))
+  }
+
+  function generateCodeForCategory(categoryId: string) {
+    if (editingItem || saving || requiresRefresh || writeBusy.current) return
+    void codeGeneration.generate(signal => generateItemCode(companyId, categoryId, signal), code => {
+      generatedCode.current = code
+      setDraft(current => ({ ...current, code }))
+      setConflictingCode('')
+    })
+  }
+
+  function changeCategory(categoryId: string) {
+    if (categoryId === draft.categoryId) return
+    const regenerate = !editingItem && (codeGeneration.generating
+      || (generatedCode.current !== null && draft.code === generatedCode.current))
+    codeGeneration.cancel()
+    clearFieldError()
+    if (regenerate) {
+      // A blank, automatically owned value also follows rapid category changes.
+      generatedCode.current = ''
+      setConflictingCode('')
+    }
+    setDraft(current => ({ ...current, categoryId, ...(regenerate ? { code: '' } : {}) }))
+    if (regenerate) generateCodeForCategory(categoryId)
+  }
   function patchPrice(key: string, patch: Partial<PriceDraft>) { clearFieldError(); setDraft(current => ({ ...current, prices: current.prices.map(price => price.key === key ? { ...price, ...patch } : price) })) }
-  function closeDialog() { if (!writeBusy.current) setDialogOpen(false) }
+  function closeDialog() { if (!writeBusy.current) { generatedCode.current = null; codeGeneration.cancel(); setDialogOpen(false) } }
   function openCreate() {
     if (writeBusy.current || cannotEdit) return
     dialogTrigger.current = addButton.current
+    generatedCode.current = null
+    codeGeneration.cancel()
     setDraft(newItemDraft(t('pos.regularPriceName')))
     setEditingItem(null)
     setFormError('')
@@ -185,6 +240,8 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
     const controller = requests.current
     if (writeBusy.current || cannotEdit || !controller || controller.signal.aborted) return
     dialogTrigger.current = trigger
+    generatedCode.current = null
+    codeGeneration.cancel()
     writeBusy.current = true
     setOpeningId(itemId)
     setActionError('')
@@ -211,7 +268,8 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
   async function saveItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const controller = requests.current
-    if (writeBusy.current || requiresRefresh || !controller || controller.signal.aborted) return
+    if (writeBusy.current || requiresRefresh || codeGeneration.generating || !controller || controller.signal.aborted) return
+    codeGeneration.clearError()
     setValidationAttempted(true)
     const errors = getFieldErrors()
     if (Object.keys(errors).length) {
@@ -248,7 +306,10 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
       setMessage('pos.itemSaved')
     } catch (error) {
       if (controller.signal.aborted) return
-      if (error instanceof ApiError && error.status === 409 && error.message === 'Item name is already in use.') {
+      if (error instanceof ApiError && error.status === 409 && error.message === 'This item code is unavailable.') {
+        setConflictingCode(draft.code.trim().toLowerCase())
+        setFormError('')
+      } else if (error instanceof ApiError && error.status === 409 && error.message === 'Item name is already in use.') {
         setConflictingName(draft.name.trim().toLowerCase())
         setFormError('')
       } else if (error instanceof ApiError && error.status === 409 && error.message === 'Item quantity changed. Reopen the item before saving.') {
@@ -381,7 +442,7 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
 
         actions={<Button ref={addButton} disabled={cannotEdit} onClick={openCreate}><IconPlus /> {t('pos.addItem')}</Button>}
       />
-      {categoryError || actionError ? <p className="pos-items__page-error" role="alert">{t(actionError || categoryError)}</p> : null}
+      {categoryError || actionError || (formNeedsReload && !dialogOpen && !deleteTarget) ? <div className="pos-items__page-error pos-list-recovery" role="alert"><span>{t(actionError || categoryError || formError || 'pos.reloadListBeforeContinuing')}</span><Button variant="secondary" disabled={busy || dialogOpen || Boolean(deleteTarget)} onClick={reloadList}>{t('pos.reloadList')}</Button></div> : null}
       <p className="sr-only" role="status">{t(message)}</p>
       <div ref={itemPages.tableRef} className="pos-items__table-wrap"><table className="pos-items__table">
         <thead><tr><th scope="col">{t('pos.item')}</th><th scope="col">{t('pos.codeBarcode')}</th><th scope="col">{t('pos.category')}</th><th scope="col">{t('pos.uom')}</th><th scope="col">{t('pos.itemQuantity')}</th><th scope="col">{t('pos.defaultPrice')}</th><th scope="col"><span className="ui-column-heading">{t('pos.status')}<ColumnFilter id="pos-item-status" label={t('pos.filterItemsByStatus')} value={statusFilter} onChange={setStatusFilter} options={[{ value: 'all', label: t('pos.allStatuses') }, { value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive') }]} /></span></th><th scope="col"><span className="sr-only">{t('pos.actions')}</span></th></tr></thead>
@@ -391,7 +452,7 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
           return <tr key={item.id}>
             <td><div className="pos-items__item"><span className="pos-items__photo" aria-hidden="true">🍴</span><span><strong>{item.name}</strong><small>{item.description || item.shortDescription || item.longDescription || '—'}</small></span></div></td>
             <td><span className="pos-items__identifier"><strong>{item.code}</strong><small>{item.barcode || '—'}</small></span></td>
-            <td><span className="pos-items__category">{category ? category.name : item.categoryId === null ? '—' : t('pos.unavailableCategory')}</span></td>
+            <td><span className="pos-items__category">{category ? category.name : item.categoryId === null ? '—' : t('pos.unavailableCategory')}{category?.status === 'INACTIVE' ? <span className="pos-items__category-note"> · {t('pos.inactive')}</span> : null}</span></td>
             <td><span className="pos-items__code">{item.uomCode}</span></td><td>{item.itemQuantity.toLocaleString(undefined, { maximumFractionDigits: 3 })}</td>
             <td><span className="pos-items__price"><strong>{defaultPrice.sellingPrice.toFixed(2)}</strong><small>{defaultPrice.priceName}{item.prices.length > 1 ? ' · ' + t('pos.countPrices', { count: item.prices.length }) : ''}</small></span></td>
             <td><button type="button" role="switch" aria-label={t('pos.nameActive', { name: item.name })} aria-checked={item.status === 'ACTIVE'} aria-busy={statusUpdatingId === item.id} disabled={busy || requiresRefresh || dialogOpen || Boolean(deleteTarget)} className={`pos-items__status${item.status === 'ACTIVE' ? ' is-available' : ' is-unavailable'}`} onClick={() => void toggleStatus(item.id)}>{statusUpdatingId === item.id ? <span className="pos-items__spinner" aria-hidden="true" /> : null}{item.status === 'ACTIVE' ? t('pos.active') : t('pos.inactive')}</button></td>
@@ -409,7 +470,7 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
       open={deleteTarget !== null}
       variant="deletion"
       title={t('pos.deleteItemTitle')}
-      description={<p>{t('pos.removeNameCodeFromTheCatalogItsRecordAndPricesWillBeKept', { name: deleteTarget?.name, code: deleteTarget?.code })}</p>}
+      description={<><p>{t('pos.removeNameCodeFromTheCatalogItsRecordAndPricesWillBeKept', { name: deleteTarget?.name, code: deleteTarget?.code })}</p>{requiresRefresh ? <Button variant="secondary" disabled={deleting} onClick={reloadList}>{t('pos.reloadList')}</Button> : null}</>}
       confirmLabel={t('pos.deleteItem')}
       busyLabel={t('pos.deleting')}
       busy={deleting}
@@ -423,13 +484,13 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
       <section ref={dialogRef} tabIndex={-1} className="pos-items__dialog" role="dialog" aria-modal="true" aria-labelledby="item-dialog-title" aria-busy={saving}>
         <header><div><span className="pos-items__dialog-icon" aria-hidden="true">{editingItem ? '✎' : '+'}</span><h2 id="item-dialog-title">{editingItem ? t('pos.editItem') : t('pos.addItem')}</h2></div><button type="button" disabled={saving} aria-label={t('pos.closeDialog')} onClick={closeDialog}><IconX /></button></header>
         <form id="pos-item-form" noValidate onSubmit={event => void saveItem(event)}>
-          <label className="pos-items__field--id"><span>{t('pos.itemCode')} <b>*</b></span><TextField {...fieldProps('code', 'pos-item-code')} required maxLength={50} disabled={saving} value={draft.code} onChange={event => patchDraft({ code: event.target.value })} placeholder={t('pos.eGCOF001')} />{fieldMessage('code', 'pos-item-code')}</label>
+          <div className="pos-items__field pos-items__field--category"><label htmlFor="pos-item-category">{t('pos.category')}</label><SelectField id="pos-item-category" label={t('pos.category')} value={draft.categoryId} options={categoryOptions} disabled={saving} aria-invalid={Boolean(fieldErrors.categoryId)} aria-describedby={fieldErrors.categoryId ? 'pos-item-category-error' : undefined} onChange={changeCategory} />{fieldMessage('categoryId', 'pos-item-category')}</div>
+          <div className="pos-items__field pos-items__field--id"><label htmlFor="pos-item-code">{t('pos.itemCode')} <b>*</b></label><div className="pos-code-field"><TextField {...fieldProps('code', 'pos-item-code')} required maxLength={50} disabled={saving} value={draft.code} onChange={event => patchDraft({ code: event.target.value })} placeholder={t('pos.codeExample', { code: codeExample })} />{!editingItem ? <Button variant="secondary" disabled={saving || requiresRefresh || codeGeneration.generating} aria-label={t('pos.generateItemCode')} onClick={() => generateCodeForCategory(draft.categoryId)}>{t(codeGeneration.generating ? 'pos.generatingCode' : 'pos.generateCode')}</Button> : null}</div>{fieldMessage('code', 'pos-item-code')}</div>
           <label className="pos-items__field--name"><span>{t('pos.itemName')} <b>*</b></span><TextField {...fieldProps('name', 'pos-item-name')} required maxLength={150} disabled={saving} value={draft.name} onChange={event => patchDraft({ name: event.target.value })} placeholder={t('pos.eGVanillaLatte')} />{fieldMessage('name', 'pos-item-name')}</label>
           <label className="pos-items__field--description"><span>{t('pos.description')} <b>*</b></span><TextField {...fieldProps('description', 'pos-item-description')} required maxLength={150} disabled={saving} value={draft.description} onChange={event => patchDraft({ description: event.target.value })} placeholder={t('pos.itemDescriptionPlaceholder')} />{fieldMessage('description', 'pos-item-description')}</label>
           <label className="pos-items__field--barcode"><span>{t('pos.barcode')}</span><TextField maxLength={50} disabled={saving} value={draft.barcode} onChange={event => patchDraft({ barcode: event.target.value })} placeholder={t('pos.scanOrEnterBarcode')} /></label>
           <label className="pos-items__field--uom"><span>{t('pos.uomCode')} <b>*</b></span><TextField {...fieldProps('uomCode', 'pos-item-uom')} required maxLength={20} disabled={saving} value={draft.uomCode} onChange={event => patchDraft({ uomCode: event.target.value })} placeholder={t('pos.eGCUP')} />{fieldMessage('uomCode', 'pos-item-uom')}</label>
           <label className="pos-items__field--quantity"><span>{t('pos.itemQuantity')} <b>*</b></span><TextField {...fieldProps('itemQuantity', 'pos-item-quantity')} required type="text" inputMode="decimal" maxLength={32} disabled={saving} value={draft.itemQuantity} onChange={event => patchDraft({ itemQuantity: event.target.value })} placeholder={t('pos.itemQuantityExample')} />{fieldMessage('itemQuantity', 'pos-item-quantity')}</label>
-          <div className="pos-items__field pos-items__field--category"><label htmlFor="pos-item-category">{t('pos.category')}</label><SelectField id="pos-item-category" label={t('pos.category')} value={draft.categoryId} options={categoryOptions} disabled={saving} aria-invalid={Boolean(fieldErrors.categoryId)} aria-describedby={fieldErrors.categoryId ? 'pos-item-category-error' : undefined} onChange={value => patchDraft({ categoryId: value })} />{fieldMessage('categoryId', 'pos-item-category')}</div>
           <label className="pos-items__field--queue"><span>{t('pos.kitchenQueue')}</span><TextField maxLength={50} disabled={saving} value={draft.kitchenQueue} onChange={event => patchDraft({ kitchenQueue: event.target.value })} placeholder={t('pos.eGBEVERAGE')} /></label>
           <label className="pos-items__field--long-description"><span>{t('pos.longDescription')}</span><textarea rows={3} maxLength={10000} disabled={saving} value={draft.longDescription} onChange={event => patchDraft({ longDescription: event.target.value })} /></label>
           <label className="pos-items__field--short-description"><span>{t('pos.shortDescription')}</span><textarea rows={2} maxLength={180} disabled={saving} value={draft.shortDescription} onChange={event => patchDraft({ shortDescription: event.target.value })} /></label>
@@ -449,9 +510,9 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
               <IconButton label={t('pos.removePriceNumber', { number: index + 1 })} variant="ghost" className="pos-items__remove-price" disabled={saving || draft.prices.length === 1} onClick={() => removePrice(price.key)}><IconTrash /></IconButton>
             </div>)}
           </section>
-          {formError ? <p className="pos-items__error" role="alert">{t(formError, formErrorValues)}</p> : null}
+          {formError ? <div className="pos-items__error pos-list-recovery" role="alert"><span>{t(formError, formErrorValues)}</span>{formNeedsReload ? <Button variant="secondary" disabled={saving} onClick={reloadList}>{t('pos.reloadList')}</Button> : null}</div> : null}
         </form>
-        <footer className="pos-items__dialog-actions"><Button variant="secondary" disabled={saving} onClick={closeDialog}>{t('pos.cancel')}</Button><Button type="submit" form="pos-item-form" disabled={saving || requiresRefresh}>{saving ? t('pos.saving') : t('pos.saveItem')}</Button></footer>
+        <footer className="pos-items__dialog-actions"><Button variant="secondary" disabled={saving} onClick={closeDialog}>{t('pos.cancel')}</Button><Button type="submit" form="pos-item-form" disabled={saving || requiresRefresh || codeGeneration.generating}>{saving ? t('pos.saving') : t('pos.saveItem')}</Button></footer>
       </section>
     </div> : null}
   </main>

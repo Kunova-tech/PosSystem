@@ -1,6 +1,7 @@
 package com.aiosnova.possystem.item;
 
 import java.sql.ResultSet;
+import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDateTime;
@@ -21,6 +22,32 @@ public class ItemRepository {
 
     public ItemRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    public boolean codeExists(Long companyId, String code) {
+        // Soft-deleted items still reserve their codes.
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM items WHERE company_id = ? AND code = ?)
+                """, Boolean.class, companyId, code));
+    }
+
+    public boolean codeExistsExcludingItem(Long companyId, String code, Long excludedItemId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM items
+                WHERE company_id = ? AND code = ? AND id <> ?)
+                """, Boolean.class, companyId, code, excludedItemId));
+    }
+
+    public BigDecimal highestNumericCode(Long companyId, String prefix) {
+        // Match prefixes literally (including '%' and '_'), using the code
+        // column's collation. Deleted item codes still count toward the maximum.
+        return jdbc.queryForObject("""
+                SELECT COALESCE(MAX(CAST(SUBSTRING(code, CHAR_LENGTH(?) + 1) AS DECIMAL(50, 0))), 0)
+                FROM items
+                WHERE company_id = ?
+                  AND LEFT(code, CHAR_LENGTH(?)) = ?
+                  AND SUBSTRING(code, CHAR_LENGTH(?) + 1) REGEXP '^[0-9]+$'
+                """, BigDecimal.class, prefix, companyId, prefix, prefix, prefix);
     }
 
     public List<Item> findAllByCompanyId(Long companyId) {

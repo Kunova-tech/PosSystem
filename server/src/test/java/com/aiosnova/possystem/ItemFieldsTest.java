@@ -5,6 +5,7 @@ import com.aiosnova.possystem.category.Category;
 import com.aiosnova.possystem.item.CreateItemRequest;
 import com.aiosnova.possystem.item.Item;
 import com.aiosnova.possystem.item.ItemNameConflictException;
+import com.aiosnova.possystem.item.ItemCodeConflictException;
 import com.aiosnova.possystem.item.ItemPriceRepository;
 import com.aiosnova.possystem.item.ItemPriceRequest;
 import com.aiosnova.possystem.item.ItemRepository;
@@ -147,10 +148,33 @@ class ItemFieldsTest {
     void reusingANameDoesNotAllowReusingADeletedItemsCode() {
         when(items.nameExists(1L, "Vanilla Latte", null)).thenReturn(false);
         when(items.create(any())).thenThrow(new DuplicateKeyException("uk_item_company_code"));
-        var error = assertThrows(ResponseStatusException.class,
+        when(items.codeExists(1L, "COFFEE")).thenReturn(true);
+        var error = assertThrows(ItemCodeConflictException.class,
                 () -> service.create(1L, create("Vanilla Latte", BigDecimal.ZERO)));
-        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        assertEquals("This item code is unavailable.", error.getMessage());
         verify(prices, never()).create(any());
+    }
+
+    @Test
+    void updatingToAReservedCodeReturnsTheFieldSpecificConflict() {
+        when(items.update(any())).thenThrow(new DuplicateKeyException("uk_item_company_code"));
+        when(items.codeExistsExcludingItem(1L, "COFFEE", 7L)).thenReturn(true);
+        assertThrows(ItemCodeConflictException.class,
+                () -> service.update(1L, 7L, update(new BigDecimal("25.125"), new BigDecimal("25.125"))));
+        verify(prices, never()).clearDefaults(any(), any());
+    }
+
+    @Test
+    void priceConflictsDoNotMarkTheItemsOwnCodeUnavailable() {
+        when(items.codeExists(1L, "COFFEE")).thenReturn(true);
+        when(prices.create(any())).thenThrow(new DuplicateKeyException("uk_item_price"));
+        var createError = assertThrows(ResponseStatusException.class,
+                () -> service.create(1L, create("Vanilla Latte", BigDecimal.ZERO)));
+        assertEquals(HttpStatus.CONFLICT, createError.getStatusCode());
+        when(items.codeExistsExcludingItem(1L, "COFFEE", 7L)).thenReturn(false);
+        var updateError = assertThrows(ResponseStatusException.class,
+                () -> service.update(1L, 7L, update(new BigDecimal("25.125"), new BigDecimal("25.125"))));
+        assertEquals(HttpStatus.CONFLICT, updateError.getStatusCode());
     }
 
     @Test

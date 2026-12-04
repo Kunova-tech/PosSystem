@@ -3,6 +3,7 @@ package com.aiosnova.possystem.category;
 import org.springframework.context.annotation.Profile;
 
 import java.sql.ResultSet;
+import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -21,6 +22,20 @@ public class CategoryRepository {
 
     public CategoryRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    public boolean codeExists(Long companyId, String code) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM categories WHERE company_id = ? AND code = ?)
+                """, Boolean.class, companyId, code));
+    }
+
+    public BigDecimal highestNumericCode(Long companyId) {
+        return jdbc.queryForObject("""
+                SELECT COALESCE(MAX(CAST(code AS DECIMAL(50, 0))), 0)
+                FROM categories
+                WHERE company_id = ? AND code REGEXP '^[0-9]+$'
+                """, BigDecimal.class, companyId);
     }
 
     public List<Category> findAllByCompanyId(Long companyId) {

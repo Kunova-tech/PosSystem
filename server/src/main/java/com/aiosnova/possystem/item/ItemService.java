@@ -113,6 +113,9 @@ public class ItemService {
             }
             return findById(companyId, itemId);
         } catch (DuplicateKeyException exception) {
+            if (itemId == null && itemRepository.codeExists(companyId, request.code().trim())) {
+                throw new ItemCodeConflictException();
+            }
             if (itemId == null && itemRepository.nameExists(companyId, request.name().trim(), null)) {
                 throw new ItemNameConflictException();
             }
@@ -384,6 +387,9 @@ public ItemResponse update(
 
         return findById(companyId, id);
     } catch (DuplicateKeyException exception) {
+        if (itemRepository.codeExistsExcludingItem(companyId, request.code().trim(), id)) {
+            throw new ItemCodeConflictException();
+        }
         if (itemRepository.nameExists(companyId, request.name().trim(), id)) {
             throw new ItemNameConflictException();
         }

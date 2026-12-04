@@ -98,7 +98,7 @@
 .pos-categories__category strong { overflow: hidden; color: var(--color-text); font-size: .82rem; font-weight: 650; text-overflow: ellipsis; }
 .pos-categories__category small { max-width: 19rem; overflow: hidden; color: var(--color-text-muted); font-size: .69rem; text-overflow: ellipsis; }
 .pos-categories__level { margin-right: .4rem; color: #7c73ff; font-size: .58rem; font-style: normal; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.pos-categories__code { padding: .22rem .45rem; border: 1px solid var(--glass-edge); border-radius: .4rem; color: var(--glass-muted); background: linear-gradient(145deg, var(--glass-hover), transparent), var(--glass-hover); box-shadow: inset 0 1px 0 var(--glass-highlight); font-family: var(--font-mono, ui-monospace, monospace); font-size: .68rem; }
+.pos-categories__code { color: var(--glass-muted); font-family: var(--font-mono, ui-monospace, monospace); font-size: inherit; cursor: default; }
 .pos-categories__products { font-weight: 650; }
 .pos-categories__products small { color: var(--color-text-muted); font-size: .68rem; font-weight: 400; }
 .pos-categories__updated { color: var(--color-text-muted); font-size: .75rem !important; }

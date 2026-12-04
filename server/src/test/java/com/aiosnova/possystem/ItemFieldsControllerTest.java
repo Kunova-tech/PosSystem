@@ -1,6 +1,7 @@
 package com.aiosnova.possystem;
 
 import com.aiosnova.possystem.item.ItemController;
+import com.aiosnova.possystem.item.ItemCodeConflictException;
 import com.aiosnova.possystem.item.CreateItemRequest;
 import com.aiosnova.possystem.item.ItemNameConflictException;
 import com.aiosnova.possystem.item.ItemService;
@@ -12,6 +13,7 @@ import java.math.BigDecimal;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,6 +42,20 @@ class ItemFieldsControllerTest {
     void setUp() {
         service = mock(ItemService.class);
         mvc = MockMvcBuilders.standaloneSetup(new ItemController(service)).build();
+    }
+
+    @Test
+    void codeConflictsReturnTheMessageUsedByInlineValidation() throws Exception {
+        when(service.create(any(), any())).thenThrow(new ItemCodeConflictException());
+        when(service.update(any(), any(), any())).thenThrow(new ItemCodeConflictException());
+        for (var request : new MockHttpServletRequestBuilder[]{
+                MockMvcRequestBuilders.post("/api/companies/1/items"),
+                MockMvcRequestBuilders.put("/api/companies/1/items/7")}) {
+            var response = mvc.perform(request.contentType(MediaType.APPLICATION_JSON)
+                    .content(body("Coffee", "0", "0"))).andReturn().getResponse();
+            assertEquals(409, response.getStatus());
+            assertTrue(response.getContentAsString().contains("\"message\":\"This item code is unavailable.\""));
+        }
     }
 
     @Test

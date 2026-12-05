@@ -33,8 +33,8 @@ class ItemCategoryValidationTest {
     private ItemService service;
 
     private Item item(Long categoryId) {
-        return new Item(7L, 1L, categoryId, "COFFEE", "Coffee", null, null, null,
-                null, "CUP", null, false, false, false, "ACTIVE", null, null);
+        return new Item(7L, 1L, categoryId, "COFFEE", "Coffee", "Coffee", null, null, null,
+                null, "CUP", BigDecimal.ZERO, null, false, false, false, "ACTIVE", null, null);
     }
 
     private List<ItemPriceRequest> priceRequests() {
@@ -42,13 +42,13 @@ class ItemCategoryValidationTest {
     }
 
     private CreateItemRequest createRequest(Long categoryId) {
-        return new CreateItemRequest("COFFEE", "Coffee", null, null, null, null,
-                "CUP", null, categoryId, false, false, false, priceRequests());
+        return new CreateItemRequest("COFFEE", "Coffee", "Coffee", null, null, null, null,
+                "CUP", BigDecimal.ZERO, null, categoryId, false, false, false, priceRequests());
     }
 
     private UpdateItemRequest updateRequest(Long categoryId) {
-        return new UpdateItemRequest("COFFEE", "Coffee", null, null, null, null,
-                "CUP", null, categoryId, false, false, false, "ACTIVE", priceRequests());
+        return new UpdateItemRequest("COFFEE", "Coffee", "Coffee", null, null, null, null,
+                "CUP", BigDecimal.ZERO, BigDecimal.ZERO, null, categoryId, false, false, false, "ACTIVE", priceRequests());
     }
 
     @BeforeEach

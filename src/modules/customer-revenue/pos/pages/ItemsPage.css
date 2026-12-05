@@ -1,15 +1,5 @@
 .pos-items { width: 100%; margin: 0; padding: 32px; box-sizing: border-box; color: var(--color-text); }
 .app-shell__main:has(> .pos-items) { padding: 0; }
-.pos-items__stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem; margin-bottom: 1.25rem; }
-.pos-items__stats article { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: .8rem; row-gap: .4rem; min-height: 6.2rem; padding: 1rem 1.1rem; border: 1px solid var(--glass-edge); border-radius: 1rem; background: linear-gradient(135deg, var(--glass-hover), transparent 65%), var(--glass-surface); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 6px 20px var(--glass-shadow); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); }
-.pos-items__stats article > span:nth-child(2) { display: grid; gap: .1rem; }
-.pos-items__stats article > span:nth-child(2) small { color: var(--glass-muted); font-size: .76rem; }
-.pos-items__stats article strong { font-size: 1.35rem; line-height: 1.2; }
-.pos-items__stats article > small { grid-column: 2; color: var(--glass-muted); font-size: .7rem; }
-.pos-items__stat-icon { grid-row: span 2; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: .8rem; font-size: 1rem; font-weight: 700; }
-.pos-items__stat-icon--violet { color: var(--color-brand); background: color-mix(in srgb, var(--color-brand) 13%, transparent); }
-.pos-items__stat-icon--green { color: color-mix(in srgb, var(--color-success) 65%, var(--color-text)); background: color-mix(in srgb, var(--color-success) 14%, transparent); }
-.pos-items__stat-icon--amber { color: color-mix(in srgb, var(--color-warning) 65%, var(--color-text)); background: color-mix(in srgb, var(--color-warning) 14%, transparent); }
 .pos-items__panel { min-width: 0; min-height: 31rem; overflow: hidden; }
 .pos-items__table-wrap { overflow-x: auto; }
 .pos-items__table-wrap, .pos-items__dialog form, .pos-items__dialog .ui-select-field__list { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--glass-muted) 45%, transparent) transparent; }
@@ -28,7 +18,8 @@
 .pos-items__identifier strong { font-family: var(--font-mono, ui-monospace, monospace); font-size: .7rem; font-weight: 600; }
 .pos-items__identifier small, .pos-items__price small { color: var(--glass-muted); font-size: .67rem; font-weight: 400; }
 .pos-items__category { color: var(--glass-muted); }
-.pos-items__code { padding: .22rem .45rem; border: 1px solid var(--glass-edge); border-radius: .4rem; color: var(--glass-muted); background: linear-gradient(145deg, var(--glass-hover), transparent), var(--glass-hover); box-shadow: inset 0 1px 0 var(--glass-highlight); font-size: .7rem; }
+.pos-items__category-note { color: var(--glass-muted); font-size: .9em; font-weight: 400; }
+.pos-items__code { color: var(--glass-muted); font-size: inherit; cursor: default; }
 .pos-items__price { font-variant-numeric: tabular-nums; }
 .pos-items__price strong { font-size: .82rem; font-weight: 650; }
 .pos-items__status { display: inline-flex; align-items: center; gap: .35rem; padding: .28rem .55rem; border: 1px solid var(--glass-edge); border-radius: 999px; box-shadow: inset 0 1px 0 var(--glass-highlight); font: inherit; font-size: .67rem; font-weight: 650; cursor: pointer; }
@@ -70,7 +61,7 @@
 .pos-items__dialog > header > div { display: flex; align-items: center; gap: .75rem; }
 .pos-items__dialog-icon { display: grid; place-items: center; width: 2.35rem; height: 2.35rem; flex-shrink: 0; border: 1px solid var(--glass-edge); border-radius: .75rem; color: var(--glass-active-ink); background: linear-gradient(145deg, var(--glass-hover), transparent), var(--glass-active); box-shadow: inset 0 1px 0 var(--glass-highlight); }
 .pos-items__dialog h2 { margin: 0; font-size: 1rem; }
-.pos-items__dialog form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 11rem; grid-template-areas: "item-id name settings" "barcode uom settings" "category queue settings" "long-description long-description settings" "short-description kitchen-description settings" "prices prices prices" "form-error form-error form-error"; align-items: start; gap: 1rem .85rem; min-height: 0; overflow-y: auto; padding: 1.2rem 1.3rem; }
+.pos-items__dialog form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 11rem; grid-template-areas: "category category settings" "item-id name settings" "description description settings" "barcode uom settings" "quantity queue settings" "long-description long-description settings" "short-description kitchen-description settings" "prices prices prices" "form-error form-error form-error"; align-items: start; gap: 1rem .85rem; min-height: 0; overflow-y: auto; padding: 1.2rem 1.3rem; }
 .pos-items__dialog form > label, .pos-items__field { display: grid; gap: .4rem; min-width: 0; color: var(--color-text); font-size: .75rem; font-weight: 600; }
 .pos-items__dialog b { color: var(--color-danger); }
 .pos-items__dialog :is(.ui-text-field, .ui-select-field__trigger, textarea) { width: 100%; min-height: 2.65rem; padding: .55rem .75rem; border: 1px solid var(--glass-edge); border-radius: .65rem; color: var(--color-text); background: linear-gradient(145deg, var(--glass-hover), transparent), var(--glass-hover); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 2px 6px var(--glass-shadow); font: inherit; font-size: .8rem; }
@@ -84,6 +75,8 @@
 .pos-items__dialog textarea { resize: vertical; min-height: 4.5rem; }
 .pos-items__field--id { grid-area: item-id; }
 .pos-items__field--name { grid-area: name; }
+.pos-items__field--description { grid-area: description; }
+.pos-items__field--quantity { grid-area: quantity; }
 .pos-items__field--barcode { grid-area: barcode; }
 .pos-items__field--uom { grid-area: uom; }
 .pos-items__field--category { grid-area: category; }
@@ -118,9 +111,8 @@
 .pos-items__dialog .ui-select-field__trigger[aria-expanded='true'] svg { transform: rotate(-90deg); }
 .pos-items__dialog .ui-select-field__list { gap: .2rem; padding: .35rem; border: 1px solid var(--glass-edge); border-radius: .85rem; background: linear-gradient(145deg, var(--glass-hover), transparent), var(--glass-surface); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 12px 32px var(--glass-shadow); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); }
 .pos-items__dialog .ui-select-field__option { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 2.4rem; padding: .6rem .75rem; border-radius: .55rem; font-size: .8rem; }
-.pos-items__dialog .ui-select-field__option[aria-selected='true']::after { content: '✓'; flex-shrink: 0; }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .pos-items__dialog, .pos-items__stats article, .pos-items__dialog .ui-select-field__list { background: var(--color-bg-elevated); } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .pos-items__dialog, .pos-items__dialog .ui-select-field__list { background: var(--color-bg-elevated); } }
 @media (prefers-reduced-motion: reduce) { .pos-items__spinner { animation: none; } .pos-items__setting input::before { transition: none; } }
-@media (max-width: 850px) { .pos-items__dialog form { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "item-id name" "barcode uom" "category queue" "long-description long-description" "short-description kitchen-description" "settings settings" "prices prices" "form-error form-error"; } .pos-items__settings { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pos-items__settings h3 { grid-column: 1 / -1; } }
-@media (max-width: 760px) { .pos-items__stats { grid-template-columns: 1fr; gap: .6rem; } .pos-items__stats article { min-height: auto; } .pos-items__footer > span:last-child { display: none; } }
-@media (max-width: 620px) { .pos-items { padding: 1rem; } .pos-items__scrim { padding: .5rem; } .pos-items__dialog { max-height: calc(100dvh - 1rem); } .pos-items__dialog form { padding: 1rem; grid-template-columns: minmax(0, 1fr); grid-template-areas: "item-id" "name" "barcode" "uom" "category" "queue" "long-description" "short-description" "kitchen-description" "settings" "prices" "form-error"; } .pos-items__settings { grid-template-columns: minmax(0, 1fr); } .pos-items__price-row, .pos-items__price-head { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) 2.75rem 2rem; gap: .4rem; } .pos-items__price-row, .pos-items__price-head { padding-inline: .25rem; } }
+@media (max-width: 850px) { .pos-items__dialog form { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "category category" "item-id name" "description description" "barcode uom" "quantity queue" "long-description long-description" "short-description kitchen-description" "settings settings" "prices prices" "form-error form-error"; } .pos-items__settings { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pos-items__settings h3 { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .pos-items__footer > span:last-child { display: none; } }
+@media (max-width: 620px) { .pos-items { padding: 1rem; } .pos-items__scrim { padding: .5rem; } .pos-items__dialog { max-height: calc(100dvh - 1rem); } .pos-items__dialog form { padding: 1rem; grid-template-columns: minmax(0, 1fr); grid-template-areas: "category" "item-id" "name" "description" "barcode" "uom" "quantity" "queue" "long-description" "short-description" "kitchen-description" "settings" "prices" "form-error"; } .pos-items__settings { grid-template-columns: minmax(0, 1fr); } .pos-items__price-row, .pos-items__price-head { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) 2.75rem 2rem; gap: .4rem; } .pos-items__price-row, .pos-items__price-head { padding-inline: .25rem; } }

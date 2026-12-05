@@ -16,6 +16,12 @@ public class CompanyRepository {
         this.jdbc = jdbc;
     }
 
+    public boolean existsActive(Long companyId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM companies WHERE id = ? AND status = 'ACTIVE')
+                """, Boolean.class, companyId));
+    }
+
     public List<Company> findActiveCompanies() {
         return jdbc.query("""
                 SELECT id, group_id, code, name

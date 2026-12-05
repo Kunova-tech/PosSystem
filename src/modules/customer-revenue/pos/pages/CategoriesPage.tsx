@@ -13,6 +13,8 @@ import { ColumnFilter } from '@/components/ui/ColumnFilter'
 import { IconPlus, IconPencil, IconTrash, IconX } from '@/components/icons/Icons'
 import { useCompanyStore } from '@/stores/companyStore'
 import { ApiError } from '@/services/httpClient'
+import { useCodeGeneration } from '../hooks/useCodeGeneration'
+import { generateCategoryCode } from '../services/codeGenerationService'
 import { createCategory, deleteCategory, fetchCategories, reorderCategories, updateCategory, type CategoryResponse } from '../services/categoryService'
 import { canMoveCategory, isActiveCategoryParent, projectCategoryDrop, getReorderedSiblingIds, type CategoryDrop } from '../services/categoryOrdering'
 import './CategoriesPage.css'
@@ -94,6 +96,7 @@ export function CategoriesPage() {
 
 function CompanyCategoriesPage({ companyId }: { companyId: string }) {
   const { t } = useTranslation()
+  const codeGeneration = useCodeGeneration()
   const [categories, setCategories] = useState<Category[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -116,7 +119,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
   const duplicateCode = Boolean(normalizedCode) && (conflictingCode === normalizedCode
     || categories.some(category => category.id !== editingId && category.code.trim().toLowerCase() === normalizedCode))
   const nameError = validationAttempted && !name.trim() ? 'pos.categoryNameIsRequired' : ''
-  const codeError = validationAttempted ? !code.trim() ? 'pos.categoryCodeIsRequired' : duplicateCode ? 'pos.categoryCodeIsAlreadyInUse' : '' : ''
+  const codeError = codeGeneration.error || (validationAttempted ? !code.trim() ? 'pos.categoryCodeIsRequired' : duplicateCode ? 'pos.categoryCodeIsAlreadyInUse' : '' : '')
   const parentError = validationAttempted && !isActiveCategoryParent(categories, parentId || null)
     ? 'pos.activeParentRequired' : ''
   const [saving, setSaving] = useState(false)
@@ -169,8 +172,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
     if (!dialogOpen || saving) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !saveInProgress.current) {
-        setDialogOpen(false)
-        dialogTrigger.current?.focus()
+        closeDialog()
       }
     }
     document.addEventListener('keydown', onKeyDown)
@@ -190,13 +192,12 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
   const unavailableParentIds = useMemo(() => editingId ? getBranchIds(editingId, categories) : new Set<string>(), [editingId, categories])
   const parentOptions = useMemo(() => buildVisibleRows(orderedCategories, '', 'all', new Set(categories.map(category => category.id)))
     .filter(({ category }) => !unavailableParentIds.has(category.id)), [orderedCategories, categories, unavailableParentIds])
-  const activeCount = categories.filter(category => category.status === 'active').length
   const editingHasChildren = Boolean(editingId && categories.some(category => category.parentId === editingId))
   const categoryStatusError = validationAttempted && editingHasChildren && categoryStatus === 'INACTIVE'
     ? 'pos.moveOrDeleteTheSubcategoriesBeforeMakingThisCategoryInactive' : ''
   const deleteHasChildren = Boolean(deleteTarget && categories.some(category => category.parentId === deleteTarget.id))
   const deleteIsInactive = Boolean(deleteTarget && categories.find(category => category.id === deleteTarget.id)?.status === 'inactive')
-  const mutationBusy = saving || deleting || ordering
+  const mutationBusy = saving || deleting || ordering || codeGeneration.generating
   const canReorder = !mutationBusy && !dialogOpen && !deleteTarget && !query.trim() && status === 'all' && !orderError
   const canDrag = canReorder
   const dropParent = categories.find(category => category.id === dropTarget?.parentId)
@@ -427,6 +428,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
   function openCreate() {
     if (orderInProgress.current || deleteInProgress.current || saveInProgress.current) return
     dialogTrigger.current = addButton.current
+    codeGeneration.cancel()
     setEditingId(null)
     setCategoryStatus('ACTIVE')
     setName('')
@@ -443,6 +445,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
   function openEdit(category: Category, trigger: HTMLButtonElement) {
     if (orderInProgress.current || deleteInProgress.current || saveInProgress.current) return
     dialogTrigger.current = trigger
+    codeGeneration.cancel()
     setEditingId(category.id)
     setCategoryStatus(category.status === 'active' ? 'ACTIVE' : 'INACTIVE')
     setName(category.name)
@@ -458,14 +461,39 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
 
   function closeDialog() {
     if (saveInProgress.current) return
+    codeGeneration.cancel()
     setDialogOpen(false)
     dialogTrigger.current?.focus()
+  }
+
+  const formNeedsReload = [
+    'pos.couldNotCheckTheConflictingCategoryCloseAndRefreshTheList',
+    'pos.theCategoryOrCompanyIsNoLongerAvailableCloseThisFormAndRefreshTheList',
+    'pos.couldNotConfirmTheSaveCloseThisFormAndRefreshTheListBeforeRetrying',
+  ].includes(formError)
+  const deleteNeedsReload = [
+    'pos.onlyInactiveCategoriesCanBeDeletedCancelAndRefreshTheList',
+    'pos.theCategoryOrCompanyIsNoLongerAvailableCancelAndRefreshTheList',
+    'pos.couldNotConfirmDeletionCancelAndRefreshTheListBeforeTryingAgain',
+  ].includes(deleteError)
+
+  function reloadList() {
+    if (saveInProgress.current || deleteInProgress.current || orderInProgress.current || loading) return
+    codeGeneration.cancel()
+    clearDrag()
+    setDialogOpen(false)
+    setDeleteTarget(null)
+    setFormError('')
+    setDeleteError('')
+    setLoading(true)
+    setReload(value => value + 1)
   }
 
   async function saveCategory(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const controller = requests.current
-    if (saveInProgress.current || orderInProgress.current || deleteInProgress.current || !controller || controller.signal.aborted) return
+    if (saveInProgress.current || orderInProgress.current || deleteInProgress.current || codeGeneration.generating || !controller || controller.signal.aborted) return
+    codeGeneration.clearError()
     setValidationAttempted(true)
     if (!name.trim() || !code.trim() || duplicateCode) {
       setFormError('')
@@ -549,12 +577,6 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
   if (loadError) return <main className="pos-categories"><div className="pos-categories__empty"><p role="alert">{t(loadError)}</p><Button onClick={() => setReload(value => value + 1)}>{t('pos.retry')}</Button></div></main>
 
   return <main className="pos-categories">
-    <section className="pos-categories__stats" aria-label={t('pos.categoryOverview')}>
-      <article className="pos-categories__stat"><span className="pos-categories__stat-icon pos-categories__stat-icon--violet">▦</span><div><span>{t('pos.totalCategories')}</span><strong>{categories.length}</strong></div><small>{t('pos.inThisCompany')}</small></article>
-      <article className="pos-categories__stat"><span className="pos-categories__stat-icon pos-categories__stat-icon--green">✓</span><div><span>{t('pos.activeCategories')}</span><strong>{activeCount}</strong></div><small>{t('pos.inThisCompany')}</small></article>
-      <article className="pos-categories__stat"><span className="pos-categories__stat-icon pos-categories__stat-icon--amber">◈</span><div><span>{t('pos.productsAssigned')}</span><strong>—</strong></div><small>{t('pos.itemCountsNotAvailableYet')}</small></article>
-    </section>
-
     <TablePanel className="pos-categories__panel pos-categories__category-panel">
       <TableToolbar
         search={<SearchField value={query} onChange={event => setQuery(event.target.value)} placeholder={t('pos.searchCategories')} aria-label={t('pos.searchCategories')} />}
@@ -563,8 +585,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
       />
       {draggedId ? <p className="sr-only" role="status">{dropLabel}</p> : null}
       {orderMessage ? <p className="sr-only" role="status">{t(orderMessage)}</p> : null}
-      {orderError ? <p className="pos-categories__drag-error" role="alert">{t(orderError)}</p> : null}
-      {statusError ? <p className="pos-categories__drag-error" role="alert">{t(statusError)}</p> : null}
+      {orderError || statusError || (formNeedsReload && !dialogOpen) ? <div className="pos-categories__drag-error pos-list-recovery" role="alert"><span>{t(orderError || statusError || formError)}</span><Button variant="secondary" disabled={mutationBusy || dialogOpen || Boolean(deleteTarget)} onClick={reloadList}>{t('pos.reloadList')}</Button></div> : null}
       <div ref={categoryPages.tableRef} className="pos-categories__table-wrap">
         <table className="pos-categories__table">
           <thead><tr><th scope="col">{t('pos.category')}</th><th scope="col">{t('pos.categoryCode')}</th><th scope="col">{t('pos.categoryDescription')}</th><th scope="col">{t('pos.itemPrefix')}</th><th scope="col">{t('pos.products')}</th><th scope="col"><span className="ui-column-heading">{t('pos.status')}<ColumnFilter id="pos-category-status" label={t('pos.filterCategoriesByStatus')} value={status} onChange={value => setStatus(value as typeof status)} options={[{ value: 'all', label: t('pos.allStatuses') }, { value: 'active', label: t('pos.active') }, { value: 'inactive', label: t('pos.inactive') }]} /></span></th><th scope="col"><span className="sr-only">{t('pos.actions')}</span></th></tr></thead>
@@ -627,7 +648,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
       open={deleteTarget !== null}
       variant="deletion"
       title={t('pos.deleteCategoryTitle')}
-      description={<p>{t('pos.permanentlyDeleteNameCodeFromThisCompanyThisCannotBeUndone', { name: deleteTarget?.name, code: deleteTarget?.code })}</p>}
+      description={<><p>{t('pos.permanentlyDeleteNameCodeFromThisCompanyThisCannotBeUndone', { name: deleteTarget?.name, code: deleteTarget?.code })}</p>{deleteNeedsReload ? <Button variant="secondary" disabled={deleting} onClick={reloadList}>{t('pos.reloadList')}</Button> : null}</>}
       warning={deleteHasChildren ? t('pos.thisCategoryHasSubcategoriesIncludingAnyInactiveOnesMoveOrDeleteThemFirst') : undefined}
       error={t(deleteError)}
       confirmLabel={t('pos.deleteCategory')}
@@ -643,14 +664,14 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
       <section className="pos-categories__dialog" role="dialog" aria-modal="true" aria-labelledby="category-dialog-title" aria-busy={saving}>
         <header><div><span className="pos-categories__dialog-icon">▦</span><div><h2 id="category-dialog-title">{editingId ? t('pos.editCategory') : t('pos.newCategory')}</h2><p>{editingId ? t('pos.updateThisCategoryInTheSelectedCompany') : t('pos.addACategoryToTheSelectedCompany')}</p></div></div><button type="button" disabled={saving} aria-label={t('pos.closeDialog')} onClick={closeDialog}><IconX /></button></header>
         <form noValidate onSubmit={saveCategory}>
-          {formError ? <p className="pos-categories__error" role="alert">{t(formError, { max: 150 })}</p> : null}
+          {formError ? <div className="pos-categories__error pos-list-recovery" role="alert"><span>{t(formError, { max: 150 })}</span>{formNeedsReload ? <Button variant="secondary" disabled={saving} onClick={reloadList}>{t('pos.reloadList')}</Button> : null}</div> : null}
           <label className="pos-categories__field"><span>{t('pos.categoryName')} <b>*</b></span><TextField id="pos-category-name" autoFocus required maxLength={150} disabled={saving} value={name} hasError={Boolean(nameError)} aria-invalid={Boolean(nameError)} aria-describedby={nameError ? 'pos-category-name-error' : undefined} onChange={event => setName(event.target.value)} placeholder={t('pos.eGSeasonalDrinks')} />{nameError ? <small id="pos-category-name-error" className="pos-categories__field-error" role="alert">{t(nameError)}</small> : null}</label>
-          <label className="pos-categories__field"><span>{t('pos.categoryCode')} <b>*</b></span><TextField id="pos-category-code" required maxLength={50} disabled={saving} value={code} hasError={Boolean(codeError)} aria-invalid={Boolean(codeError)} aria-describedby={codeError ? 'pos-category-code-error' : undefined} onChange={event => { setCode(event.target.value); setConflictingCode('') }} placeholder={t('pos.eGBEV010')} />{codeError ? <small id="pos-category-code-error" className="pos-categories__field-error" role="alert">{t(codeError)}</small> : null}</label>
+          <div className="pos-categories__field"><label htmlFor="pos-category-code">{t('pos.categoryCode')} <b>*</b></label><div className="pos-code-field"><TextField id="pos-category-code" required maxLength={50} disabled={saving || codeGeneration.generating} value={code} hasError={Boolean(codeError)} aria-invalid={Boolean(codeError)} aria-describedby={codeError ? 'pos-category-code-error' : undefined} onChange={event => { setCode(event.target.value); setConflictingCode(''); codeGeneration.clearError() }} placeholder={t('pos.numericCodeExample')} />{!editingId ? <Button variant="secondary" disabled={saving || codeGeneration.generating} aria-label={t('pos.generateCategoryCode')} onClick={() => void codeGeneration.generate(signal => generateCategoryCode(companyId, signal), generated => { setCode(generated); setConflictingCode('') })}>{t(codeGeneration.generating ? 'pos.generatingCode' : 'pos.generateCode')}</Button> : null}</div>{codeError ? <small id="pos-category-code-error" className="pos-categories__field-error" role="alert">{t(codeError)}</small> : null}</div>
           <label className="pos-categories__field"><span>{t('pos.itemPrefix')} <small>{t('pos.optional')}</small></span><TextField maxLength={12} disabled={saving} value={itemPrefix} onChange={event => setItemPrefix(event.target.value)} placeholder={t('pos.eGBEV')} /></label>
           <div className="pos-categories__field"><label htmlFor="pos-category-parent">{t('pos.parentCategory')} <small>{t('pos.optional')}</small></label><SelectField id="pos-category-parent" label={t('pos.parentCategory')} disabled={saving} value={parentId} onChange={setParentId} aria-invalid={Boolean(parentError)} aria-describedby={parentError ? 'pos-category-parent-error' : undefined} options={[{ value: '', label: t('pos.noneTopLevelCategory') }, ...parentOptions.map(({ category, depth }) => ({ value: category.id, label: `${'— '.repeat(depth)}${category.name}`, disabled: !isActiveCategoryParent(categories, category.id) }))]} />{parentError ? <small id="pos-category-parent-error" className="pos-categories__field-error" role="alert">{t(parentError)}</small> : null}</div>
           <label className="pos-categories__field"><span>{t('pos.description')} <small>{t('pos.optional')}</small></span><textarea rows={3} maxLength={10000} disabled={saving} value={description} onChange={event => setDescription(event.target.value)} placeholder={t('pos.categoryDescriptionPlaceholder')} /></label>
           {editingId ? <div className="pos-categories__field"><label htmlFor="pos-category-form-status">{t('pos.status')}</label><SelectField id="pos-category-form-status" label={t('pos.status')} title={editingHasChildren ? t('pos.moveOrDeleteSubcategoriesBeforeMakingThisCategoryInactive') : undefined} aria-invalid={Boolean(categoryStatusError)} aria-describedby={categoryStatusError ? 'pos-category-status-error' : undefined} disabled={saving} value={categoryStatus} onChange={value => setCategoryStatus(value as CategoryResponse['status'])} options={[{ value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive'), disabled: editingHasChildren }]} />{categoryStatusError ? <small id="pos-category-status-error" className="pos-categories__field-error" role="alert">{t(categoryStatusError)}</small> : null}</div> : null}
-          <div className="pos-categories__dialog-actions"><Button variant="secondary" disabled={saving} onClick={closeDialog}>{t('pos.cancel')}</Button><Button type="submit" disabled={saving}>{saving ? t('pos.saving') : t('pos.saveCategory')}</Button></div>
+          <div className="pos-categories__dialog-actions"><Button variant="secondary" disabled={saving} onClick={closeDialog}>{t('pos.cancel')}</Button><Button type="submit" disabled={saving || codeGeneration.generating}>{saving ? t('pos.saving') : t('pos.saveCategory')}</Button></div>
         </form>
       </section>
     </div> : null}

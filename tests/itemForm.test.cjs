@@ -40,6 +40,15 @@ test('item names are required, trimmed, limited to 150 characters and separate f
   assert.equal(form.buildItemRequest({ ...draft(), name: 'A'.repeat(150) }).name.length, 150)
 })
 
+test('long descriptions accept 255 characters and reject 256 without truncation', () => {
+  for (const text of ['A'.repeat(255), '茶'.repeat(255)]) {
+    assert.equal(form.buildItemRequest({ ...draft(), longDescription: text }).longDescription, text)
+    assert.throws(() => form.buildItemRequest({ ...draft(), longDescription: text + 'x' }),
+      error => error.message === 'pos.itemFieldLimit' && error.values.max === 255)
+  }
+  assert.equal(form.buildItemRequest({ ...draft(), longDescription: '' }).longDescription, null)
+})
+
 test('edits and status changes preserve the original stock count for conflict detection', () => {
   const item = { ...form.buildItemRequest(draft()), id: 7, companyId: 1, itemQuantity: 25.125, prices: [{ id: 8, priceName: 'Regular', sellingPrice: 10, isDefault: true }] }
   const edit = form.itemToDraft(item)

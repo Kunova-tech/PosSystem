@@ -12,7 +12,7 @@ public record UpdateCategoryRequest (
     @NotBlank @Size(max = 150)
     String name,
 
-    @Size(max = 10000)
+    @Size(max = 255)
     String description,
 
     @Size(max = 12)

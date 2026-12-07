@@ -71,7 +71,7 @@ export function itemToDraft(item: ItemResponse): ItemDraft {
 }
 
 export function buildItemRequest(draft: ItemDraft): UpdateItemRequest {
-  const limits = { code: 50, name: 150, description: 150, longDescription: 10000, shortDescription: 180, kitchenDescription: 300, barcode: 50, uomCode: 20, kitchenQueue: 50 } as const
+  const limits = { code: 50, name: 150, description: 150, longDescription: 255, shortDescription: 180, kitchenDescription: 300, barcode: 50, uomCode: 20, kitchenQueue: 50 } as const
   if (!draft.code.trim() || !draft.name.trim() || !draft.description.trim() || !draft.uomCode.trim()) throw new ItemFormError('pos.enterAnItemCodeNameDescriptionAndUOMCode')
   const itemQuantity = normalizeItemQuantity(draft.itemQuantity)
   if (itemQuantity === null) throw new ItemFormError('pos.itemQuantityInvalid')

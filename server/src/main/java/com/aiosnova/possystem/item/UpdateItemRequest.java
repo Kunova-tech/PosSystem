@@ -23,7 +23,7 @@ public record UpdateItemRequest(
         @NotBlank @Size(max = 150)
         String description,
 
-        @Size(max = 10000)
+        @Size(max = 255)
         String longDescription,
 
         @Size(max = 180)

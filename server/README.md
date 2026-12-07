@@ -6,6 +6,13 @@ and use JdbcTemplate. Deployment health endpoints run without database access.
 
 ## Local execution
 
+Category `description` and item `long_description` are optional and limited to
+255 characters in the forms, API validation, and database. Migration V9 converts
+both columns to `VARCHAR(255)` and keeps only the first 255 characters of any
+existing longer values. Back up the database before applying V9 if those full
+descriptions must be retained. Let Flyway apply this migration; do not execute
+its SQL separately in Workbench.
+
 From `server/` in PowerShell (JDK 21 required):
 
 ```powershell

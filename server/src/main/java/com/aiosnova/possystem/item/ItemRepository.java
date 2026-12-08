@@ -24,75 +24,75 @@ public class ItemRepository {
         this.jdbc = jdbc;
     }
 
-    public boolean codeExists(Long companyId, String code) {
+    public boolean codeExists(Long catalogId, String code) {
         // Soft-deleted items still reserve their codes.
         return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM items WHERE company_id = ? AND code = ?)
-                """, Boolean.class, companyId, code));
+                SELECT EXISTS (SELECT 1 FROM items WHERE catalog_id = ? AND code = ?)
+                """, Boolean.class, catalogId, code));
     }
 
-    public boolean codeExistsExcludingItem(Long companyId, String code, Long excludedItemId) {
+    public boolean codeExistsExcludingItem(Long catalogId, String code, Long excludedItemId) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM items
-                WHERE company_id = ? AND code = ? AND id <> ?)
-                """, Boolean.class, companyId, code, excludedItemId));
+                WHERE catalog_id = ? AND code = ? AND id <> ?)
+                """, Boolean.class, catalogId, code, excludedItemId));
     }
 
-    public BigDecimal highestNumericCode(Long companyId, String prefix) {
+    public BigDecimal highestNumericCode(Long catalogId, String prefix) {
         // Match prefixes literally (including '%' and '_'), using the code
         // column's collation. Deleted item codes still count toward the maximum.
         return jdbc.queryForObject("""
                 SELECT COALESCE(MAX(CAST(SUBSTRING(code, CHAR_LENGTH(?) + 1) AS DECIMAL(50, 0))), 0)
                 FROM items
-                WHERE company_id = ?
+                WHERE catalog_id = ?
                   AND LEFT(code, CHAR_LENGTH(?)) = ?
                   AND SUBSTRING(code, CHAR_LENGTH(?) + 1) REGEXP '^[0-9]+$'
-                """, BigDecimal.class, prefix, companyId, prefix, prefix, prefix);
+                """, BigDecimal.class, prefix, catalogId, prefix, prefix, prefix);
     }
 
-    public List<Item> findAllByCompanyId(Long companyId) {
+    public List<Item> findAllByCatalogId(Long catalogId) {
         return jdbc.query("""
                 SELECT *
                 FROM items
-                WHERE company_id = ?
+                WHERE catalog_id = ?
                     AND deleted_at IS NULL
                 ORDER BY code, id
                 """,
                 this::mapItem,
-                companyId);
+                catalogId);
     }
 
-    public Optional<Item> findById(Long companyId, Long id) {
+    public Optional<Item> findById(Long catalogId, Long id) {
         List<Item> rows = jdbc.query("""
                 SELECT *
                 FROM items
-                WHERE company_id = ?
+                WHERE catalog_id = ?
                     AND id = ?
                     AND deleted_at IS NULL
                 """,
                 this::mapItem,
-                companyId,
+                catalogId,
                 id);
 
         return rows.stream().findFirst();
     }
 
-    public boolean nameExists(Long companyId, String name, Long excludedItemId) {
+    public boolean nameExists(Long catalogId, String name, Long excludedItemId) {
         // Inactive items still reserve their names; soft-deleted items do not.
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (
                     SELECT 1 FROM items
-                    WHERE company_id = ? AND name = ?
+                    WHERE catalog_id = ? AND name = ?
                       AND deleted_at IS NULL
                       AND (? IS NULL OR id <> ?)
                 )
-                """, Boolean.class, companyId, name, excludedItemId, excludedItemId));
+                """, Boolean.class, catalogId, name, excludedItemId, excludedItemId));
     }
 
     public Long create(Item item) {
         String sql = """
                 INSERT INTO items (
-                    company_id,
+                    catalog_id,
                     category_id,
                     code,
                     name,
@@ -119,7 +119,7 @@ public class ItemRepository {
                     sql,
                     Statement.RETURN_GENERATED_KEYS);
 
-            statement.setLong(1, item.companyId());
+            statement.setLong(1, item.catalogId());
             statement.setObject(2, item.categoryId());
             statement.setString(3, item.code());
             statement.setString(4, item.name());
@@ -167,7 +167,7 @@ public class ItemRepository {
                     lot_tracking = ?,
                     open_item = ?,
                     status = ?
-                WHERE company_id = ?
+                WHERE catalog_id = ?
                     AND id = ?
                     AND deleted_at IS NULL
                 """,
@@ -186,33 +186,41 @@ public class ItemRepository {
                 item.lotTracking(),
                 item.openItem(),
                 item.status(),
-                item.companyId(),
+                item.catalogId(),
                 item.id());
     }
 
-    public boolean lockCompany(Long companyId) {
+    public boolean lockActiveCatalog(Long catalogId) {
         return !jdbc.queryForList("""
-                SELECT id
-                FROM companies
-                WHERE id = ? AND status = 'ACTIVE'
+                SELECT catalog.id
+                FROM pos_catalogs AS catalog
+                LEFT JOIN companies AS company
+                    ON company.id = catalog.company_id
+                LEFT JOIN company_groups AS company_group
+                    ON company_group.id = catalog.group_id
+                WHERE catalog.id = ?
+                  AND (
+                      company.status = 'ACTIVE'
+                      OR company_group.status = 'ACTIVE'
+                  )
                 FOR UPDATE
                 """,
                 Long.class,
-                companyId).isEmpty();
+                catalogId).isEmpty();
     }
 
-    public int softDelete(Long companyId, Long id) {
-    return jdbc.update("""
-            UPDATE items
-            SET deleted_at = CURRENT_TIMESTAMP,
-                updated_at = CURRENT_TIMESTAMP
-            WHERE company_id = ?
-              AND id = ?
-              AND status = 'INACTIVE'
-              AND deleted_at IS NULL
-            """,
-            companyId,
-            id);
+    public int softDelete(Long catalogId, Long id) {
+        return jdbc.update("""
+                UPDATE items
+                SET deleted_at = CURRENT_TIMESTAMP,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE catalog_id = ?
+                  AND id = ?
+                  AND status = 'INACTIVE'
+                  AND deleted_at IS NULL
+                """,
+                catalogId,
+                id);
     }
 
     private Item mapItem(ResultSet rs, int rowNum)
@@ -220,7 +228,7 @@ public class ItemRepository {
 
         return new Item(
                 rs.getLong("id"),
-                rs.getLong("company_id"),
+                rs.getLong("catalog_id"),
                 rs.getObject("category_id", Long.class),
                 rs.getString("code"),
                 rs.getString("name"),

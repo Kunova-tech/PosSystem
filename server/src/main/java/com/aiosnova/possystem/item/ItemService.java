@@ -36,21 +36,21 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
-    public List<ItemResponse> findAll(Long companyId) {
-        validateId(companyId, "Company ID");
+    public List<ItemResponse> findAll(Long catalogId) {
+        validateId(catalogId, "Catalog ID");
 
-        return itemRepository.findAllByCompanyId(companyId)
+        return itemRepository.findAllByCatalogId(catalogId)
                 .stream()
                 .map(this::toResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public ItemResponse findById(Long companyId, Long id) {
-        validateId(companyId, "Company ID");
+    public ItemResponse findById(Long catalogId, Long id) {
+        validateId(catalogId, "Catalog ID");
         validateId(id, "Item ID");
 
-        Item item = itemRepository.findById(companyId, id)
+        Item item = itemRepository.findById(catalogId, id)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Item not found."));
@@ -60,13 +60,13 @@ public class ItemService {
 
     @Transactional
     public ItemResponse create(
-            Long companyId,
+            Long catalogId,
             CreateItemRequest request) {
-        validateId(companyId, "Company ID");
-        requireActiveCompany(companyId);
-        validateName(companyId, request.name(), null);
+        validateId(catalogId, "Catalog ID");
+        requireActiveCatalog(catalogId);
+        validateName(catalogId, request.name(), null);
         validateItemQuantity(request.itemQuantity());
-        validateCategory(companyId, request.categoryId(), null);
+        validateCategory(catalogId, request.categoryId(), null);
         validatePrices(request.prices());
 
         if (request.prices().stream().anyMatch(price -> price.id() != null)) {
@@ -77,7 +77,7 @@ public class ItemService {
 
         Item item = new Item(
                 null,
-                companyId,
+                catalogId,
                 request.categoryId(),
                 request.code().trim(),
                 request.name().trim(),
@@ -103,7 +103,7 @@ public class ItemService {
             for (ItemPriceRequest price : request.prices()) {
                 priceRepository.create(new ItemPrice(
                         null,
-                        companyId,
+                        catalogId,
                         itemId,
                         price.priceName().trim(),
                         price.sellingPrice(),
@@ -111,12 +111,12 @@ public class ItemService {
                         null,
                         null));
             }
-            return findById(companyId, itemId);
+            return findById(catalogId, itemId);
         } catch (DuplicateKeyException exception) {
-            if (itemId == null && itemRepository.codeExists(companyId, request.code().trim())) {
+            if (itemId == null && itemRepository.codeExists(catalogId, request.code().trim())) {
                 throw new ItemCodeConflictException();
             }
-            if (itemId == null && itemRepository.nameExists(companyId, request.name().trim(), null)) {
+            if (itemId == null && itemRepository.nameExists(catalogId, request.name().trim(), null)) {
                 throw new ItemNameConflictException();
             }
             throw new ResponseStatusException(
@@ -130,15 +130,15 @@ public class ItemService {
     }
 
     private ItemResponse toResponse(Item item) {
-        return ItemResponse.from(item, priceRepository.findAllByItemId(item.companyId(), item.id()));
+        return ItemResponse.from(item, priceRepository.findAllByItemId(item.catalogId(), item.id()));
     }
 
-    private void validateName(Long companyId, String name, Long excludedItemId) {
+    private void validateName(Long catalogId, String name, Long excludedItemId) {
         if (name == null || name.isBlank() || name.length() > 150) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Item name is required and must be 150 characters or fewer.");
         }
-        if (itemRepository.nameExists(companyId, name.trim(), excludedItemId)) {
+        if (itemRepository.nameExists(catalogId, name.trim(), excludedItemId)) {
             throw new ItemNameConflictException();
         }
     }
@@ -151,16 +151,16 @@ public class ItemService {
         }
     }
 
-    private void requireActiveCompany(Long companyId) {
-        if (!itemRepository.lockCompany(companyId)) {
+    private void requireActiveCatalog(Long catalogId) {
+        if (!itemRepository.lockActiveCatalog(catalogId)) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
-                    "Active company not found.");
+                    "Active catalog not found.");
         }
     }
 
     private void validateCategory(
-            Long companyId,
+            Long catalogId,
             Long categoryId,
             Long existingCategoryId) {
         if (categoryId == null) {
@@ -169,10 +169,10 @@ public class ItemService {
 
         validateId(categoryId, "Category ID");
 
-        Category category = categoryRepository.findById(companyId, categoryId)
+        Category category = categoryRepository.findById(catalogId, categoryId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
-                        "Category does not exist in this company."));
+                        "Category does not exist in this catalog."));
 
         // Retain historical assignments during ordinary edits and status changes,
         // but do not allow an inactive category to receive a new item assignment.
@@ -245,33 +245,33 @@ public class ItemService {
 
     @Transactional
 public ItemResponse update(
-        Long companyId,
+        Long catalogId,
         Long id,
         UpdateItemRequest request) {
 
-    validateId(companyId, "Company ID");
+    validateId(catalogId, "Catalog ID");
     validateId(id, "Item ID");
-    requireActiveCompany(companyId);
+    requireActiveCatalog(catalogId);
 
-    Item current = itemRepository.findById(companyId, id)
+    Item current = itemRepository.findById(catalogId, id)
             .orElseThrow(() -> new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
                     "Item not found."));
 
-    validateName(companyId, request.name(), id);
+    validateName(catalogId, request.name(), id);
     validateItemQuantity(request.itemQuantity());
     validateItemQuantity(request.expectedItemQuantity());
-    // All item writes hold the company lock. Reject stale counts, while allowing
+    // All item writes hold the catalog lock. Reject stale counts, while allowing
     // a repeated absolute quantity to be saved without adding stock twice.
     if (request.itemQuantity().compareTo(current.itemQuantity()) != 0
             && request.expectedItemQuantity().compareTo(current.itemQuantity()) != 0) {
         throw new ItemQuantityConflictException();
     }
-    validateCategory(companyId, request.categoryId(), current.categoryId());
+    validateCategory(catalogId, request.categoryId(), current.categoryId());
     validatePrices(request.prices());
 
     List<ItemPrice> existingPrices =
-            priceRepository.findAllByItemId(companyId, id);
+            priceRepository.findAllByItemId(catalogId, id);
 
     Set<Long> existingIds = new HashSet<>();
     Set<Long> retainedIds = new HashSet<>();
@@ -302,7 +302,7 @@ public ItemResponse update(
 
     Item updated = new Item(
             id,
-            companyId,
+            catalogId,
             request.categoryId(),
             request.code().trim(),
             request.name().trim(),
@@ -325,18 +325,18 @@ public ItemResponse update(
         int affected = itemRepository.update(updated);
 
         if (affected == 0
-                && itemRepository.findById(companyId, id).isEmpty()) {
+                && itemRepository.findById(catalogId, id).isEmpty()) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
                     "Item not found.");
         }
 
-        priceRepository.clearDefaults(companyId, id);
+        priceRepository.clearDefaults(catalogId, id);
 
         for (ItemPrice existing : existingPrices) {
             if (!retainedIds.contains(existing.id())) {
                 if (priceRepository.deleteById(
-                        companyId, id, existing.id()) != 1) {
+                        catalogId, id, existing.id()) != 1) {
 
                     throw new ResponseStatusException(
                             HttpStatus.CONFLICT,
@@ -350,7 +350,7 @@ public ItemResponse update(
             // without violating the unique price-name constraint.
             ItemPrice temporary = new ItemPrice(
                     existing.id(),
-                    companyId,
+                    catalogId,
                     id,
                     "__edit_" + UUID.randomUUID(),
                     existing.sellingPrice(),
@@ -368,7 +368,7 @@ public ItemResponse update(
         for (ItemPriceRequest price : request.prices()) {
             ItemPrice savedPrice = new ItemPrice(
                     price.id(),
-                    companyId,
+                    catalogId,
                     id,
                     price.priceName().trim(),
                     price.sellingPrice(),
@@ -385,12 +385,12 @@ public ItemResponse update(
             }
         }
 
-        return findById(companyId, id);
+        return findById(catalogId, id);
     } catch (DuplicateKeyException exception) {
-        if (itemRepository.codeExistsExcludingItem(companyId, request.code().trim(), id)) {
+        if (itemRepository.codeExistsExcludingItem(catalogId, request.code().trim(), id)) {
             throw new ItemCodeConflictException();
         }
-        if (itemRepository.nameExists(companyId, request.name().trim(), id)) {
+        if (itemRepository.nameExists(catalogId, request.name().trim(), id)) {
             throw new ItemNameConflictException();
         }
         throw new ResponseStatusException(
@@ -405,12 +405,12 @@ public ItemResponse update(
 }
 
     @Transactional
-    public void delete(Long companyId, Long id) {
-        validateId(companyId, "Company ID");
+    public void delete(Long catalogId, Long id) {
+        validateId(catalogId, "Catalog ID");
         validateId(id, "Item ID");
-        requireActiveCompany(companyId);
+        requireActiveCatalog(catalogId);
 
-        Item item = itemRepository.findById(companyId, id)
+        Item item = itemRepository.findById(catalogId, id)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Item not found."));
@@ -421,7 +421,7 @@ public ItemResponse update(
                     "Only inactive items can be deleted.");
         }
 
-        if (itemRepository.softDelete(companyId, id) != 1) {
+        if (itemRepository.softDelete(catalogId, id) != 1) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Item could not be deleted. Refresh and try again.");

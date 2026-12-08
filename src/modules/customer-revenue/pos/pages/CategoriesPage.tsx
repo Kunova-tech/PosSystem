@@ -11,7 +11,8 @@ import { TableToolbar } from '@/components/ui/TableToolbar'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ColumnFilter } from '@/components/ui/ColumnFilter'
 import { IconPlus, IconPencil, IconTrash, IconX } from '@/components/icons/Icons'
-import { useCompanyStore } from '@/stores/companyStore'
+import { usePosCatalog } from '../hooks/usePosCatalog'
+import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import { ApiError } from '@/services/httpClient'
 import { useCodeGeneration } from '../hooks/useCodeGeneration'
 import { generateCategoryCode } from '../services/codeGenerationService'
@@ -86,15 +87,21 @@ function buildVisibleRows(categories: Category[], query: string, status: 'all' |
 
 export function CategoriesPage() {
   const { t } = useTranslation()
-  const companyId = useCompanyStore(state => state.companyId)
-  if (!companyId) {
-    return <main className="pos-categories"><div className="pos-categories__empty"><strong>{t('pos.selectACompany')}</strong><p>{t('pos.chooseACompanyToViewAndCreateItsCategories')}</p></div></main>
+  const { catalog, loading, error, retry } = usePosCatalog()
+  if (loading) {
+    return <main className="pos-categories"><div className="pos-categories__empty" role="status">{t('pos.loadingPosCatalog')}</div></main>
   }
-  // Remounting clears the form and rows before another company's catalog is shown.
-  return <CompanyCategoriesPage key={companyId} companyId={companyId} />
+  if (error) {
+    return <main className="pos-categories"><div className="pos-categories__empty"><p role="alert">{t('pos.couldNotLoadPosCatalog')}</p><Button onClick={retry}>{t('pos.retry')}</Button></div></main>
+  }
+  if (!catalog) {
+    return <main className="pos-categories"><div className="pos-categories__empty"><strong>{t('pos.selectCompanyOrGroup')}</strong><p>{t('pos.chooseOwnerForCategories')}</p></div></main>
+  }
+  // Clear forms and rows before showing another owner's catalog.
+  return <CatalogCategoriesPage key={`${posOwnerKey(catalog)}:${catalog.catalogId}`} catalog={catalog} />
 }
 
-function CompanyCategoriesPage({ companyId }: { companyId: string }) {
+function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
   const { t } = useTranslation()
   const codeGeneration = useCodeGeneration()
   const [categories, setCategories] = useState<Category[]>([])
@@ -147,9 +154,9 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
     requests.current = controller
     setLoading(true)
     setLoadError('')
-    void fetchCategories(companyId, controller.signal).then(result => {
+    void fetchCategories(catalog, controller.signal).then(result => {
       if (controller.signal.aborted) return
-      if (!Array.isArray(result) || result.some(item => String(item.companyId) !== companyId)) {
+      if (!Array.isArray(result) || result.some(item => item.catalogId !== catalog.catalogId)) {
         throw new Error('pos.couldNotLoadTheSelectedCompanySCategories')
       }
       const rows = result.map(toCategory)
@@ -166,7 +173,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [companyId, reload])
+  }, [catalog, reload])
 
   useEffect(() => {
     if (!dialogOpen || saving) return
@@ -253,12 +260,12 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
     setOrderMessage('pos.savingCategoryOrder')
     clearDrag()
     try {
-      const result = await reorderCategories(companyId, {
+      const result = await reorderCategories(catalog, {
         parentId: source.parentId === null ? null : Number(source.parentId),
         orderedIds: orderedIds.map(Number),
       }, controller.signal)
       if (controller.signal.aborted) return
-      if (!Array.isArray(result) || result.some(category => String(category.companyId) !== companyId)) {
+      if (!Array.isArray(result) || result.some(category => category.catalogId !== catalog.catalogId)) {
         throw new Error('pos.invalidCategoryResponse')
       }
       setCategories(result.map(toCategory))
@@ -287,7 +294,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
     clearDrag()
     let parentSaved = false
     try {
-      const result = await updateCategory(companyId, sourceId, {
+      const result = await updateCategory(catalog, sourceId, {
         code: source.code,
         name: source.name,
         description: source.description || null,
@@ -296,7 +303,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
         parentId: newParentId === null ? null : Number(newParentId),
       }, controller.signal)
       if (controller.signal.aborted) return
-      if (String(result.companyId) !== companyId || String(result.id) !== sourceId
+      if (result.catalogId !== catalog.catalogId || String(result.id) !== sourceId
         || (result.parentId === null ? null : String(result.parentId)) !== newParentId) {
         throw new Error('pos.invalidCategoryResponse')
       }
@@ -306,9 +313,9 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
       setExpandedIds(current => { const next = new Set(current); if (newParentId) next.add(newParentId); return next })
       if (position) {
         // Moving between parents and ordering use separate existing endpoints.
-        const latest = await fetchCategories(companyId, controller.signal)
+        const latest = await fetchCategories(catalog, controller.signal)
         if (controller.signal.aborted) return
-        if (!Array.isArray(latest) || latest.some(category => String(category.companyId) !== companyId)) throw new Error('pos.invalidCategoryResponse')
+        if (!Array.isArray(latest) || latest.some(category => category.catalogId !== catalog.catalogId)) throw new Error('pos.invalidCategoryResponse')
         const rows = latest.map(toCategory)
         setCategories(rows)
         const moved = rows.find(category => category.id === sourceId)
@@ -316,9 +323,9 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
         if (!moved || !target || moved.parentId !== newParentId || target.parentId !== newParentId) throw new Error('pos.theCategoryListChanged')
         const orderedIds = getReorderedSiblingIds(rows, sourceId, position.targetId, position.placement)
         if (orderedIds) {
-          const ordered = await reorderCategories(companyId, { parentId: newParentId === null ? null : Number(newParentId), orderedIds: orderedIds.map(Number) }, controller.signal)
+          const ordered = await reorderCategories(catalog, { parentId: newParentId === null ? null : Number(newParentId), orderedIds: orderedIds.map(Number) }, controller.signal)
           if (controller.signal.aborted) return
-          if (!Array.isArray(ordered) || ordered.some(category => String(category.companyId) !== companyId)) throw new Error('pos.invalidCategoryResponse')
+          if (!Array.isArray(ordered) || ordered.some(category => category.catalogId !== catalog.catalogId)) throw new Error('pos.invalidCategoryResponse')
           setCategories(ordered.map(toCategory))
         }
       }
@@ -348,7 +355,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
     setStatusUpdatingId(category.id)
     setStatusError('')
     try {
-      const result = await updateCategory(companyId, category.id, {
+      const result = await updateCategory(catalog, category.id, {
         name: category.name,
         code: category.code,
         description: category.description || null,
@@ -357,7 +364,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
         status: nextStatus,
       }, controller.signal)
       if (controller.signal.aborted) return
-      if (String(result.companyId) !== companyId || String(result.id) !== category.id || result.status !== nextStatus) {
+      if (result.catalogId !== catalog.catalogId || String(result.id) !== category.id || result.status !== nextStatus) {
         throw new Error('pos.invalidCategoryResponse')
       }
       const saved = toCategory(result)
@@ -405,7 +412,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
     setDeleting(true)
     setDeleteError('')
     try {
-      await deleteCategory(companyId, targetId, controller.signal)
+      await deleteCategory(catalog, targetId, controller.signal)
       if (controller.signal.aborted) return
       setCategories(current => current.filter(category => category.id !== targetId))
       setExpandedIds(current => { const next = new Set(current); next.delete(targetId); return next })
@@ -534,10 +541,10 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
         parentId: parentId ? Number(parentId) : null,
       }
       const result = editingId
-        ? await updateCategory(companyId, editingId, { ...body, status: categoryStatus }, controller.signal)
-        : await createCategory(companyId, body, controller.signal)
+        ? await updateCategory(catalog, editingId, { ...body, status: categoryStatus }, controller.signal)
+        : await createCategory(catalog, body, controller.signal)
       if (controller.signal.aborted) return
-      if (String(result.companyId) !== companyId) throw new Error('pos.theSavedCategoryDidNotMatchTheSelectedCompany')
+      if (result.catalogId !== catalog.catalogId) throw new Error('pos.theSavedCategoryDidNotMatchTheSelectedCompany')
       if (editingId && String(result.id) !== editingId) throw new Error('pos.theSavedCategoryDidNotMatchTheSelectedCategory')
       const saved = toCategory(result)
       setCategories(current => [...current.filter(category => category.id !== saved.id), saved])
@@ -551,9 +558,9 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
       if (controller.signal.aborted) return
       if (error instanceof ApiError && error.status === 409) {
         try {
-          const latest = await fetchCategories(companyId, controller.signal)
+          const latest = await fetchCategories(catalog, controller.signal)
           if (controller.signal.aborted) return
-          if (latest.some(category => String(category.companyId) === companyId && String(category.id) !== editingId && category.code.trim().toLowerCase() === normalizedCode)) {
+          if (latest.some(category => category.catalogId === catalog.catalogId && String(category.id) !== editingId && category.code.trim().toLowerCase() === normalizedCode)) {
             setConflictingCode(normalizedCode)
             setFormError('')
           } else setFormError('pos.theCategoryChangedOrConflictsWithExistingDataCheckItsCodeAndParentThenTryAgain')
@@ -666,7 +673,7 @@ function CompanyCategoriesPage({ companyId }: { companyId: string }) {
         <form noValidate onSubmit={saveCategory}>
           {formError ? <div className="pos-categories__error pos-list-recovery" role="alert"><span>{t(formError, { max: 150 })}</span>{formNeedsReload ? <Button variant="secondary" disabled={saving} onClick={reloadList}>{t('pos.reloadList')}</Button> : null}</div> : null}
           <label className="pos-categories__field"><span>{t('pos.categoryName')} <b>*</b></span><TextField id="pos-category-name" autoFocus required maxLength={150} disabled={saving} value={name} hasError={Boolean(nameError)} aria-invalid={Boolean(nameError)} aria-describedby={nameError ? 'pos-category-name-error' : undefined} onChange={event => setName(event.target.value)} placeholder={t('pos.eGSeasonalDrinks')} />{nameError ? <small id="pos-category-name-error" className="pos-categories__field-error" role="alert">{t(nameError)}</small> : null}</label>
-          <div className="pos-categories__field"><label htmlFor="pos-category-code">{t('pos.categoryCode')} <b>*</b></label><div className="pos-code-field"><TextField id="pos-category-code" required maxLength={50} disabled={saving || codeGeneration.generating} value={code} hasError={Boolean(codeError)} aria-invalid={Boolean(codeError)} aria-describedby={codeError ? 'pos-category-code-error' : undefined} onChange={event => { setCode(event.target.value); setConflictingCode(''); codeGeneration.clearError() }} placeholder={t('pos.numericCodeExample')} />{!editingId ? <Button variant="secondary" disabled={saving || codeGeneration.generating} aria-label={t('pos.generateCategoryCode')} onClick={() => void codeGeneration.generate(signal => generateCategoryCode(companyId, signal), generated => { setCode(generated); setConflictingCode('') })}>{t(codeGeneration.generating ? 'pos.generatingCode' : 'pos.generateCode')}</Button> : null}</div>{codeError ? <small id="pos-category-code-error" className="pos-categories__field-error" role="alert">{t(codeError)}</small> : null}</div>
+          <div className="pos-categories__field"><label htmlFor="pos-category-code">{t('pos.categoryCode')} <b>*</b></label><div className="pos-code-field"><TextField id="pos-category-code" required maxLength={50} disabled={saving || codeGeneration.generating} value={code} hasError={Boolean(codeError)} aria-invalid={Boolean(codeError)} aria-describedby={codeError ? 'pos-category-code-error' : undefined} onChange={event => { setCode(event.target.value); setConflictingCode(''); codeGeneration.clearError() }} placeholder={t('pos.numericCodeExample')} />{!editingId ? <Button variant="secondary" disabled={saving || codeGeneration.generating} aria-label={t('pos.generateCategoryCode')} onClick={() => void codeGeneration.generate(signal => generateCategoryCode(catalog, signal), generated => { setCode(generated); setConflictingCode('') })}>{t(codeGeneration.generating ? 'pos.generatingCode' : 'pos.generateCode')}</Button> : null}</div>{codeError ? <small id="pos-category-code-error" className="pos-categories__field-error" role="alert">{t(codeError)}</small> : null}</div>
           <label className="pos-categories__field"><span>{t('pos.itemPrefix')} <small>{t('pos.optional')}</small></span><TextField maxLength={12} disabled={saving} value={itemPrefix} onChange={event => setItemPrefix(event.target.value)} placeholder={t('pos.eGBEV')} /></label>
           <div className="pos-categories__field"><label htmlFor="pos-category-parent">{t('pos.parentCategory')} <small>{t('pos.optional')}</small></label><SelectField id="pos-category-parent" label={t('pos.parentCategory')} disabled={saving} value={parentId} onChange={setParentId} aria-invalid={Boolean(parentError)} aria-describedby={parentError ? 'pos-category-parent-error' : undefined} options={[{ value: '', label: t('pos.noneTopLevelCategory') }, ...parentOptions.map(({ category, depth }) => ({ value: category.id, label: `${'— '.repeat(depth)}${category.name}`, disabled: !isActiveCategoryParent(categories, category.id) }))]} />{parentError ? <small id="pos-category-parent-error" className="pos-categories__field-error" role="alert">{t(parentError)}</small> : null}</div>
           <label className="pos-categories__field"><span>{t('pos.description')} <small>{t('pos.optional')}</small></span><textarea rows={3} maxLength={255} disabled={saving} value={description} onChange={event => setDescription(event.target.value)} placeholder={t('pos.categoryDescriptionPlaceholder')} /></label>

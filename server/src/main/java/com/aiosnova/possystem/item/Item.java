@@ -5,7 +5,7 @@ import java.math.BigDecimal;
 
 public record Item (
     Long id,
-    Long companyId,
+    Long catalogId,
     Long categoryId,
     String code,
     String name,

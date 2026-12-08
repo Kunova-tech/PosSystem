@@ -34,7 +34,7 @@ class CategoryServiceTest {
     void setUp() {
         repository = mock(CategoryRepository.class);
         service = new CategoryService(repository);
-        when(repository.lockCompany(1L)).thenReturn(true);
+        when(repository.lockActiveCatalog(1L)).thenReturn(true);
         when(repository.findById(1L, 2L)).thenReturn(Optional.of(category(2L, null, "INACTIVE")));
         when(repository.findById(1L, 3L)).thenReturn(Optional.of(category(3L, null, "ACTIVE")));
     }
@@ -65,13 +65,13 @@ class CategoryServiceTest {
     }
 
     @Test
-    void createUnderActiveParentLocksCompanyBeforeCheckingParent() {
+    void createUnderActiveParentLocksCatalogBeforeCheckingParent() {
         when(repository.create(any())).thenReturn(5L);
         when(repository.findById(1L, 5L)).thenReturn(Optional.of(category(5L, 3L, "ACTIVE")));
         assertEquals(3L, service.create(1L,
                 new CreateCategoryRequest("NEW", "New category", null, null, 3L)).parentId());
         var calls = inOrder(repository);
-        calls.verify(repository).lockCompany(1L);
+        calls.verify(repository).lockActiveCatalog(1L);
         calls.verify(repository).findById(1L, 3L);
         calls.verify(repository).create(any());
     }
@@ -81,6 +81,28 @@ class CategoryServiceTest {
         assertEquals(3L, service.update(1L, 3L,
                 new UpdateCategoryRequest("ROOT", "Root category", null, null, null, "ACTIVE")).id());
         verify(repository).update(any());
+    }
+
+    @Test
+    void parentFromAnotherCatalogIsRejectedBeforeInserting() {
+        when(repository.findById(2L, 9L)).thenReturn(Optional.of(
+                new Category(9L, 2L, null, "OTHER", "Other catalog", null, null, 0, "ACTIVE", null, null)));
+        when(repository.findById(1L, 9L)).thenReturn(Optional.empty());
+        var error = assertThrows(ResponseStatusException.class, () -> service.create(1L,
+                new CreateCategoryRequest("NEW", "New category", null, null, 9L)));
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        verify(repository).findById(1L, 9L);
+        verify(repository, never()).findById(2L, 9L);
+        verify(repository, never()).create(any());
+    }
+
+    @Test
+    void inactiveCatalogCannotCreateCategories() {
+        when(repository.lockActiveCatalog(1L)).thenReturn(false);
+        var error = assertThrows(ResponseStatusException.class, () -> service.create(1L,
+                new CreateCategoryRequest("NEW", "New category", null, null, null)));
+        assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
+        verify(repository, never()).create(any());
     }
 
     @Test

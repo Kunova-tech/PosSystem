@@ -12,7 +12,8 @@ import { ColumnFilter } from '@/components/ui/ColumnFilter'
 import { TextField } from '@/components/ui/TextField'
 import { SearchField } from '@/components/ui/SearchField'
 import { IconPlus, IconPencil, IconTrash, IconX } from '@/components/icons/Icons'
-import { useCompanyStore } from '@/stores/companyStore'
+import { usePosCatalog } from '../hooks/usePosCatalog'
+import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import { ApiError } from '@/services/httpClient'
 import { useCodeGeneration } from '../hooks/useCodeGeneration'
 import { generateItemCode, itemCodeExample } from '../services/codeGenerationService'
@@ -24,12 +25,21 @@ import './PosDirectory.css'
 
 export function ItemsPage() {
   const { t } = useTranslation()
-  const companyId = useCompanyStore(state => state.companyId)
-  if (!companyId) return <main className="pos-items"><div className="pos-items__empty"><strong>{t('pos.selectACompany')}</strong><p>{t('pos.chooseACompanyToViewItsItems')}</p></div></main>
-  return <CompanyItemsPage key={companyId} companyId={companyId} />
+  const { catalog, loading, error, retry } = usePosCatalog()
+  if (loading) {
+    return <main className="pos-items"><div className="pos-items__empty" role="status">{t('pos.loadingPosCatalog')}</div></main>
+  }
+  if (error) {
+    return <main className="pos-items"><div className="pos-items__empty"><p role="alert">{t('pos.couldNotLoadPosCatalog')}</p><Button onClick={retry}>{t('pos.retry')}</Button></div></main>
+  }
+  if (!catalog) {
+    return <main className="pos-items"><div className="pos-items__empty"><strong>{t('pos.selectCompanyOrGroup')}</strong><p>{t('pos.chooseOwnerForItems')}</p></div></main>
+  }
+  // Reset forms, prices and pending requests when the selected catalog changes.
+  return <CatalogItemsPage key={`${posOwnerKey(catalog)}:${catalog.catalogId}`} catalog={catalog} />
 }
 
-function CompanyItemsPage({ companyId }: { companyId: string }) {
+function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
   const { t } = useTranslation()
   const codeGeneration = useCodeGeneration()
   const [items, setItems] = useState<ItemResponse[]>([])
@@ -72,7 +82,7 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
     setLoading(true)
     setLoadError('')
     setCategoryError('')
-    void Promise.allSettled([fetchItems(companyId, controller.signal), fetchCategories(companyId, controller.signal)]).then(([itemResult, categoryResult]) => {
+    void Promise.allSettled([fetchItems(catalog, controller.signal), fetchCategories(catalog, controller.signal)]).then(([itemResult, categoryResult]) => {
       if (controller.signal.aborted) return
       if (itemResult.status === 'fulfilled') {
         setItems(itemResult.value)
@@ -80,7 +90,7 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
         setRequiresRefresh(false)
       } else setLoadError('pos.couldNotLoadItemsCheckTheBackendConnectionAndTryAgain')
       if (categoryResult.status === 'fulfilled' && Array.isArray(categoryResult.value)
-        && categoryResult.value.every(category => String(category.companyId) === companyId && Number.isSafeInteger(category.id) && category.id > 0)) {
+        && categoryResult.value.every(category => category.catalogId === catalog.catalogId && Number.isSafeInteger(category.id) && category.id > 0)) {
         setCategories(categoryResult.value)
       } else {
         setCategories([])
@@ -89,7 +99,7 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
       setLoading(false)
     })
     return () => controller.abort()
-  }, [companyId, reload])
+  }, [catalog, reload])
 
   useEffect(() => {
     if (!dialogOpen) return
@@ -199,7 +209,7 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
 
   function generateCodeForCategory(categoryId: string) {
     if (editingItem || saving || requiresRefresh || writeBusy.current) return
-    void codeGeneration.generate(signal => generateItemCode(companyId, categoryId, signal), code => {
+    void codeGeneration.generate(signal => generateItemCode(catalog, categoryId, signal), code => {
       generatedCode.current = code
       setDraft(current => ({ ...current, code }))
       setConflictingCode('')
@@ -247,7 +257,7 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
     setActionError('')
     try {
       // Load the complete current price list before editing a PUT replacement.
-      const item = await fetchItem(companyId, String(itemId), controller.signal)
+      const item = await fetchItem(catalog, String(itemId), controller.signal)
       if (controller.signal.aborted) return
       setItems(current => current.map(row => row.id === item.id ? item : row))
       setEditingItem(item)
@@ -296,7 +306,7 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
     setFormError('')
     try {
       const { status: _status, expectedItemQuantity: _expectedItemQuantity, ...createBody } = body
-      const saved = editingItem ? await updateItem(companyId, String(editingItem.id), body, controller.signal) : await createItem(companyId, createBody, controller.signal)
+      const saved = editingItem ? await updateItem(catalog, String(editingItem.id), body, controller.signal) : await createItem(catalog, createBody, controller.signal)
       if (controller.signal.aborted) return
       setItems(current => [...current.filter(item => item.id !== saved.id), saved])
       setQuery('')
@@ -318,10 +328,10 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
       } else if (error instanceof ApiError && error.status === 409) {
         try {
           const [latest, latestCategories] = await Promise.all([
-            fetchItems(companyId, controller.signal), fetchCategories(companyId, controller.signal),
+            fetchItems(catalog, controller.signal), fetchCategories(catalog, controller.signal),
           ])
           if (controller.signal.aborted) return
-          if (!Array.isArray(latestCategories) || latestCategories.some(category => String(category.companyId) !== companyId
+          if (!Array.isArray(latestCategories) || latestCategories.some(category => category.catalogId !== catalog.catalogId
             || !Number.isSafeInteger(category.id) || category.id <= 0)) throw new Error('Invalid category response')
           setCategories(latestCategories)
           const selectedCategory = latestCategories.find(category => category.id === body.categoryId)
@@ -358,12 +368,12 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
     setActionError('')
     let attemptedSave = false
     try {
-      const latest = await fetchItem(companyId, String(itemId), controller.signal)
+      const latest = await fetchItem(catalog, String(itemId), controller.signal)
       if (controller.signal.aborted) return
       const body = buildItemRequest(itemToDraft(latest))
       body.status = latest.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
       attemptedSave = true
-      const saved = await updateItem(companyId, String(itemId), body, controller.signal)
+      const saved = await updateItem(catalog, String(itemId), body, controller.signal)
       if (controller.signal.aborted) return
       setItems(current => current.map(item => item.id === saved.id ? saved : item))
       setMessage('pos.itemStatusUpdated')
@@ -397,7 +407,7 @@ function CompanyItemsPage({ companyId }: { companyId: string }) {
     setDeleting(true)
     setDeleteError('')
     try {
-      await deleteItem(companyId, String(deleteTarget.id), controller.signal)
+      await deleteItem(catalog, String(deleteTarget.id), controller.signal)
       if (controller.signal.aborted) return
       setItems(current => current.filter(item => item.id !== deleteTarget.id))
       setDeleteTarget(null)

@@ -3,7 +3,7 @@ package com.aiosnova.possystem;
 import com.aiosnova.possystem.category.Category;
 import com.aiosnova.possystem.category.CategoryRepository;
 import com.aiosnova.possystem.code.CodeGenerationService;
-import com.aiosnova.possystem.company.CompanyRepository;
+
 import com.aiosnova.possystem.item.ItemRepository;
 import java.util.Optional;
 import java.math.BigDecimal;
@@ -20,9 +20,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class CodeGenerationServiceTest {
-    private CompanyRepository companies;
+
     private CategoryRepository categories;
     private ItemRepository items;
     private CodeGenerationService service;
@@ -33,21 +34,21 @@ class CodeGenerationServiceTest {
 
     @BeforeEach
     void setUp() {
-        companies = mock(CompanyRepository.class);
+
         categories = mock(CategoryRepository.class);
         items = mock(ItemRepository.class);
-        service = new CodeGenerationService(categories, items, companies);
-        when(companies.existsActive(1L)).thenReturn(true);
+        service = new CodeGenerationService(categories, items);
+
         when(categories.highestNumericCode(any())).thenReturn(BigDecimal.ZERO);
         when(items.highestNumericCode(any(), any())).thenReturn(BigDecimal.ZERO);
     }
 
     @Test
-    void categoryCodesSkipSavedCodesAfterValidatingTheCompany() {
+    void categoryCodesSkipSavedCodesWithinTheCatalog() {
         when(categories.codeExists(1L, "001")).thenReturn(true);
         assertEquals("002", service.generateCategoryCode(1L).code());
-        var calls = inOrder(companies, categories);
-        calls.verify(companies).existsActive(1L);
+        var calls = inOrder(categories);
+
 
         calls.verify(categories).codeExists(1L, "001");
     }
@@ -92,7 +93,7 @@ class CodeGenerationServiceTest {
     }
 
     @Test
-    void inactiveAndOtherCompanyCategoriesCannotGenerateItemCodes() {
+    void inactiveAndOtherCatalogCategoriesCannotGenerateItemCodes() {
         when(categories.findById(1L, 2L)).thenReturn(Optional.of(category("BEV", "INACTIVE")));
         assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
                 () -> service.generateItemCode(1L, 2L)).getStatusCode());
@@ -102,20 +103,21 @@ class CodeGenerationServiceTest {
     }
 
     @Test
-    void companyAndCategoryIdsAreValidatedBeforePreviewingCodes() {
+    void catalogAndCategoryIdsAreValidatedBeforePreviewingCodes() {
         for (Long id : new Long[]{null, 0L, -1L}) {
             assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
                     () -> service.generateCategoryCode(id)).getStatusCode());
+            assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                    () -> service.generateItemCode(id, null)).getStatusCode());
         }
-        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
-                () -> service.generateCategoryCode(99L)).getStatusCode());
+        verifyNoInteractions(categories, items);
         assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
                 () -> service.generateItemCode(1L, 0L)).getStatusCode());
     }
 
     @Test
-    void companiesAndCodeTypesHaveIndependentPreviews() {
-        when(companies.existsActive(3L)).thenReturn(true);
+    void catalogsAndCodeTypesHaveIndependentPreviews() {
+
 
         assertEquals("001", service.generateCategoryCode(1L).code());
         assertEquals("001", service.generateItemCode(1L, null).code());
@@ -182,9 +184,25 @@ class CodeGenerationServiceTest {
         assertEquals("013", service.generateItemCode(1L, null).code());
         verify(items, never()).create(any());
         verify(items, never()).update(any());
-        verify(categories, never()).lockCompany(any());
+        verify(categories, never()).lockActiveCatalog(any());
         verify(categories, never()).create(any());
         verify(categories, never()).update(any());
+    }
+
+    @Test
+    void theSamePrefixHasIndependentSavedMaximumsInDifferentCatalogs() {
+        when(categories.findById(101L, 2L)).thenReturn(Optional.of(
+                new Category(2L, 101L, null, "001", "Drinks", null, "BEV", 0, "ACTIVE", null, null)));
+        when(categories.findById(202L, 3L)).thenReturn(Optional.of(
+                new Category(3L, 202L, null, "001", "Drinks", null, "BEV", 0, "ACTIVE", null, null)));
+        when(items.highestNumericCode(101L, "BEV-")).thenReturn(new BigDecimal("11"));
+        when(items.highestNumericCode(202L, "BEV-")).thenReturn(new BigDecimal("99"));
+
+        assertEquals("BEV-012", service.generateItemCode(101L, 2L).code());
+        assertEquals("BEV-100", service.generateItemCode(202L, 3L).code());
+        assertEquals("BEV-012", service.generateItemCode(101L, 2L).code());
+        verify(items, never()).create(any());
+        verify(items, never()).update(any());
     }
 
     @Test

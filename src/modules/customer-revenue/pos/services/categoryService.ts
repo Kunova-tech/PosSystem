@@ -1,8 +1,12 @@
 import { apiRequest } from '@/services/httpClient'
+import {
+  posOwnerPath,
+  type PosCatalogContext,
+} from './posCatalogService'
 
 export type CategoryResponse = {
   id: number
-  companyId: number
+  catalogId: number
   parentId: number | null
   code: string
   name: string
@@ -32,7 +36,7 @@ export type ReorderCategoriesRequest = {
 }
 
 export function reorderCategories(
-  companyId: string,
+  catalog: PosCatalogContext,
   body: ReorderCategoriesRequest,
   signal?: AbortSignal,
 ): Promise<CategoryResponse[]> {
@@ -41,25 +45,28 @@ export function reorderCategories(
     || new Set(body.orderedIds).size !== body.orderedIds.length) {
     throw new Error('Invalid category order. Refresh the list before trying again.')
   }
-  return apiRequest<CategoryResponse[]>(`${categoryPath(companyId)}/order`, {
+  return apiRequest<CategoryResponse[]>(`${categoryPath(catalog)}/order`, {
     method: 'PUT', body, signal,
   })
 }
 
-function categoryPath(companyId: string): string {
-  if (!/^[1-9]\d*$/.test(companyId)) {
-    throw new Error('Select a company first.')
+function categoryPath(catalog: PosCatalogContext): string {
+  if (
+    !Number.isSafeInteger(catalog.catalogId)
+    || catalog.catalogId <= 0
+  ) {
+    throw new Error('Select a valid POS catalog.')
   }
 
-  return `/api/companies/${encodeURIComponent(companyId)}/categories`
+  return `${posOwnerPath(catalog)}/categories`
 }
 
 export function fetchCategories(
-  companyId: string,
+  catalog: PosCatalogContext,
   signal?: AbortSignal,
 ): Promise<CategoryResponse[]> {
   return apiRequest<CategoryResponse[]>(
-    categoryPath(companyId),
+    categoryPath(catalog),
     {
       cache: 'no-store',
       signal,
@@ -68,12 +75,12 @@ export function fetchCategories(
 }
 
 export function createCategory(
-  companyId: string,
+  catalog: PosCatalogContext,
   body: CreateCategoryRequest,
   signal?: AbortSignal,
 ): Promise<CategoryResponse> {
   return apiRequest<CategoryResponse>(
-    categoryPath(companyId),
+    categoryPath(catalog),
     {
       method: 'POST',
       body,
@@ -83,7 +90,7 @@ export function createCategory(
 }
 
 export function updateCategory(
-  companyId: string,
+  catalog: PosCatalogContext,
   categoryId: string,
   body: UpdateCategoryRequest,
   signal?: AbortSignal,
@@ -93,13 +100,13 @@ export function updateCategory(
   }
 
   return apiRequest<CategoryResponse>(
-    `${categoryPath(companyId)}/${encodeURIComponent(categoryId)}`,
+    `${categoryPath(catalog)}/${encodeURIComponent(categoryId)}`,
     { method: 'PUT', body, signal },
   )
 }
 
 export function deleteCategory(
-  companyId: string,
+  catalog: PosCatalogContext,
   categoryId: string,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -108,7 +115,7 @@ export function deleteCategory(
   }
 
   return apiRequest<void>(
-    `${categoryPath(companyId)}/${encodeURIComponent(categoryId)}`,
+    `${categoryPath(catalog)}/${encodeURIComponent(categoryId)}`,
     { method: 'DELETE', signal },
   )
 }

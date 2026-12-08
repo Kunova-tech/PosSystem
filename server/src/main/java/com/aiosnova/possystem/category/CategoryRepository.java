@@ -24,39 +24,39 @@ public class CategoryRepository {
         this.jdbc = jdbc;
     }
 
-    public boolean codeExists(Long companyId, String code) {
+    public boolean codeExists(Long catalogId, String code) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM categories WHERE company_id = ? AND code = ?)
-                """, Boolean.class, companyId, code));
+                SELECT EXISTS (SELECT 1 FROM categories WHERE catalog_id = ? AND code = ?)
+                """, Boolean.class, catalogId, code));
     }
 
-    public BigDecimal highestNumericCode(Long companyId) {
+    public BigDecimal highestNumericCode(Long catalogId) {
         return jdbc.queryForObject("""
                 SELECT COALESCE(MAX(CAST(code AS DECIMAL(50, 0))), 0)
                 FROM categories
-                WHERE company_id = ? AND code REGEXP '^[0-9]+$'
-                """, BigDecimal.class, companyId);
+                WHERE catalog_id = ? AND code REGEXP '^[0-9]+$'
+                """, BigDecimal.class, catalogId);
     }
 
-    public List<Category> findAllByCompanyId(Long companyId) {
+    public List<Category> findAllByCatalogId(Long catalogId) {
         return jdbc.query("""
                 SELECT *
                 FROM categories
-                WHERE company_id = ?
+                WHERE catalog_id = ?
                 ORDER BY display_order, id
                 """,
                 this::mapCategory,
-                companyId);
+                catalogId);
     }
 
-    public Optional<Category> findById(Long companyId, Long id) {
+    public Optional<Category> findById(Long catalogId, Long id) {
         List<Category> rows = jdbc.query("""
                 SELECT *
                 FROM categories
-                WHERE company_id = ? AND id = ?
+                WHERE catalog_id = ? AND id = ?
                 """,
                 this::mapCategory,
-                companyId,
+                catalogId,
                 id);
 
         return rows.stream().findFirst();
@@ -65,7 +65,7 @@ public class CategoryRepository {
     public Long create(Category category) {
         String sql = """
                     INSERT INTO categories(
-                    company_id, parent_id, code, name,
+                    catalog_id, parent_id, code, name,
                     description, item_prefix, display_order, status
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -78,7 +78,7 @@ public class CategoryRepository {
                     sql,
                     Statement.RETURN_GENERATED_KEYS);
 
-            statement.setLong(1, category.companyId());
+            statement.setLong(1, category.catalogId());
             statement.setObject(2, category.parentId());
             statement.setString(3, category.code());
             statement.setString(4, category.name());
@@ -110,7 +110,7 @@ public class CategoryRepository {
                         item_prefix = ?,
                         display_order = ?,
                         status = ?
-                    WHERE company_id = ? AND id = ?
+                    WHERE catalog_id = ? AND id = ?
                 """,
                 category.parentId(),
                 category.code(),
@@ -119,75 +119,83 @@ public class CategoryRepository {
                 category.itemPrefix(),
                 category.displayOrder(),
                 category.status(),
-                category.companyId(),
+                category.catalogId(),
                 category.id());
     }
 
-    public int delete(Long companyId, Long id) {
+    public int delete(Long catalogId, Long id) {
         return jdbc.update("""
                     DELETE FROM categories
-                    WHERE company_id = ? AND id = ?
-                """, companyId, id);
+                    WHERE catalog_id = ? AND id = ?
+                """, catalogId, id);
     }
 
-    public int nextDisplayOrder(Long companyId, Long parentId) {
+    public int nextDisplayOrder(Long catalogId, Long parentId) {
         return jdbc.queryForObject("""
                 SELECT COALESCE(MAX(display_order), -1) + 1
                 FROM categories
-                WHERE company_id = ? AND parent_id <=> ?
+                WHERE catalog_id = ? AND parent_id <=> ?
                 """,
                 Integer.class,
-                companyId,
+                catalogId,
                 parentId);
     }
 
-    public boolean lockCompany(Long companyId) {
-        return !jdbc.queryForList("""
-                SELECT id
-                FROM companies
-                WHERE id = ? AND status = 'ACTIVE'
-                FOR UPDATE
-                """,
-                Long.class,
-                companyId).isEmpty();
-    }
+    public boolean lockActiveCatalog(Long catalogId) {
+    return !jdbc.queryForList("""
+            SELECT catalog.id
+            FROM pos_catalogs AS catalog
+            LEFT JOIN companies AS company
+                ON company.id = catalog.company_id
+            LEFT JOIN company_groups AS company_group
+                ON company_group.id = catalog.group_id
+            WHERE catalog.id = ?
+              AND (
+                  company.status = 'ACTIVE'
+                  OR company_group.status = 'ACTIVE'
+              )
+            FOR UPDATE
+            """,
+            Long.class,
+            catalogId).isEmpty();
+}
 
-    public boolean hasChildren(Long companyId, Long categoryId) {
+    public boolean hasChildren(Long catalogId, Long categoryId) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (
                     SELECT 1
                     FROM categories
-                    WHERE company_id = ? AND parent_id = ?
+                    WHERE catalog_id = ? AND parent_id = ?
                 )
                 """,
                 Boolean.class,
-                companyId,
+                catalogId,
                 categoryId));
     }
 
-    public List<Long> findSiblingIds(Long companyId, Long parentId) {
+    public List<Long> findSiblingIds(Long catalogId, Long parentId) {
         return jdbc.queryForList("""
                         SELECT id
                         FROM categories
-                        WHERE company_id = ? AND parent_id <=> ?
+                        WHERE catalog_id = ? AND parent_id <=> ?
                         ORDER BY display_order, id
-                """, Long.class, companyId, parentId);
+                """, Long.class, catalogId, parentId);
     }
 
     public int updateDisplayOrder(
-            Long companyId,
+            Long catalogId,
             Long parentId,
             Long id,
             int displayOrder) {
         return jdbc.update("""
                 UPDATE categories
                 SET display_order = ?
-                WHERE company_id = ?
+                WHERE catalog_id = ?
                     AND parent_id <=> ?
                     AND id = ?
                 """,
                 displayOrder,
-                companyId,
+                catalogId,
                 parentId,
                 id);
     }
@@ -197,7 +205,7 @@ public class CategoryRepository {
 
         return new Category(
                 rs.getLong("id"),
-                rs.getLong("company_id"),
+                rs.getLong("catalog_id"),
                 rs.getObject("parent_id", Long.class),
                 rs.getString("code"),
                 rs.getString("name"),

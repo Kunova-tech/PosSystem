@@ -5,6 +5,8 @@ import com.aiosnova.possystem.category.CategoryController;
 import com.aiosnova.possystem.category.CategoryService;
 import com.aiosnova.possystem.category.CreateCategoryRequest;
 import com.aiosnova.possystem.category.UpdateCategoryRequest;
+import com.aiosnova.possystem.catalog.PosCatalog;
+import com.aiosnova.possystem.catalog.PosCatalogService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -31,13 +33,15 @@ class CategoryControllerTest {
     @BeforeEach
     void setUp() {
         service = mock(CategoryService.class);
-        mvc = MockMvcBuilders.standaloneSetup(new CategoryController(service)).build();
+        var catalogs = mock(PosCatalogService.class);
+        when(catalogs.findForCompany(1L)).thenReturn(new PosCatalog(101L, 1L, null));
+        mvc = MockMvcBuilders.standaloneSetup(new CategoryController(service, catalogs)).build();
     }
 
     @Test
     void updateEndpointSurvivesPackageMigration() throws Exception {
-        when(service.update(eq(1L), eq(7L), any(UpdateCategoryRequest.class)))
-                .thenReturn(new Category(7L, 1L, null, "FOOD", "Food", null,
+        when(service.update(eq(101L), eq(7L), any(UpdateCategoryRequest.class)))
+                .thenReturn(new Category(7L, 101L, null, "FOOD", "Food", null,
                         null, 0, "ACTIVE", null, null));
 
         var response = mvc.perform(MockMvcRequestBuilders.put("/api/companies/1/categories/7")
@@ -48,7 +52,7 @@ class CategoryControllerTest {
 
         assertEquals(200, response.getStatus());
         assertTrue(response.getContentAsString().contains("\"code\":\"FOOD\""));
-        verify(service).update(eq(1L), eq(7L), any(UpdateCategoryRequest.class));
+        verify(service).update(eq(101L), eq(7L), any(UpdateCategoryRequest.class));
     }
 
     @Test
@@ -66,10 +70,10 @@ class CategoryControllerTest {
     @Test
     void createAndUpdateAccept150CharacterNames() throws Exception {
         String name = "N".repeat(150);
-        Category saved = new Category(7L, 1L, null, "FOOD", name, null,
+        Category saved = new Category(7L, 101L, null, "FOOD", name, null,
                 null, 0, "ACTIVE", null, null);
-        when(service.create(eq(1L), any(CreateCategoryRequest.class))).thenReturn(saved);
-        when(service.update(eq(1L), eq(7L), any(UpdateCategoryRequest.class))).thenReturn(saved);
+        when(service.create(eq(101L), any(CreateCategoryRequest.class))).thenReturn(saved);
+        when(service.update(eq(101L), eq(7L), any(UpdateCategoryRequest.class))).thenReturn(saved);
         String body = "{\"code\":\"FOOD\",\"name\":\"" + name + "\",\"status\":\"ACTIVE\"}";
         assertEquals(201, mvc.perform(MockMvcRequestBuilders.post("/api/companies/1/categories")
                 .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse().getStatus());
@@ -95,13 +99,13 @@ class CategoryControllerTest {
 
         assertEquals(204, response.getStatus());
         assertEquals("", response.getContentAsString());
-        verify(service).delete(1L, 7L);
+        verify(service).delete(101L, 7L);
     }
 
     @Test
     void deletePreservesConflictResponse() throws Exception {
         doThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Category has children."))
-                .when(service).delete(1L, 7L);
+                .when(service).delete(101L, 7L);
 
         var response = mvc.perform(MockMvcRequestBuilders.delete("/api/companies/1/categories/7"))
                 .andReturn().getResponse();

@@ -5,7 +5,7 @@ import java.time.LocalDateTime;
 
 public record ItemPrice (
     Long id,
-    Long companyId,
+    Long catalogId,
     Long itemId,
     String priceName,
     BigDecimal sellingPrice,

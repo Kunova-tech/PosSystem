@@ -24,35 +24,35 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
-    public List<Category> findAll(Long companyId) {
-        validateId(companyId, "Company ID");
+    public List<Category> findAll(Long catalogId) {
+        validateId(catalogId, "Catalog ID");
 
-        return repository.findAllByCompanyId(companyId);
+        return repository.findAllByCatalogId(catalogId);
     }
 
     @Transactional(readOnly = true)
-    public Category findById(Long companyId, Long id) {
-        validateId(companyId, "Company ID");
+    public Category findById(Long catalogId, Long id) {
+        validateId(catalogId, "Catalog ID");
         validateId(id, "Category ID");
 
-        return repository.findById(companyId, id)
+        return repository.findById(catalogId, id)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Category not found."));
     }
 
     @Transactional
-    public Category create(Long companyId, CreateCategoryRequest request) {
-        validateId(companyId, "Company ID");
-        // Share the company lock with updates so adding a child and deactivating
+    public Category create(Long catalogId, CreateCategoryRequest request) {
+        validateId(catalogId, "Catalog ID");
+        // Share the catalog lock with updates so adding a child and deactivating
         // its parent cannot both pass validation concurrently.
-        requireActiveCompany(companyId);
+        requireActiveCatalog(catalogId);
         Long parentId = request.parentId();
-        validateParent(companyId, null, parentId);
+        validateParent(catalogId, null, parentId);
 
         Category category = new Category(
                 null,
-                companyId,
+                catalogId,
                 parentId,
                 request.code().trim(),
                 request.name().trim(),
@@ -60,16 +60,16 @@ public class CategoryService {
                 request.itemPrefix() == null
                         ? null
                         : request.itemPrefix().trim(),
-                repository.nextDisplayOrder(companyId, parentId),
+                repository.nextDisplayOrder(catalogId, parentId),
                 "ACTIVE",
                 null,
                 null);
 
         try {
             Long id = repository.create(category);
-            return findById(companyId, id);
+            return findById(catalogId, id);
         } catch (DuplicateKeyException exception) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Category code already exists in this company");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Category code already exists in this catalog");
         } catch (DataIntegrityViolationException exception) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Category could not be saved. Check its parent category.");
@@ -84,16 +84,16 @@ public class CategoryService {
         }
     }
 
-    private void requireActiveCompany(Long companyId) {
-        if (!repository.lockCompany(companyId)) {
+    private void requireActiveCatalog(Long catalogId) {
+        if (!repository.lockActiveCatalog(catalogId)) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
-                    "Active company not found.");
+                    "Active catalog not found.");
         }
     }
 
     private void validateParent(
-            Long companyId,
+            Long catalogId,
             Long categoryId,
             Long parentId) {
 
@@ -117,10 +117,10 @@ public class CategoryService {
             }
 
             Category parent = repository
-                    .findById(companyId, currentParentId)
+                    .findById(catalogId, currentParentId)
                     .orElseThrow(() -> new ResponseStatusException(
                             HttpStatus.BAD_REQUEST,
-                            "Parent category does not exist in this company."));
+                            "Parent category does not exist in this catalog."));
 
             if (!"ACTIVE".equals(parent.status())) {
                 throw new ResponseStatusException(
@@ -134,36 +134,36 @@ public class CategoryService {
 
     @Transactional
     public Category update(
-            Long companyId,
+            Long catalogId,
             Long id,
             UpdateCategoryRequest request) {
-        validateId(companyId, "Company ID");
+        validateId(catalogId, "Catalog ID");
         validateId(id, "Category ID");
 
-        requireActiveCompany(companyId);
+        requireActiveCatalog(catalogId);
 
-        Category current = findById(companyId, id);
+        Category current = findById(catalogId, id);
         if ("INACTIVE".equals(request.status())
-                && repository.hasChildren(companyId, id)) {
+                && repository.hasChildren(catalogId, id)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Move or delete the subcategories before "
                             + "making this category inactive.");
         }
 
-        validateParent(companyId, id, request.parentId());
+        validateParent(catalogId, id, request.parentId());
 
         int displayOrder = Objects.equals(
                 current.parentId(),
                 request.parentId())
                         ? current.displayOrder()
                         : repository.nextDisplayOrder(
-                                companyId,
+                                catalogId,
                                 request.parentId());
 
         Category updated = new Category(
                 id,
-                companyId,
+                catalogId,
                 request.parentId(),
                 request.code().trim(),
                 request.name().trim(),
@@ -178,11 +178,11 @@ public class CategoryService {
 
         try {
             repository.update(updated);
-            return findById(companyId, id);
+            return findById(catalogId, id);
         } catch (DuplicateKeyException exception) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Category code already exists in this company.");
+                    "Category code already exists in this catalog.");
         } catch (DataIntegrityViolationException exception) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -191,13 +191,13 @@ public class CategoryService {
     }
 
     @Transactional
-    public void delete(Long companyId, Long id) {
-        validateId(companyId, "Company ID");
+    public void delete(Long catalogId, Long id) {
+        validateId(catalogId, "Catalog ID");
         validateId(id, "Category ID");
 
-        requireActiveCompany(companyId);
+        requireActiveCatalog(catalogId);
 
-        Category category = findById(companyId, id);
+        Category category = findById(catalogId, id);
 
         if (!"INACTIVE".equals(category.status())) {
             throw new ResponseStatusException(
@@ -205,7 +205,7 @@ public class CategoryService {
                     "Deactivate the category before deleting it.");
         }
 
-        if (repository.hasChildren(companyId, id)) {
+        if (repository.hasChildren(catalogId, id)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Move or delete the subcategories before"
@@ -213,7 +213,7 @@ public class CategoryService {
         }
 
         try {
-            int deleted = repository.delete(companyId, id);
+            int deleted = repository.delete(catalogId, id);
 
             if (deleted == 0) {
                 throw new ResponseStatusException(
@@ -230,16 +230,16 @@ public class CategoryService {
 
     @Transactional
     public List<Category> reorder(
-            Long companyId,
+            Long catalogId,
             ReorderCategoriesRequest request) {
-        validateId(companyId, "Company ID");
-        requireActiveCompany(companyId);
+        validateId(catalogId, "Catalog ID");
+        requireActiveCatalog(catalogId);
 
         Long parentId = request.parentId();
 
         if (parentId != null) {
             validateId(parentId, "Parent category ID");
-            findById(companyId, parentId);
+            findById(catalogId, parentId);
         }
 
         List<Long> orderedIds = request.orderedIds();
@@ -251,7 +251,7 @@ public class CategoryService {
                     "Category IDs must not contain duplicates.");
         }
 
-        List<Long> existingIds = repository.findSiblingIds(companyId, parentId);
+        List<Long> existingIds = repository.findSiblingIds(catalogId, parentId);
 
         if (!requestedIds.equals(new HashSet<>(existingIds))) {
             throw new ResponseStatusException(
@@ -261,12 +261,12 @@ public class CategoryService {
         }
         for (int position = 0; position < orderedIds.size(); position++) {
             repository.updateDisplayOrder(
-                    companyId,
+                    catalogId,
                     parentId,
                     orderedIds.get(position),
                     position);
         }
 
-        return repository.findAllByCompanyId(companyId);
+        return repository.findAllByCatalogId(catalogId);
     }
 }

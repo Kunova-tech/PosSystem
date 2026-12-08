@@ -57,7 +57,7 @@ class ItemCategoryValidationTest {
         prices = mock(ItemPriceRepository.class);
         categories = mock(CategoryRepository.class);
         service = new ItemService(items, prices, categories);
-        when(items.lockCompany(1L)).thenReturn(true);
+        when(items.lockActiveCatalog(1L)).thenReturn(true);
         when(items.create(any())).thenReturn(7L);
         when(items.update(any())).thenReturn(1);
         when(items.findById(1L, 7L)).thenReturn(Optional.of(item(null)));
@@ -106,7 +106,19 @@ class ItemCategoryValidationTest {
     }
 
     @Test
-    void missingOrOtherCompanyCategoryIsRejected() {
+    void otherCatalogCategoryIsNotUsedAsAFallback() {
+        when(categories.findById(2L, 99L)).thenReturn(Optional.of(
+                new Category(99L, 2L, null, "OTHER", "Other catalog", null, null, 0, "ACTIVE", null, null)));
+        when(categories.findById(1L, 99L)).thenReturn(Optional.empty());
+        var error = assertThrows(ResponseStatusException.class, () -> service.create(1L, createRequest(99L)));
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        verify(categories, never()).findById(2L, 99L);
+        verify(items, never()).create(any());
+        verify(prices, never()).create(any());
+    }
+
+    @Test
+    void missingOrOtherCatalogCategoryIsRejected() {
         var error = assertThrows(ResponseStatusException.class, () -> service.create(1L, createRequest(99L)));
         assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
         verify(items, never()).create(any());

@@ -24,24 +24,24 @@ public class ItemPriceRepository {
     }
 
     public List<ItemPrice> findAllByItemId(
-        Long companyId,
+        Long catalogId,
         Long itemId
     ){
         return jdbc.query("""
             SELECT *
             FROM item_prices
-            WHERE company_id = ? AND item_id = ?
+            WHERE catalog_id = ? AND item_id = ?
             ORDER BY is_default DESC, price_name, id
             """,
             this::mapItemPrice,
-            companyId,
+            catalogId,
             itemId);
     }
 
     public Long create(ItemPrice price){
         String sql = """
                 INSERT INTO item_prices (
-                    company_id,
+                    catalog_id,
                     item_id,
                     price_name,
                     selling_price,
@@ -58,7 +58,7 @@ public class ItemPriceRepository {
                 Statement.RETURN_GENERATED_KEYS
             );
 
-            statement.setLong(1, price.companyId());
+            statement.setLong(1, price.catalogId());
             statement.setLong(2, price.itemId());
             statement.setString(3, price.priceName());
             statement.setBigDecimal(4, price.sellingPrice());
@@ -84,41 +84,41 @@ public class ItemPriceRepository {
                 SET price_name = ?,
                     selling_price = ?,
                     is_default = ?
-                WHERE company_id = ?
+                WHERE catalog_id = ?
                     AND item_id = ?
                     AND id = ?
                 """,
                 price.priceName(),
                 price.sellingPrice(),
                 price.isDefault(),
-                price.companyId(),
+                price.catalogId(),
                 price.itemId(),
                 price.id());
     }
 
-    public int clearDefaults(Long companyId, Long itemId) {
+    public int clearDefaults(Long catalogId, Long itemId) {
         return jdbc.update("""
                 UPDATE item_prices
                 SET is_default = FALSE
-                WHERE company_id = ?
+                WHERE catalog_id = ?
                     AND item_id = ?
                     AND is_default = TRUE
                 """,
-                companyId,
+                catalogId,
                 itemId);
     }
 
     public int deleteById(
-            Long companyId,
+            Long catalogId,
             Long itemId,
             Long id) {
         return jdbc.update("""
                 DELETE FROM item_prices
-                WHERE company_id = ?
+                WHERE catalog_id = ?
                     AND item_id = ?
                     AND id = ?
                 """,
-                companyId,
+                catalogId,
                 itemId,
                 id);
     }
@@ -128,7 +128,7 @@ public class ItemPriceRepository {
 
         return new ItemPrice(
             rs.getLong("id"),
-            rs.getLong("company_id"),
+            rs.getLong("catalog_id"),
             rs.getLong("item_id"),
             rs.getString("price_name"),
             rs.getBigDecimal("selling_price"),

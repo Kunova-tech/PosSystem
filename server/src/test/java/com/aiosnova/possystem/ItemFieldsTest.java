@@ -42,8 +42,8 @@ class ItemFieldsTest {
         return current(1L, quantity);
     }
 
-    private Item current(Long companyId, BigDecimal quantity) {
-        return new Item(7L, companyId, null, "COFFEE", "Vanilla Latte", "Coffee with milk", null, null, null,
+    private Item current(Long catalogId, BigDecimal quantity) {
+        return new Item(7L, catalogId, null, "COFFEE", "Vanilla Latte", "Coffee with milk", null, null, null,
                 null, "CUP", quantity, null, false, false, false, "ACTIVE", null, null);
     }
 
@@ -75,7 +75,7 @@ class ItemFieldsTest {
         prices = mock(ItemPriceRepository.class);
         categories = mock(CategoryRepository.class);
         service = new ItemService(items, prices, categories);
-        when(items.lockCompany(1L)).thenReturn(true);
+        when(items.lockActiveCatalog(1L)).thenReturn(true);
         when(items.create(any())).thenReturn(7L);
         when(items.update(any())).thenReturn(1);
         when(items.findById(1L, 7L)).thenReturn(Optional.of(current(new BigDecimal("25.125"))));
@@ -85,6 +85,41 @@ class ItemFieldsTest {
     private void category(String status) {
         when(categories.findById(1L, 2L)).thenReturn(Optional.of(
                 new Category(2L, 1L, null, "DRINKS", "Drinks", null, null, 0, status, null, null)));
+    }
+
+    @Test
+    void inactiveCatalogCannotCreateUpdateOrDeleteItems() {
+        when(items.lockActiveCatalog(1L)).thenReturn(false);
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+                () -> service.create(1L, create("Vanilla Latte", BigDecimal.ZERO))).getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+                () -> service.update(1L, 7L, update(BigDecimal.ZERO, BigDecimal.ZERO))).getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+                () -> service.delete(1L, 7L)).getStatusCode());
+        verify(items, never()).create(any());
+        verify(items, never()).update(any());
+        verify(items, never()).softDelete(any(), any());
+        verify(prices, never()).create(any());
+    }
+
+    @Test
+    void softDeletionIsScopedToTheSelectedCatalogAndDoesNotDeletePrices() {
+        Item active = current(BigDecimal.ZERO);
+        when(items.findById(1L, 7L)).thenReturn(Optional.of(new Item(active.id(), active.catalogId(),
+                active.categoryId(), active.code(), active.name(), active.description(), active.longDescription(),
+                active.shortDescription(), active.kitchenDescription(), active.barcode(), active.uomCode(),
+                active.itemQuantity(), active.kitchenQueue(), active.weighingItem(), active.lotTracking(),
+                active.openItem(), "INACTIVE", active.createdAt(), active.updatedAt())));
+        when(items.softDelete(1L, 7L)).thenReturn(1);
+        when(items.lockActiveCatalog(2L)).thenReturn(true);
+        when(items.findById(2L, 7L)).thenReturn(Optional.empty());
+
+        service.delete(1L, 7L);
+        verify(items).softDelete(1L, 7L);
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+                () -> service.delete(2L, 7L)).getStatusCode());
+        verify(items, never()).softDelete(2L, 7L);
+        verify(prices, never()).deleteById(any(), any(), any());
     }
 
     @Test
@@ -147,7 +182,7 @@ class ItemFieldsTest {
     @Test
     void reusingANameDoesNotAllowReusingADeletedItemsCode() {
         when(items.nameExists(1L, "Vanilla Latte", null)).thenReturn(false);
-        when(items.create(any())).thenThrow(new DuplicateKeyException("uk_item_company_code"));
+        when(items.create(any())).thenThrow(new DuplicateKeyException("uk_item_catalog_code"));
         when(items.codeExists(1L, "COFFEE")).thenReturn(true);
         var error = assertThrows(ItemCodeConflictException.class,
                 () -> service.create(1L, create("Vanilla Latte", BigDecimal.ZERO)));
@@ -157,7 +192,7 @@ class ItemFieldsTest {
 
     @Test
     void updatingToAReservedCodeReturnsTheFieldSpecificConflict() {
-        when(items.update(any())).thenThrow(new DuplicateKeyException("uk_item_company_code"));
+        when(items.update(any())).thenThrow(new DuplicateKeyException("uk_item_catalog_code"));
         when(items.codeExistsExcludingItem(1L, "COFFEE", 7L)).thenReturn(true);
         assertThrows(ItemCodeConflictException.class,
                 () -> service.update(1L, 7L, update(new BigDecimal("25.125"), new BigDecimal("25.125"))));
@@ -186,8 +221,8 @@ class ItemFieldsTest {
     }
 
     @Test
-    void namesAreScopedByCompanyAndUpdatesExcludeTheirOwnId() {
-        when(items.lockCompany(2L)).thenReturn(true);
+    void namesAreScopedByCatalogAndUpdatesExcludeTheirOwnId() {
+        when(items.lockActiveCatalog(2L)).thenReturn(true);
         when(items.findById(2L, 7L)).thenReturn(Optional.of(current(2L, BigDecimal.ZERO)));
         when(prices.findAllByItemId(2L, 7L)).thenReturn(List.of());
         service.create(2L, create("Vanilla Latte", BigDecimal.ZERO));

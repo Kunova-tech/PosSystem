@@ -6,6 +6,8 @@ import com.aiosnova.possystem.item.CreateItemRequest;
 import com.aiosnova.possystem.item.ItemNameConflictException;
 import com.aiosnova.possystem.item.ItemService;
 import com.aiosnova.possystem.item.ItemQuantityConflictException;
+import com.aiosnova.possystem.catalog.PosCatalog;
+import com.aiosnova.possystem.catalog.PosCatalogService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -41,7 +43,9 @@ class ItemFieldsControllerTest {
     @BeforeEach
     void setUp() {
         service = mock(ItemService.class);
-        mvc = MockMvcBuilders.standaloneSetup(new ItemController(service)).build();
+        var catalogs = mock(PosCatalogService.class);
+        when(catalogs.findForCompany(1L)).thenReturn(new PosCatalog(101L, 1L, null));
+        mvc = MockMvcBuilders.standaloneSetup(new ItemController(service, catalogs)).build();
     }
 
     @Test

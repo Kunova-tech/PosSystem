@@ -6,7 +6,7 @@ import java.util.List;
 
 public record ItemResponse(
         Long id,
-        Long companyId,
+        Long catalogId,
         Long categoryId,
         String code,
         String name,
@@ -28,7 +28,7 @@ public record ItemResponse(
     public static ItemResponse from(
             Item item,
             List<ItemPrice> prices) {
-        return new ItemResponse(item.id(), item.companyId(), item.categoryId(), item.code(), item.name(), item.description(),
+        return new ItemResponse(item.id(), item.catalogId(), item.categoryId(), item.code(), item.name(), item.description(),
                 item.longDescription(), item.shortDescription(), item.kitchenDescription(), item.barcode(),
                 item.uomCode(), item.itemQuantity(), item.kitchenQueue(), item.weighingItem(), item.lotTracking(), item.openItem(),
                 item.status(), item.createdAt(), item.updatedAt(), List.copyOf(prices));

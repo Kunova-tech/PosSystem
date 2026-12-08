@@ -4,6 +4,8 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 
+import com.aiosnova.possystem.catalog.PosCatalogService;
+
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,31 +27,37 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 public class ItemController {
 
     private final ItemService service;
+    private final PosCatalogService catalogService;
 
-    public ItemController(ItemService service) {
+    public ItemController(
+            ItemService service,
+            PosCatalogService catalogService) {
         this.service = service;
+        this.catalogService = catalogService;
     }
 
-    @ExceptionHandler({ItemCodeConflictException.class, ItemNameConflictException.class, ItemQuantityConflictException.class})
+    @ExceptionHandler({ ItemCodeConflictException.class, ItemNameConflictException.class,
+            ItemQuantityConflictException.class })
     public ResponseEntity<Map<String, String>> handleItemConflict(RuntimeException exception) {
         return ResponseEntity.status(409).body(Map.of("message", exception.getMessage()));
     }
 
     @GetMapping
     public List<ItemResponse> findAll(@PathVariable("companyId") Long companyId) {
-        return service.findAll(companyId);
+        return service.findAll(catalogIdForCompany(companyId));
     }
 
     @GetMapping("/{id}")
     public ItemResponse findById(@PathVariable("companyId") Long companyId, @PathVariable("id") Long id) {
-        return service.findById(companyId, id);
+        return service.findById(catalogIdForCompany(companyId), id);
     }
 
     @PostMapping
     public ResponseEntity<ItemResponse> create(@PathVariable("companyId") Long companyId,
             @Valid @RequestBody CreateItemRequest request) {
 
-        ItemResponse item = service.create(companyId, request);
+        ItemResponse item = service.create(
+                catalogIdForCompany(companyId), request);
 
         URI location = URI.create(
                 "/api/companies/" + companyId
@@ -63,14 +71,18 @@ public class ItemController {
             @PathVariable("companyId") Long companyId,
             @PathVariable("id") Long id) {
 
-        service.delete(companyId, id);
+        service.delete(catalogIdForCompany(companyId), id);
         return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/{id}")
     public ItemResponse update(@PathVariable("companyId") Long companyId, @PathVariable("id") Long id,
             @Valid @RequestBody UpdateItemRequest request) {
-        return service.update(companyId, id, request);
+        return service.update(
+                catalogIdForCompany(companyId), id, request);
     }
 
+    private Long catalogIdForCompany(Long companyId) {
+        return catalogService.findForCompany(companyId).id();
+    }
 }

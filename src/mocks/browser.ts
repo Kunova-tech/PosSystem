@@ -9,6 +9,7 @@ import { activityHandlers } from './handlers/activityHandlers'
 
 export const worker = setupWorker(
     http.all('/api/companies/*', () => passthrough()),
+    http.all('/api/groups/*', () => passthrough()),
 
   ...previewHandlers, ...authHandlers, ...identityHandlers,
   ...agentHandlers, ...knowledgeHandlers, ...activityHandlers,

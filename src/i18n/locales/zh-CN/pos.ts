@@ -1,4 +1,10 @@
 export const pos: Record<string, string> = {
+  "pos.viewName": "查看{{name}}",
+  "pos.viewCategory": "分类详情",
+  "pos.viewItem": "商品详情",
+  "pos.close": "关闭",
+  "pos.yes": "是",
+  "pos.no": "否",
   "pos.loadingPosCatalog": "正在加载 POS 目录…",
   "pos.couldNotLoadPosCatalog": "无法加载所选的 POS 目录。",
   "pos.selectCompanyOrGroup": "请选择公司或集团",

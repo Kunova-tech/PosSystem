@@ -10,7 +10,8 @@ import { useTablePagination } from '@/components/ui/useTablePagination'
 import { TableToolbar } from '@/components/ui/TableToolbar'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ColumnFilter } from '@/components/ui/ColumnFilter'
-import { IconPlus, IconPencil, IconTrash, IconX } from '@/components/icons/Icons'
+import { IconPlus, IconPencil, IconTrash, IconX, IconEye } from '@/components/icons/Icons'
+import { PosDetailsDialog } from '../components/PosDetailsDialog'
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import { ApiError } from '@/services/httpClient'
@@ -112,6 +113,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
   const [status, setStatus] = useState<'all' | Category['status']>('all')
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [viewingCategory, setViewingCategory] = useState<Category | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [categoryStatus, setCategoryStatus] = useState<CategoryResponse['status']>('ACTIVE')
   const [name, setName] = useState('')
@@ -205,7 +207,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
   const deleteHasChildren = Boolean(deleteTarget && categories.some(category => category.parentId === deleteTarget.id))
   const deleteIsInactive = Boolean(deleteTarget && categories.find(category => category.id === deleteTarget.id)?.status === 'inactive')
   const mutationBusy = saving || deleting || ordering || codeGeneration.generating
-  const canReorder = !mutationBusy && !dialogOpen && !deleteTarget && !query.trim() && status === 'all' && !orderError
+  const canReorder = !mutationBusy && !dialogOpen && !viewingCategory && !deleteTarget && !query.trim() && status === 'all' && !orderError
   const canDrag = canReorder
   const dropParent = categories.find(category => category.id === dropTarget?.parentId)
   const dropAnchor = categories.find(category => category.id === dropTarget?.position?.targetId)
@@ -432,6 +434,13 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
     }
   }
 
+  function openView(category: Category, trigger: HTMLButtonElement) {
+    if (mutationBusy || dialogOpen || deleteTarget || viewingCategory || orderInProgress.current || deleteInProgress.current || saveInProgress.current) return
+    dialogTrigger.current = trigger
+    clearDrag()
+    setViewingCategory(category)
+  }
+
   function openCreate() {
     if (orderInProgress.current || deleteInProgress.current || saveInProgress.current) return
     dialogTrigger.current = addButton.current
@@ -584,7 +593,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
   if (loadError) return <main className="pos-categories"><div className="pos-categories__empty"><p role="alert">{t(loadError)}</p><Button onClick={() => setReload(value => value + 1)}>{t('pos.retry')}</Button></div></main>
 
   return <main className="pos-categories">
-    <TablePanel className="pos-categories__panel pos-categories__category-panel">
+    <TablePanel className="pos-categories__panel pos-categories__category-panel" inert={Boolean(viewingCategory)}>
       <TableToolbar
         search={<SearchField value={query} onChange={event => setQuery(event.target.value)} placeholder={t('pos.searchCategories')} aria-label={t('pos.searchCategories')} />}
 
@@ -639,6 +648,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
               {category.status === 'active' ? t('pos.active') : t('pos.inactive')}
             </button></td>
             <td><div className="pos-categories__actions">
+              <button type="button" disabled={mutationBusy || dialogOpen || Boolean(deleteTarget)} aria-label={t('pos.viewName', { name: category.name })} title={t('pos.viewCategory')} onClick={event => openView(category, event.currentTarget)}><IconEye /></button>
               {category.status === 'active' ? <button type="button" disabled={mutationBusy} aria-label={t('pos.editName', { name: category.name })} onClick={event => openEdit(category, event.currentTarget)}><IconPencil /></button> : null}
               {category.status === 'inactive' ? <button type="button" className="pos-categories__action--danger" disabled={mutationBusy || Boolean(statusError)} aria-label={t('pos.deleteName', { name: category.name })} onClick={() => openDelete(category)}><IconTrash /></button> : null}
             </div></td>
@@ -649,6 +659,15 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
       </div>
       <div className="pos-pagination" inert={mutationBusy || Boolean(draggedId) || dialogOpen || Boolean(deleteTarget)}><TablePagination id="pos-category-page-size" {...categoryPages.pagination} pagesLabel={t('pos.categoryPages')} menuPortal /></div>
     </TablePanel>
+
+    {viewingCategory ? <PosDetailsDialog title={t('pos.viewCategory')} onClose={() => setViewingCategory(null)} returnFocusTo={dialogTrigger.current} fields={[
+      { label: t('pos.categoryName'), value: viewingCategory.name },
+      { label: t('pos.categoryCode'), value: viewingCategory.code },
+      { label: t('pos.description'), value: viewingCategory.description, wide: true },
+      { label: t('pos.itemPrefix'), value: viewingCategory.itemPrefix },
+      { label: t('pos.parentCategory'), value: viewingCategory.parentId === null ? t('pos.noneTopLevelCategory') : categories.find(category => category.id === viewingCategory.parentId)?.name ?? t('pos.unavailableCategory') },
+      { label: t('pos.status'), value: t(viewingCategory.status === 'active' ? 'pos.active' : 'pos.inactive') },
+    ]} /> : null}
 
     <ConfirmDialog
       className="pos-categories__delete-dialog"

@@ -1,4 +1,10 @@
 export const pos: Record<string, string> = {
+  "pos.viewName": "View {{name}}",
+  "pos.viewCategory": "Category details",
+  "pos.viewItem": "Item details",
+  "pos.close": "Close",
+  "pos.yes": "Yes",
+  "pos.no": "No",
   "pos.loadingPosCatalog": "Loading POS catalog…",
   "pos.couldNotLoadPosCatalog": "Could not load the selected POS catalog.",
   "pos.selectCompanyOrGroup": "Select a company or group",

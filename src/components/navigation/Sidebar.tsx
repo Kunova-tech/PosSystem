@@ -3,6 +3,8 @@ import { NavLink, useLocation } from 'react-router-dom'
 import {
   filterSidebarSections,
   findModuleByPath,
+  posFeDemoLink,
+  posSidebarLinks,
   type SidebarLink,
   type SidebarNode,
   type SidebarSection,
@@ -10,10 +12,10 @@ import {
 import { BrandLogo } from '@/components/brand/BrandLogo'
 import {
   getModuleIcon,
-  getPosPageIcon,
   getSectionIcon,
   IconBuilding,
   IconChevron,
+  IconLayout,
   IconLogout,
   IconPanelLeft,
 } from '@/components/navigation/SidebarIcons'
@@ -735,7 +737,7 @@ export function Sidebar() {
       <nav className="sidebar__nav">
         {posModule && (
           <section className="sidebar__section">
-            <GlassNavLink to="/system/core/employees" title="Main Sidebar" aria-label="Main Sidebar">
+            <GlassNavLink to="/overview/dashboard/executive-dashboard" title="Main Sidebar" aria-label="Main Sidebar">
               <span className="sidebar__row-main">
                 <span className="sidebar__icon"><IconPanelLeft /></span>
                 <span className="sidebar__label">{t('sidebar.mainSidebar', { defaultValue: 'Main Sidebar' })}</span>
@@ -763,27 +765,25 @@ export function Sidebar() {
         ))}
         {posModule && (
           <section className="sidebar__section sidebar__pos-section" aria-label="POS">
-            {collapsed ? (
-              <button type="button" className="sidebar__item sidebar__section-icon-only is-active" aria-label={t('pos.expandPOSMenu')} title="POS" onClick={() => setCollapsed(false)}>
-                <span className="sidebar__icon"><PosIcon /></span>
-              </button>
-            ) : (
-              <section className="sidebar-flyout__section">
-                <header className="sidebar-flyout__section-head sidebar__pos-heading"><PosIcon /><span>POS</span></header>
-                <ul className="sidebar-flyout__list">
-                  {posModule.items.map(item => {
-                    const ItemIcon = getPosPageIcon(item.path)
-                    return (
-                      <li key={item.id}>
-                        <GlassNavLink to={item.path}>
-                          <span className="sidebar__row-main"><span className="sidebar__icon" aria-hidden="true"><ItemIcon /></span><span className="sidebar__label">{navLabel(item)}</span></span>
-                        </GlassNavLink>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </section>
-            )}
+            {posSidebarLinks.map((item) => {
+              const ItemIcon = item === posFeDemoLink ? IconLayout : PosIcon
+              const label = navLabel(item)
+              return (
+                <GlassNavLink
+                  key={item.id}
+                  to={item.path}
+                  state={item === posFeDemoLink ? { fromPosSidebar: true } : undefined}
+                  className="sidebar__section-icon-only"
+                  title={label}
+                  aria-label={label}
+                >
+                  <span className="sidebar__row-main">
+                    <span className="sidebar__icon" aria-hidden="true"><ItemIcon /></span>
+                    <span className="sidebar__label">{label}</span>
+                  </span>
+                </GlassNavLink>
+              )
+            })}
           </section>
         )}
       </nav>

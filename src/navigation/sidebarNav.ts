@@ -74,6 +74,27 @@ export const sidebarUtilities: SidebarUtilityItem[] = [
   { id: 'company-switcher', label: 'Company Switcher', action: 'company' },
 ]
 
+const posPath = '/customer-revenue/pos'
+const posTerminalLink = link('POS Terminal', posPath)
+export const posFeDemoLink = link('POS FE Demo', posPath)
+export const posSidebarLinks = [posTerminalLink, posFeDemoLink]
+const posTabs = [
+  posTerminalLink,
+  ...[
+    'Categories',
+    'Items',
+    'Orders',
+    'Payments',
+    'Refunds',
+    'Discounts',
+    'Promotions',
+    'Membership',
+    'Shifts',
+    'Cash Drawer',
+    'Outlets',
+  ].map((label) => link(label, posPath)),
+]
+
 export const sidebarSections: SidebarSection[] = [
   {
     id: 'overview',
@@ -135,20 +156,7 @@ export const sidebarSections: SidebarSection[] = [
       },
       {
         label: 'POS',
-        items: [
-          'POS Terminal',
-          'Categories',
-          'Items',
-          'Orders',
-          'Payments',
-          'Refunds',
-          'Discounts',
-          'Promotions',
-          'Membership',
-          'Shifts',
-          'Cash Drawer',
-          'Outlets',
-        ],
+        items: posSidebarLinks.map((item) => item.label),
       },
       {
         label: 'Commerce',
@@ -451,7 +459,9 @@ export function findModuleByPath(pathname: string): ModuleMatch | null {
       if (node.kind !== 'group') {
         continue
       }
-      const items = node.children.filter((child): child is SidebarLink => child.kind === 'link')
+      const items = node.id === 'customer-revenue.pos'
+        ? posTabs
+        : node.children.filter((child): child is SidebarLink => child.kind === 'link')
       if (items.length === 0) {
         continue
       }

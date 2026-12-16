@@ -1,4 +1,6 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { Button } from '@/components/ui/Button'
 import { InvitationActivationPage } from '@/modules/core/auth/pages/InvitationActivationPage'
 import { GuestRoute } from '@/routes/GuestRoute'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
@@ -18,6 +20,35 @@ import { RolesAndAccessPage } from '@/modules/core/identity/pages/RolesAndAccess
 import { ActivityPage } from '@/modules/core/identity/pages/ActivityPage'
 import { CategoriesPage } from '@/modules/customer-revenue/pos/pages/CategoriesPage'
 import { ItemsPage } from '@/modules/customer-revenue/pos/pages/ItemsPage'
+import { posFeDemoLink } from '@/navigation/sidebarNav'
+import { PosFeDemoPage } from '@/modules/customer-revenue/pos/fe-demo/PosFeDemoPage'
+import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage'
+
+function PosFeDemoRoute() {
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  const { t } = useTranslation()
+
+  function goBack() {
+    if (state?.fromPosSidebar === true) {
+      navigate(-1)
+      return
+    }
+
+    navigate('/', { replace: true })
+  }
+
+  return (
+    <>
+      <div style={{ position: 'absolute', insetBlockStart: 'var(--space-6)', insetInlineStart: 'var(--space-6)' }}>
+        <Button variant="secondary" onClick={goBack}>
+          {t('common.back', { defaultValue: 'Back' })}
+        </Button>
+      </div>
+      <PosFeDemoPage />
+    </>
+  )
+}
 
 export function AppRouter() {
   return (
@@ -36,9 +67,11 @@ export function AppRouter() {
         <Route path="/oauth/:provider/callback" element={<OAuthCallbackPage />} />
 
         <Route element={<ProtectedRoute />}>
+          <Route path={posFeDemoLink.path} element={<PosFeDemoRoute />} />
           <Route element={<AppShell />}>
             <Route path="/" element={<Navigate to="/customer-revenue/pos/categories" replace />} />
             <Route path="/mfa/setup" element={<MfaSetupPage />} />
+            <Route path="/overview/dashboard/executive-dashboard" element={<ModulePlaceholderPage />} />
             <Route path="/customer-revenue/pos/categories" element={<CategoriesPage />} />
             <Route path="/customer-revenue/pos/items" element={<ItemsPage />} />
 

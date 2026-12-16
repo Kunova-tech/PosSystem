@@ -17,7 +17,7 @@ import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogServi
 import { ApiError } from '@/services/httpClient'
 import { useCodeGeneration } from '../hooks/useCodeGeneration'
 import { generateCategoryCode } from '../services/codeGenerationService'
-import { createCategory, deleteCategory, fetchCategories, reorderCategories, updateCategory, type CategoryResponse } from '../services/categoryService'
+import { categoryImagePath, createCategory, deleteCategory, fetchCategories, reorderCategories, saveCategoryImage, updateCategory, type CategoryResponse } from '../services/categoryService'
 import { canMoveCategory, isActiveCategoryParent, projectCategoryDrop, getReorderedSiblingIds, type CategoryDrop } from '../services/categoryOrdering'
 import './CategoriesPage.css'
 import './PosDirectory.css'
@@ -102,6 +102,11 @@ export function CategoriesPage() {
   return <CatalogCategoriesPage key={`${posOwnerKey(catalog)}:${catalog.catalogId}`} catalog={catalog} />
 }
 
+function SavedCategoryImage({ src, alt }: { src: string; alt: string }) {
+  const [unavailable, setUnavailable] = useState(false)
+  return unavailable ? null : <img className="pos-categories__image" src={src} alt={alt} onError={() => setUnavailable(true)} />
+}
+
 function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
   const { t } = useTranslation()
   const codeGeneration = useCodeGeneration()
@@ -122,6 +127,8 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
   const [description, setDescription] = useState('')
   const [parentId, setParentId] = useState('')
   const [formError, setFormError] = useState('')
+  const [categoryImage, setCategoryImage] = useState<File | null>(null)
+  const [pendingImageCategoryId, setPendingImageCategoryId] = useState<string | null>(null)
   const [validationAttempted, setValidationAttempted] = useState(false)
   const [conflictingCode, setConflictingCode] = useState('')
   const normalizedCode = code.trim().toLowerCase()
@@ -453,6 +460,8 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
     setDescription('')
     setParentId('')
     setFormError('')
+    setCategoryImage(null)
+    setPendingImageCategoryId(null)
     setValidationAttempted(false)
     setConflictingCode('')
     setDialogOpen(true)
@@ -470,6 +479,8 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
     setDescription(category.description)
     setParentId(category.parentId ?? '')
     setFormError('')
+    setCategoryImage(null)
+    setPendingImageCategoryId(null)
     setValidationAttempted(false)
     setConflictingCode('')
     setDialogOpen(true)
@@ -505,10 +516,42 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
     setReload(value => value + 1)
   }
 
+  async function uploadImage(id: string, file: File, signal: AbortSignal) {
+    try {
+      await saveCategoryImage(catalog, id, file, signal)
+      return !signal.aborted
+    } catch {
+      if (!signal.aborted) {
+        setPendingImageCategoryId(id)
+        setFormError('pos.categoryImageSaveFailed')
+      }
+      return false
+    }
+  }
+
   async function saveCategory(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const controller = requests.current
     if (saveInProgress.current || orderInProgress.current || deleteInProgress.current || codeGeneration.generating || !controller || controller.signal.aborted) return
+    if (categoryImage && (!['image/png', 'image/jpeg'].includes(categoryImage.type) || categoryImage.size > 1024 * 1024)) {
+      setFormError('pos.categoryImageInvalid')
+      return
+    }
+    if (pendingImageCategoryId) {
+      if (!categoryImage) return
+      saveInProgress.current = true
+      setSaving(true)
+      try {
+        if (await uploadImage(pendingImageCategoryId, categoryImage, controller.signal)) {
+          setDialogOpen(false)
+          dialogTrigger.current?.focus()
+        }
+      } finally {
+        saveInProgress.current = false
+        if (!controller.signal.aborted) setSaving(false)
+      }
+      return
+    }
     codeGeneration.clearError()
     setValidationAttempted(true)
     if (!name.trim() || !code.trim() || duplicateCode) {
@@ -561,6 +604,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
       setQuery('')
       setStatus('all')
       categoryPages.pagination.onPageChange(1)
+      if (categoryImage && !await uploadImage(saved.id, categoryImage, controller.signal)) return
       setDialogOpen(false)
       dialogTrigger.current?.focus()
     } catch (error) {
@@ -667,7 +711,9 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
       { label: t('pos.itemPrefix'), value: viewingCategory.itemPrefix },
       { label: t('pos.parentCategory'), value: viewingCategory.parentId === null ? t('pos.noneTopLevelCategory') : categories.find(category => category.id === viewingCategory.parentId)?.name ?? t('pos.unavailableCategory') },
       { label: t('pos.status'), value: t(viewingCategory.status === 'active' ? 'pos.active' : 'pos.inactive') },
-    ]} /> : null}
+    ]}>
+      <SavedCategoryImage key={viewingCategory.id} src={categoryImagePath(catalog, viewingCategory.id)} alt={viewingCategory.name} />
+    </PosDetailsDialog> : null}
 
     <ConfirmDialog
       className="pos-categories__delete-dialog"
@@ -691,13 +737,19 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
         <header><div><span className="pos-categories__dialog-icon">▦</span><div><h2 id="category-dialog-title">{editingId ? t('pos.editCategory') : t('pos.newCategory')}</h2><p>{editingId ? t('pos.updateThisCategoryInTheSelectedCompany') : t('pos.addACategoryToTheSelectedCompany')}</p></div></div><button type="button" disabled={saving} aria-label={t('pos.closeDialog')} onClick={closeDialog}><IconX /></button></header>
         <form noValidate onSubmit={saveCategory}>
           {formError ? <div className="pos-categories__error pos-list-recovery" role="alert"><span>{t(formError, { max: 150 })}</span>{formNeedsReload ? <Button variant="secondary" disabled={saving} onClick={reloadList}>{t('pos.reloadList')}</Button> : null}</div> : null}
+          <fieldset className="pos-categories__metadata" disabled={Boolean(pendingImageCategoryId)}>
           <label className="pos-categories__field"><span>{t('pos.categoryName')} <b>*</b></span><TextField id="pos-category-name" autoFocus required maxLength={150} disabled={saving} value={name} hasError={Boolean(nameError)} aria-invalid={Boolean(nameError)} aria-describedby={nameError ? 'pos-category-name-error' : undefined} onChange={event => setName(event.target.value)} placeholder={t('pos.eGSeasonalDrinks')} />{nameError ? <small id="pos-category-name-error" className="pos-categories__field-error" role="alert">{t(nameError)}</small> : null}</label>
           <div className="pos-categories__field"><label htmlFor="pos-category-code">{t('pos.categoryCode')} <b>*</b></label><div className="pos-code-field"><TextField id="pos-category-code" required maxLength={50} disabled={saving || codeGeneration.generating} value={code} hasError={Boolean(codeError)} aria-invalid={Boolean(codeError)} aria-describedby={codeError ? 'pos-category-code-error' : undefined} onChange={event => { setCode(event.target.value); setConflictingCode(''); codeGeneration.clearError() }} placeholder={t('pos.numericCodeExample')} />{!editingId ? <Button variant="secondary" disabled={saving || codeGeneration.generating} aria-label={t('pos.generateCategoryCode')} onClick={() => void codeGeneration.generate(signal => generateCategoryCode(catalog, signal), generated => { setCode(generated); setConflictingCode('') })}>{t(codeGeneration.generating ? 'pos.generatingCode' : 'pos.generateCode')}</Button> : null}</div>{codeError ? <small id="pos-category-code-error" className="pos-categories__field-error" role="alert">{t(codeError)}</small> : null}</div>
           <label className="pos-categories__field"><span>{t('pos.itemPrefix')} <small>{t('pos.optional')}</small></span><TextField maxLength={12} disabled={saving} value={itemPrefix} onChange={event => setItemPrefix(event.target.value)} placeholder={t('pos.eGBEV')} /></label>
           <div className="pos-categories__field"><label htmlFor="pos-category-parent">{t('pos.parentCategory')} <small>{t('pos.optional')}</small></label><SelectField id="pos-category-parent" label={t('pos.parentCategory')} disabled={saving} value={parentId} onChange={setParentId} aria-invalid={Boolean(parentError)} aria-describedby={parentError ? 'pos-category-parent-error' : undefined} options={[{ value: '', label: t('pos.noneTopLevelCategory') }, ...parentOptions.map(({ category, depth }) => ({ value: category.id, label: `${'— '.repeat(depth)}${category.name}`, disabled: !isActiveCategoryParent(categories, category.id) }))]} />{parentError ? <small id="pos-category-parent-error" className="pos-categories__field-error" role="alert">{t(parentError)}</small> : null}</div>
           <label className="pos-categories__field"><span>{t('pos.description')} <small>{t('pos.optional')}</small></span><textarea rows={3} maxLength={255} disabled={saving} value={description} onChange={event => setDescription(event.target.value)} placeholder={t('pos.categoryDescriptionPlaceholder')} /></label>
           {editingId ? <div className="pos-categories__field"><label htmlFor="pos-category-form-status">{t('pos.status')}</label><SelectField id="pos-category-form-status" label={t('pos.status')} title={editingHasChildren ? t('pos.moveOrDeleteSubcategoriesBeforeMakingThisCategoryInactive') : undefined} aria-invalid={Boolean(categoryStatusError)} aria-describedby={categoryStatusError ? 'pos-category-status-error' : undefined} disabled={saving} value={categoryStatus} onChange={value => setCategoryStatus(value as CategoryResponse['status'])} options={[{ value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive'), disabled: editingHasChildren }]} />{categoryStatusError ? <small id="pos-category-status-error" className="pos-categories__field-error" role="alert">{t(categoryStatusError)}</small> : null}</div> : null}
-          <div className="pos-categories__dialog-actions"><Button variant="secondary" disabled={saving} onClick={closeDialog}>{t('pos.cancel')}</Button><Button type="submit" disabled={saving || codeGeneration.generating}>{saving ? t('pos.saving') : t('pos.saveCategory')}</Button></div>
+          </fieldset>
+          <label className="pos-categories__field">
+            <span>{t('pos.categoryImage', { defaultValue: 'Category image' })} <small>JPEG / PNG · 1 MiB</small></span>
+            <input type="file" accept="image/jpeg,image/png" disabled={saving} onChange={event => setCategoryImage(event.target.files?.[0] ?? null)} />
+          </label>
+          <div className="pos-categories__dialog-actions"><Button variant="secondary" disabled={saving} onClick={closeDialog}>{t(pendingImageCategoryId ? 'pos.close' : 'pos.cancel')}</Button><Button type="submit" disabled={saving || codeGeneration.generating || Boolean(pendingImageCategoryId && !categoryImage)}>{saving ? t('pos.saving') : pendingImageCategoryId ? t('pos.retryCategoryImage') : t('pos.saveCategory')}</Button></div>
         </form>
       </section>
     </div> : null}

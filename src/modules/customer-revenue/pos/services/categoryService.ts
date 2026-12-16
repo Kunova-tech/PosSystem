@@ -61,6 +61,22 @@ function categoryPath(catalog: PosCatalogContext): string {
   return `${posOwnerPath(catalog)}/categories`
 }
 
+export function categoryImagePath(catalog: PosCatalogContext, categoryId: string): string {
+  if (!/^[1-9]\d*$/.test(categoryId)) throw new Error('Select a valid category.')
+  return `${categoryPath(catalog)}/${encodeURIComponent(categoryId)}/image`
+}
+
+export async function saveCategoryImage(catalog: PosCatalogContext, categoryId: string, file: File, signal: AbortSignal): Promise<void> {
+  const response = await fetch(categoryImagePath(catalog, categoryId), {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': file.type },
+    body: file,
+    signal,
+  })
+  if (!response.ok) throw new Error('Could not save the category image.')
+}
+
 export function fetchCategories(
   catalog: PosCatalogContext,
   signal?: AbortSignal,

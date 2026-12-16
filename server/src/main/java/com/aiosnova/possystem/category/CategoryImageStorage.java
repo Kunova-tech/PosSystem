@@ -1,0 +1,150 @@
+package com.aiosnova.possystem.category;
+
+import jakarta.annotation.PreDestroy;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.net.URI;
+import java.time.Duration;
+import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.S3Exception;
+
+@Service
+@Profile("database")
+class CategoryImageStorage implements ApplicationRunner {
+    static final int MAX_BYTES = 1024 * 1024;
+    private static final long MAX_PIXELS = 16_000_000;
+    private static final String PREFIX = "possystem/categories/";
+    private final String bucket;
+    private final S3Client s3;
+
+    CategoryImageStorage(Environment environment) {
+        String config = setting(environment, "POSSYSTEM_S3_BUCKET").isEmpty()
+                && !setting(environment, "AVATAR_S3_ENDPOINT").isEmpty()
+                ? "AVATAR_S3_" : "POSSYSTEM_S3_";
+        bucket = setting(environment, config + "BUCKET");
+        if (this.bucket.isEmpty()) {
+            s3 = null;
+            return;
+        }
+        String region = setting(environment, config + "REGION");
+        if (region.isEmpty()) {
+            throw new IllegalStateException(config + "REGION is required when " + config + "BUCKET is set");
+        }
+        var builder = S3Client.builder()
+                .region(Region.of(region))
+                .overrideConfiguration(options -> options.apiCallTimeout(Duration.ofSeconds(8)));
+        String endpoint = setting(environment, config + "ENDPOINT");
+        if (!endpoint.isEmpty()) {
+            String accessKey = setting(environment, config + "ACCESS_KEY");
+            String secretKey = setting(environment, config + "SECRET_KEY");
+            if (accessKey.isEmpty() || secretKey.isEmpty()) {
+                throw new IllegalStateException(config + "ACCESS_KEY and " + config + "SECRET_KEY are required for a custom endpoint");
+            }
+            builder.endpointOverride(URI.create(endpoint))
+                    .forcePathStyle(true)
+                    .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey)));
+        }
+        s3 = builder.build();
+    }
+
+    private static String setting(Environment environment, String name) {
+        return environment.getProperty(name, "").trim();
+    }
+
+    @Override
+    public void run(org.springframework.boot.ApplicationArguments args) {
+        if (s3 == null) return;
+        try {
+            s3.putObject(request -> request.bucket(bucket).key(PREFIX).ifNoneMatch("*"), RequestBody.empty());
+        } catch (S3Exception exception) {
+            if (exception.statusCode() != 412) throw exception;
+        }
+    }
+
+    @PreDestroy
+    void close() {
+        if (s3 != null) s3.close();
+    }
+
+    void save(Category category, byte[] bytes) {
+        if (s3 == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Category image storage is disabled.");
+        }
+        String contentType = validatedContentType(bytes);
+        try {
+            s3.putObject(request -> request.bucket(bucket).key(key(category)).contentType(contentType),
+                    RequestBody.fromBytes(bytes));
+        } catch (SdkException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not save the category image.", exception);
+        }
+    }
+
+    SavedImage read(Category category) {
+        if (s3 == null) throw imageNotFound();
+        try (var image = s3.getObject(request -> request.bucket(bucket).key(key(category)))) {
+            byte[] bytes = image.readNBytes(MAX_BYTES + 1);
+            String contentType = image.response().contentType();
+            if (bytes.length > MAX_BYTES || !("image/jpeg".equals(contentType) || "image/png".equals(contentType))) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Stored category image is invalid.");
+            }
+            return new SavedImage(bytes, contentType);
+        } catch (S3Exception exception) {
+            if (exception.statusCode() == 404) throw imageNotFound();
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not read the category image.", exception);
+        } catch (SdkException | IOException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not read the category image.", exception);
+        }
+    }
+
+    private static String key(Category category) {
+        return PREFIX + category.id() + "/image";
+    }
+
+    private static ResponseStatusException imageNotFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Category image not found.");
+    }
+
+    static String validatedContentType(byte[] bytes) {
+        if (bytes.length > MAX_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Category images must be 1 MiB or smaller.");
+        }
+        try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
+            var readers = ImageIO.getImageReaders(input);
+            if (readers.hasNext()) {
+                var reader = readers.next();
+                try {
+                    reader.setInput(input, true, true);
+                    String mediaType = switch (reader.getFormatName()) {
+                        case "JPEG" -> "image/jpeg";
+                        case "png" -> "image/png";
+                        default -> null;
+                    };
+                    if (mediaType != null && (long) reader.getWidth(0) * reader.getHeight(0) <= MAX_PIXELS) {
+                        reader.read(0);
+                        return mediaType;
+                    }
+                } finally {
+                    reader.dispose();
+                }
+            }
+        } catch (IOException | IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Invalid category image.", exception);
+        }
+        throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Use a PNG or JPEG image up to 16 megapixels.");
+    }
+
+    record SavedImage(byte[] bytes, String contentType) {}
+}

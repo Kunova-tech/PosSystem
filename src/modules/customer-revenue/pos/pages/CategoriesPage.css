@@ -164,6 +164,8 @@
 .pos-categories__dialog h2 { margin: 0; font-size: 1rem; }
 .pos-categories__dialog header p { margin: .2rem 0 0; color: var(--glass-muted); font-size: .72rem; }
 .pos-categories__dialog form { display: grid; gap: 1rem; padding: 1.2rem 1.3rem 1.3rem; }
+.pos-categories__metadata { display: grid; gap: 1rem; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.pos-categories__image { display: block; max-inline-size: 100%; max-block-size: 16rem; margin-block-start: 1rem; border-radius: var(--radius-md); object-fit: contain; }
 .pos-categories__field { display: grid; gap: .4rem; color: var(--color-text); font-size: .75rem; font-weight: 600; }
 .pos-categories__field b { color: var(--color-danger); }
 .pos-categories__field > :is(span, label) > small { color: var(--glass-muted); font-size: .68rem; font-weight: 400; }

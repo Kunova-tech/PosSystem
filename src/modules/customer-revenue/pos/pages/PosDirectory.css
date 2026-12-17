@@ -1,5 +1,13 @@
 /* Match the Employee directory and EmployeeFormDesign using the shared tokens.
    Keep hierarchy, pricing and other POS-specific layouts in their page styles. */
+:is(.pos-categories__dialog, .pos-items__dialog) {
+  width: min(100%, 62rem);
+}
+
+@media (max-width: 620px) {
+  .pos-categories .pos-categories__scrim { padding: .5rem; }
+}
+
 .app-shell:has(:is(.pos-categories, .pos-items)) .app-shell__workspace {
   height: 100dvh;
   min-height: 0;

@@ -88,8 +88,8 @@ class CategoryImageTest {
         mvc.perform(put("/api/groups/4/items/2/image").contentType(MediaType.IMAGE_PNG).content(png))
                 .andExpect(status().isNoContent());
         verify(items).findById(41L, 2L);
-        verify(storage).save("possystem/items/C01-002/photo-2", png);
-        verify(itemRepository).setImageKey(2L, "possystem/items/C01-002/photo-2");
+        verify(storage).save("possystem/items/2", png);
+        verify(itemRepository).setImageKey(2L, "possystem/items/2");
         when(storage.read("possystem/items/2/image")).thenReturn(new CategoryImageStorage.SavedImage(png, "image/png"));
         mvc.perform(get("/api/companies/4/items/2/image"))
                 .andExpect(status().isOk()).andExpect(content().bytes(png));
@@ -102,3 +102,4 @@ class CategoryImageTest {
         return output.toByteArray();
     }
 }
+

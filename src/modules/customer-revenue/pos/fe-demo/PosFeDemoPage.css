@@ -1,0 +1,279 @@
+.waiter-demo {
+  --paper: var(--glass-surface, #fff);
+  --surface-muted: var(--color-bg-muted, #eef0f6);
+  --line: var(--color-border, #e5e7eb);
+  --ink: var(--color-text, #111827);
+  --muted: var(--color-text-muted, #667085);
+  --accent: var(--color-brand, #635bff);
+  --accent-fill: color-mix(in srgb, var(--accent) 86%, black);
+  --accent-ink: var(--glass-active-ink, #5146c9);
+  --tint: var(--glass-active, #ecebff);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+  color: var(--ink);
+  background: var(--app-background, #f7f8fc);
+  font: 15px/1.45 var(--font-sans, system-ui);
+}
+
+.waiter-demo :is(h1, h2, h3, p, ul) { margin: 0; }
+.waiter-demo button { cursor: pointer; }
+.waiter-demo button:disabled { cursor: default; }
+.waiter-demo :is(button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.waiter-demo__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 72px;
+  padding: 12px clamp(16px, 3vw, 42px);
+  gap: 12px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+
+.waiter-demo__identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.waiter-demo__identity strong { display: block; font-size: 17px; }
+.waiter-demo__identity div span { color: var(--muted); font-size: 13px; }
+.waiter-demo__logo {
+  display: grid;
+  width: 39px;
+  height: 39px;
+  flex: 0 0 39px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--accent-fill);
+  color: var(--color-on-brand, #fff);
+  font-size: 25px;
+}
+
+.waiter-demo__back {
+  min-height: 42px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.waiter-demo__back:hover { background: var(--surface-muted); }
+.waiter-demo__count {
+  padding: 5px 10px;
+  border-radius: 99px;
+  background: var(--tint);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.waiter-demo__workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(295px, 345px);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  width: 100%;
+  gap: clamp(16px, 2.3vw, 32px);
+  max-width: 1536px;
+  margin-inline: auto;
+  padding: 25px clamp(16px, 3vw, 42px) 32px;
+}
+
+.waiter-demo__table-select {
+  min-height: 42px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--color-bg-elevated, #fff);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.waiter-demo__menu-head, .waiter-demo__order-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.waiter-demo__menu {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.waiter-demo__menu-scroll, .waiter-demo__order-content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+
+.waiter-demo__menu-scroll { padding: 3px; }
+
+.waiter-demo__menu-head h1 { font-size: clamp(28px, 4vw, 42px); line-height: 1.08; letter-spacing: -0.045em; }
+.waiter-demo__menu-head p, .waiter-demo__order-head p { margin-top: 4px; color: var(--muted); }
+.waiter-demo :is(input, textarea) {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.waiter-demo input { width: min(100%, 235px); min-height: 43px; }
+.waiter-demo__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-block: 20px 16px;
+}
+
+.waiter-demo__filters button {
+  min-height: 42px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.waiter-demo__filters button[aria-pressed='true'] { border-color: var(--accent); background: var(--tint); color: var(--accent-ink); }
+.waiter-demo__dishes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 184px), 1fr));
+  gap: 14px;
+}
+
+.waiter-demo__dish {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: start;
+  transition: border-color 130ms ease, box-shadow 130ms ease;
+}
+
+.waiter-demo__dish:hover { border-color: var(--accent); box-shadow: 0 5px 18px var(--glass-shadow, #0002); }
+.waiter-demo__photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background-color: var(--surface-muted);
+  background-image: url('./hotpot-menu.png');
+  background-size: 300% auto;
+}
+
+.waiter-demo__dish-info { display: grid; gap: 3px; flex: 1; width: 100%; padding: 12px; }
+.waiter-demo__muted { color: var(--muted); font-size: 13px; }
+.waiter-demo__dish-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  align-self: end;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--accent-ink);
+  font-weight: 750;
+}
+
+.waiter-demo__dish-bottom span {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--tint);
+  font-size: 19px;
+}
+
+.waiter-demo__order {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 10px 28px var(--glass-shadow, #0002);
+}
+
+.waiter-demo__order-head { padding: 17px 18px; border-bottom: 1px solid var(--line); }
+.waiter-demo__order-head h2 { font-size: 24px; letter-spacing: -0.03em; }
+.waiter-demo__order-content { padding: 0 18px 16px; }
+.waiter-demo__empty { display: grid; gap: 4px; padding: 30px 4px; text-align: center; }
+.waiter-demo__empty span { color: var(--muted); font-size: 13px; }
+.waiter-demo__lines { padding: 0; list-style: none; }
+.waiter-demo__lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.waiter-demo__stepper { display: flex; align-items: center; gap: 10px; }
+.waiter-demo__stepper button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: 18px;
+}
+
+.waiter-demo__note { display: grid; gap: 5px; margin-top: 13px; font-size: 13px; font-weight: 650; }
+.waiter-demo textarea { width: 100%; resize: vertical; font: inherit; font-weight: 400; }
+.waiter-demo__sent { margin-top: 16px; }
+.waiter-demo__sent h3 { font-size: 14px; }
+.waiter-demo__sent details { margin-top: 7px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.waiter-demo__sent summary { cursor: pointer; font-weight: 650; }
+.waiter-demo__sent ul { padding-inline-start: 19px; }
+.waiter-demo__sent p { color: var(--muted); overflow-wrap: anywhere; }
+.waiter-demo__order-footer { display: grid; gap: 10px; padding: 12px 18px 17px; border-top: 1px solid var(--line); }
+.waiter-demo__order-footer div { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.waiter-demo__order-footer strong { font-size: 20px; }
+.waiter-demo__order-footer button {
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--accent-fill);
+  color: var(--color-on-brand, #fff);
+  font-weight: 750;
+}
+
+.waiter-demo__order-footer button:disabled { background: var(--surface-muted); color: var(--muted); }
+.waiter-demo__notice { color: var(--ink); font-size: 13px; }
+.waiter-demo__notice:empty { display: none; }
+
+@media (max-width: 900px) {
+  .waiter-demo__workspace { grid-template-columns: minmax(0, 1fr) minmax(265px, 290px); }
+}
+
+@media (max-width: 640px) {
+  .waiter-demo { height: auto; min-height: 100dvh; }
+  .waiter-demo__workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; padding-top: 15px; }
+  .waiter-demo__menu-scroll, .waiter-demo__order-content { max-height: 55dvh; overscroll-behavior-y: auto; }
+  .waiter-demo__dishes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .waiter-demo__header { flex-wrap: wrap; }
+  .waiter-demo__logo { display: none; }
+}

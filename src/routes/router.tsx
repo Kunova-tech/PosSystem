@@ -1,6 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Button } from '@/components/ui/Button'
 import { InvitationActivationPage } from '@/modules/core/auth/pages/InvitationActivationPage'
 import { GuestRoute } from '@/routes/GuestRoute'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
@@ -39,14 +38,11 @@ function PosFeDemoRoute() {
   }
 
   return (
-    <>
-      <div style={{ position: 'absolute', insetBlockStart: 'var(--space-6)', insetInlineStart: 'var(--space-6)' }}>
-        <Button variant="secondary" onClick={goBack}>
-          {t('common.back', { defaultValue: 'Back' })}
-        </Button>
-      </div>
-      <PosFeDemoPage />
-    </>
+    <PosFeDemoPage back={
+      <button type="button" className="waiter-demo__back" onClick={goBack}>
+        <span aria-hidden="true">←</span> {t('common.back', { defaultValue: 'Back' })}
+      </button>
+    } />
   )
 }
 

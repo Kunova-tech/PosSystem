@@ -82,6 +82,43 @@ requests; if ordering fails after the parent is saved, the frontend reports the 
 result and requires a refresh. The frontend blocks circular placements, and the server
 validates the parent hierarchy. Nesting appends after the new parent's existing children.
 
+## Category storage on EC2
+
+Set `POSSYSTEM_S3_BUCKET=aiosnova-production-storage` and `POSSYSTEM_S3_REGION`
+to the shared bucket's region in `/etc/possystem/backend.env`. With the database
+profile active, the backend creates the zero-byte `possystem/categories/` marker
+on startup if it is missing. The S3 console displays `possystem/` beside
+`aiosnova/`. Existing objects are preserved.
+
+The AWS SDK uses the EC2 instance role. Grant it `s3:PutObject` and
+`s3:GetObject` under
+`arn:aws:s3:::aiosnova-production-storage/possystem/categories/*`.
+Leaving the bucket setting empty disables initialization. A configured bucket
+in AWS that cannot be reached or written causes startup to fail.
+
+Category forms accept optional JPEG or PNG images up to 1 MiB and 16 megapixels.
+The same company and group catalog URLs support GET and PUT on
+`/categories/{categoryId}/image`. Each category has one private object at
+`possystem/categories/{categoryId}/image`. Replacing an image writes
+to the same key. The application serves the image from S3 through the backend.
+Deleting a category blocks further access through the API. Its S3 object remains.
+
+### Local MinIO
+
+The backend reads the repository `.env` when started from `server/`. Settings
+in `server/.env` take precedence. Set `AVATAR_S3_BUCKET`, `AVATAR_S3_REGION`,
+`AVATAR_S3_ENDPOINT`, `AVATAR_S3_ACCESS_KEY` and `AVATAR_S3_SECRET_KEY` to
+reuse the local aiosnova MinIO configuration. The bucket must already exist.
+The backend uses path-style addressing and the same `possystem/categories/`
+prefix as on AWS. When `POSSYSTEM_S3_BUCKET` is set, use the matching
+`POSSYSTEM_S3_*` settings instead. On EC2, leave the endpoint unset to use the
+AWS SDK's default credential chain.
+
+If local MinIO is unreachable or the bucket is missing, backend startup
+continues and logs a warning. Once MinIO is available and the bucket exists,
+retry the image upload. The upload itself creates the category object under
+the configured prefix.
+
 ## Item name and item quantity migration
 
 Apply `V6__add_item_name_and_quantity.sql` through Flyway before running

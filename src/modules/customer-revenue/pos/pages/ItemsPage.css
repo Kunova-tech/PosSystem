@@ -55,7 +55,7 @@
 @keyframes pos-item-saving { to { transform: rotate(360deg); } }
 
 .pos-items__scrim { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 1rem; background: rgb(8 12 24 / .38); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-.pos-items__dialog { display: flex; flex-direction: column; width: min(100%, 62rem); max-height: calc(100dvh - 2rem); min-height: 0; overflow: hidden; border: 1px solid var(--glass-edge); border-radius: 1.25rem; background: radial-gradient(ellipse at 0% 0%, rgb(var(--glass-glow-primary) / .12), transparent 52%), radial-gradient(ellipse at 100% 100%, rgb(var(--glass-glow-secondary) / .1), transparent 48%), var(--glass-surface); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 24px 64px var(--glass-shadow); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); }
+.pos-items__dialog { display: flex; flex-direction: column; max-height: calc(100dvh - 2rem); min-height: 0; overflow: hidden; border: 1px solid var(--glass-edge); border-radius: 1.25rem; background: radial-gradient(ellipse at 0% 0%, rgb(var(--glass-glow-primary) / .12), transparent 52%), radial-gradient(ellipse at 100% 100%, rgb(var(--glass-glow-secondary) / .1), transparent 48%), var(--glass-surface); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 24px 64px var(--glass-shadow); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); }
 .pos-items__dialog:focus { outline: none; }
 .pos-items__dialog > header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.1rem 1.3rem; border-bottom: 1px solid var(--glass-table-line); }
 .pos-items__dialog > header > div { display: flex; align-items: center; gap: .75rem; }
@@ -84,7 +84,8 @@
 .pos-items__field--long-description { grid-area: long-description; }
 .pos-items__field--short-description { grid-area: short-description; }
 .pos-items__field--kitchen-description { grid-area: kitchen-description; }
-.pos-items__settings { grid-area: settings; display: grid; align-content: start; gap: 1rem; padding: 1rem; border: 1px solid var(--glass-edge); border-radius: .85rem; background: var(--glass-hover); box-shadow: inset 0 1px 0 var(--glass-highlight); }
+.pos-items__sidebar { grid-area: settings; display: grid; gap: 1rem; min-width: 0; }
+.pos-items__settings { display: grid; align-content: start; gap: 1rem; padding: 1rem; border: 1px solid var(--glass-edge); border-radius: .85rem; background: var(--glass-hover); box-shadow: inset 0 1px 0 var(--glass-highlight); }
 .pos-items__settings h3, .pos-items__prices h3 { margin: 0; font-size: .8rem; font-weight: 650; }
 .pos-items__setting { display: flex; align-items: center; justify-content: space-between; gap: .6rem; font-size: .72rem; }
 .pos-items__setting input { appearance: none; position: relative; flex: 0 0 2rem; width: 2rem; height: 1.15rem; margin: 0; border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--glass-hover); box-shadow: inset 0 1px 0 var(--glass-highlight); cursor: pointer; }
@@ -116,3 +117,46 @@
 @media (max-width: 850px) { .pos-items__dialog form { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "category category" "item-id name" "description description" "barcode uom" "quantity queue" "long-description long-description" "short-description kitchen-description" "settings settings" "prices prices" "form-error form-error"; } .pos-items__settings { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pos-items__settings h3 { grid-column: 1 / -1; } }
 @media (max-width: 760px) { .pos-items__footer > span:last-child { display: none; } }
 @media (max-width: 620px) { .pos-items { padding: 1rem; } .pos-items__scrim { padding: .5rem; } .pos-items__dialog { max-height: calc(100dvh - 1rem); } .pos-items__dialog form { padding: 1rem; grid-template-columns: minmax(0, 1fr); grid-template-areas: "category" "item-id" "name" "description" "barcode" "uom" "quantity" "queue" "long-description" "short-description" "kitchen-description" "settings" "prices" "form-error"; } .pos-items__settings { grid-template-columns: minmax(0, 1fr); } .pos-items__price-row, .pos-items__price-head { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) 2.75rem 2rem; gap: .4rem; } .pos-items__price-row, .pos-items__price-head { padding-inline: .25rem; } }
+
+.pos-items__preview { display: grid; place-items: center; width: min(100%, 9rem); aspect-ratio: 1; margin-inline: auto; background: var(--glass-active); border-radius: .85rem; font-size: 2rem; }
+.pos-items__preview, .pos-items__photo { overflow: hidden; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.pos-items__preview img, .pos-items__photo img { width: 100%; height: 100%; object-fit: cover; }
+.pos-items__preview img { object-fit: contain; }
+.pos-items__upload [role="alert"] { color: var(--color-danger, #c33); }
+
+.pos-item-view__summary {
+  display: grid;
+  grid-template-columns: clamp(4.5rem, 19vw, 9rem) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--glass-table-line);
+  border-radius: var(--radius-lg);
+  background: var(--glass-hover);
+  overflow-wrap: anywhere;
+}
+.pos-item-view__summary h3 { margin: var(--space-1) 0; font-size: clamp(1.125rem, 3vw, 1.5rem); }
+.pos-item-view__summary p { margin: 0 0 var(--space-2); color: var(--glass-muted); font-size: var(--text-sm); }
+.pos-item-view__code { color: var(--glass-muted); font-size: var(--text-xs); }
+.pos-item-view__status {
+  display: inline-block;
+  padding: .2rem .6rem;
+  border: 1px solid var(--glass-table-line);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  color: var(--glass-muted);
+}
+.pos-item-view__status.is-active { background: var(--glass-active); color: var(--glass-active-ink); }
+.pos-item-view .pos-details__fields {
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--glass-table-line);
+  border-radius: var(--radius-lg);
+}
+.pos-item-view .pos-details__fields dt { margin-bottom: var(--space-1); }
+.pos-item-view .pos-details__price-scroll { border: 1px solid var(--glass-table-line); border-radius: var(--radius-md); }
+.pos-item-view .pos-details__prices { border-top: 0; padding-top: 0; }
+.pos-item-view .pos-details__prices tbody tr:last-child td { border-bottom: 0; }
+.pos-item-view .pos-details__prices tbody tr.is-default { background: var(--glass-hover); font-weight: 600; }
+.pos-item-view .pos-details__prices td:nth-child(2) { font-variant-numeric: tabular-nums; }

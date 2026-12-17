@@ -115,3 +115,19 @@ export async function deleteItem(catalog: PosCatalogContext, itemId: string, sig
   const result = await apiRequest<void>(itemPath(catalog, itemId), { method: 'DELETE', signal })
   if (result !== undefined) throw new Error('Could not confirm item deletion. Refresh the list.')
 }
+
+export function itemImagePath(catalog: PosCatalogContext, id: number): string {
+  return itemPath(catalog, String(id)) + '/image'
+}
+
+export async function saveItemImage(catalog: PosCatalogContext, id: number, file: File, signal: AbortSignal) {
+  const response = await fetch(itemImagePath(catalog, id), {
+    method: 'PUT', credentials: 'include', headers: { 'Content-Type': file.type }, body: file, signal,
+  })
+  if (!response.ok) throw new Error('Could not upload item image.')
+}
+
+export async function removeItemImage(catalog: PosCatalogContext, id: number, signal: AbortSignal) {
+  const response = await fetch(itemImagePath(catalog, id), { method: 'DELETE', credentials: 'include', signal })
+  if (!response.ok) throw new Error('Could not remove item image.')
+}

@@ -135,3 +135,8 @@ export function deleteCategory(
     { method: 'DELETE', signal },
   )
 }
+
+export async function removeCategoryImage(catalog: PosCatalogContext, id: string, signal: AbortSignal) {
+  const response = await fetch(categoryImagePath(catalog, id), { method: 'DELETE', credentials: 'include', signal })
+  if (!response.ok) throw new Error('Could not remove category image.')
+}

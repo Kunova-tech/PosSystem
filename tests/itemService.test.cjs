@@ -18,7 +18,7 @@ function item(catalogId = 101) {
   }
 }
 
-function fixture(result) {
+function fixture(result, fetch) {
   const calls = []
   const http = { apiRequest: async (...args) => { calls.push(args); return result } }
   function load(filename, dependencies) {
@@ -26,7 +26,7 @@ function fixture(result) {
     vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,
       '../src/modules/customer-revenue/pos/services/', filename), 'utf8'), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    }).outputText, { exports, require: name => dependencies[name] })
+    }).outputText, { exports, fetch, require: name => dependencies[name] })
     return exports
   }
   const catalog = load('posCatalogService.ts', { '@/services/httpClient': http })
@@ -120,4 +120,25 @@ test('new items cannot claim existing price IDs and deletion must return no cont
   await assert.rejects(() => f.service.createItem(company, { prices: [{ id: 8 }] }), /existing price IDs/)
   assert.equal(f.calls.length, 0)
   await assert.rejects(() => f.service.deleteItem(company, '7'), /Could not confirm item deletion/)
+})
+
+test('item photos use the selected owner and send the original image bytes', async () => {
+  const file = new Blob(['photo'], { type: 'image/jpeg' })
+  const signal = new AbortController().signal
+  for (const owner of [company, group]) {
+    const path = '/api/' + (owner === company ? 'companies' : 'groups') + '/1/items/7/image'
+    const { service } = fixture(null, async (url, options) => {
+      assert.equal(url, path)
+      assert.equal(options.method, 'PUT')
+      assert.equal(options.headers['Content-Type'], file.type)
+      assert.equal(options.body, file)
+      assert.equal(options.signal, signal)
+      return { ok: true }
+    })
+    assert.equal(service.itemImagePath(owner, 7), path)
+    assert.throws(() => service.itemImagePath(owner, -1))
+    await service.saveItemImage(owner, 7, file, signal)
+  }
+  const failed = fixture(null, async () => ({ ok: false }))
+  await assert.rejects(failed.service.saveItemImage(company, 7, file, signal), /upload/)
 })

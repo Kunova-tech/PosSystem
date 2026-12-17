@@ -1,5 +1,10 @@
 package com.aiosnova.possystem.category;
 
+import com.aiosnova.possystem.catalog.PosCatalogService;
+import com.aiosnova.possystem.catalog.PosCatalog;
+import com.aiosnova.possystem.item.ItemService;
+import com.aiosnova.possystem.item.ItemRepository;
+import com.aiosnova.possystem.item.ItemResponse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
@@ -10,8 +15,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.aiosnova.possystem.catalog.PosCatalog;
-import com.aiosnova.possystem.catalog.PosCatalogService;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.net.InetAddress;
@@ -56,27 +59,41 @@ class CategoryImageTest {
     }
 
     @Test
-    void resolvesCompanyAndGroupCategoriesBeforeAccessingStorage() throws Exception {
+    void resolvesCompanyAndGroupCatalogEntriesBeforeAccessingStorage() throws Exception {
         var catalogs = mock(PosCatalogService.class);
         var categories = mock(CategoryService.class);
         var storage = mock(CategoryImageStorage.class);
-        var companyCategory = mock(Category.class);
-        var groupCategory = mock(Category.class);
+        var items = mock(ItemService.class);
+        var itemRepository = mock(ItemRepository.class);
+        var item = mock(ItemResponse.class);
+        when(item.code()).thenReturn("C01-002");
+        when(items.findById(41L, 2L)).thenReturn(item);
+        when(items.findById(40L, 2L)).thenReturn(item);
         byte[] png = imageBytes("png");
         when(catalogs.findForCompany(4L)).thenReturn(new PosCatalog(40L, 4L, null));
         when(catalogs.findForGroup(4L)).thenReturn(new PosCatalog(41L, null, 4L));
-        when(categories.findById(40L, 2L)).thenReturn(companyCategory);
-        when(categories.findById(41L, 2L)).thenReturn(groupCategory);
-        when(storage.read(groupCategory)).thenReturn(new CategoryImageStorage.SavedImage(png, "image/png"));
+        when(storage.read("possystem/categories/2/image")).thenReturn(new CategoryImageStorage.SavedImage(png, "image/png"));
 
-        var mvc = MockMvcBuilders.standaloneSetup(new CategoryImageController(categories, catalogs, storage)).build();
+        var mvc = MockMvcBuilders.standaloneSetup(new CategoryImageController(categories, items, catalogs, storage, itemRepository)).build();
         mvc.perform(put("/api/companies/4/categories/2/image").contentType(MediaType.IMAGE_PNG).content(png))
                 .andExpect(status().isNoContent());
-        verify(storage).save(companyCategory, png);
+        verify(categories).findById(40L, 2L);
+        verify(storage).save("possystem/categories/2/image", png);
         mvc.perform(get("/api/groups/4/categories/2/image"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.IMAGE_PNG))
                 .andExpect(content().bytes(png));
+        verify(categories).findById(41L, 2L);
+
+        mvc.perform(put("/api/groups/4/items/2/image").contentType(MediaType.IMAGE_PNG).content(png))
+                .andExpect(status().isNoContent());
+        verify(items).findById(41L, 2L);
+        verify(storage).save("possystem/items/2", png);
+        verify(itemRepository).setImageKey(2L, "possystem/items/2");
+        when(storage.read("possystem/items/2/image")).thenReturn(new CategoryImageStorage.SavedImage(png, "image/png"));
+        mvc.perform(get("/api/companies/4/items/2/image"))
+                .andExpect(status().isOk()).andExpect(content().bytes(png));
+        verify(items).findById(40L, 2L);
     }
 
     private static byte[] imageBytes(String format) throws Exception {
@@ -85,3 +102,4 @@ class CategoryImageTest {
         return output.toByteArray();
     }
 }
+

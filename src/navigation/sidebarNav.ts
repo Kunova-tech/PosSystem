@@ -77,7 +77,13 @@ export const sidebarUtilities: SidebarUtilityItem[] = [
 const posPath = '/customer-revenue/pos'
 const posTerminalLink = link('POS Terminal', posPath)
 export const posFeDemoLink = link('POS FE Demo', posPath)
-export const posSidebarLinks = [posTerminalLink, posFeDemoLink]
+export const floorManagementLink: SidebarLink = {
+  kind: 'link',
+  id: 'customer-revenue.floor-management',
+  label: 'Floor Management',
+  path: '/customer-revenue/floor-management/tables',
+}
+export const posSidebarLinks = [posTerminalLink, posFeDemoLink, floorManagementLink]
 const posTabs = [
   posTerminalLink,
   ...[
@@ -156,7 +162,11 @@ export const sidebarSections: SidebarSection[] = [
       },
       {
         label: 'POS',
-        items: posSidebarLinks.map((item) => item.label),
+        items: [posTerminalLink, posFeDemoLink].map((item) => item.label),
+      },
+      {
+        label: 'Floor Management',
+        items: ['Tables'],
       },
       {
         label: 'Commerce',

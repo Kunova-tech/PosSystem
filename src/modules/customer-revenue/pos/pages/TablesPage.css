@@ -1,0 +1,9 @@
+.pos-tables__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.app-shell .pos-tables__table th:first-child { padding-left: var(--space-4); }
+.pos-tables .pos-categories__table tbody tr { cursor: default; }
+.pos-tables__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.pos-tables__form label { display: grid; gap: var(--space-2); font-size: var(--text-sm); }
+.pos-tables__form select { padding: var(--space-3); color: var(--color-text); background: var(--glass-surface); border: 1px solid var(--glass-edge); border-radius: var(--radius-md); }
+.pos-tables__form > [role=alert] { grid-column: 1 / -1; color: var(--color-danger, #c33); }
+.pos-tables__form > button { justify-self: end; grid-column: 1 / -1; }
+@media (max-width: 520px) { .pos-tables__form { grid-template-columns: minmax(0, 1fr); } }

@@ -1,4 +1,6 @@
 export const nav: Record<string, string> = {
+  "nav.customer-revenue.floor-management": "桌台管理",
+  "nav.customer-revenue.floor-management.tables": "桌台",
   // ── Dashboard / 仪表盘 ─────────────────────────────────────────
   'nav.overview': '仪表盘',
   'nav.overview.dashboard': '仪表盘',

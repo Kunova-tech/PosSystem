@@ -1,0 +1,47 @@
+package com.aiosnova.possystem.table;
+
+import com.aiosnova.possystem.catalog.PosCatalogService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.util.List;
+import org.springframework.context.annotation.Profile;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.http.ResponseEntity;
+
+@RestController
+@Profile("database")
+@RequestMapping("/api/{ownerType:companies|groups}/{ownerId}/tables")
+public class DiningTableController {
+    public record TableRequest(@NotBlank @Size(max=80) String name, @Min(1) @Max(100) int seats,
+                               @NotNull @Pattern(regexp="ACTIVE|INACTIVE") String status) {}
+    private final DiningTableService service;
+    private final PosCatalogService catalogs;
+    public DiningTableController(DiningTableService service, PosCatalogService catalogs) {
+        this.service = service;
+        this.catalogs = catalogs;
+    }
+    private Long catalogId(String type, Long ownerId) {
+        return ("companies".equals(type) ? catalogs.findForCompany(ownerId) : catalogs.findForGroup(ownerId)).id();
+    }
+    @GetMapping
+    public List<DiningTableService.DiningTable> list(@PathVariable String ownerType, @PathVariable Long ownerId) {
+        return service.list(catalogId(ownerType, ownerId));
+    }
+    @GetMapping("/{id}")
+    public DiningTableService.DiningTable find(@PathVariable String ownerType, @PathVariable Long ownerId, @PathVariable Long id) {
+        return service.find(catalogId(ownerType, ownerId), id);
+    }
+    @PostMapping
+    public ResponseEntity<DiningTableService.DiningTable> create(@PathVariable String ownerType, @PathVariable Long ownerId, @Valid @RequestBody TableRequest body) {
+        return ResponseEntity.status(201).body(service.save(catalogId(ownerType, ownerId), null, body));
+    }
+    @PutMapping("/{id}")
+    public DiningTableService.DiningTable update(@PathVariable String ownerType, @PathVariable Long ownerId, @PathVariable Long id, @Valid @RequestBody TableRequest body) {
+        return service.save(catalogId(ownerType, ownerId), id, body);
+    }
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable String ownerType, @PathVariable Long ownerId, @PathVariable Long id) {
+        service.delete(catalogId(ownerType, ownerId), id);
+        return ResponseEntity.noContent().build();
+    }
+}

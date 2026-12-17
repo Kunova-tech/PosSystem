@@ -1,19 +1,12 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { usePosCatalog } from '../hooks/usePosCatalog'
+import { fetchItems, itemImagePath } from '../services/itemService'
+import { fetchTables, type DiningTable } from '../services/tableService'
+import { fetchCategories } from '../services/categoryService'
+import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import './PosFeDemoPage.css'
 
-const categories = ['All dishes', 'Broths', 'Meat', 'Seafood', 'Vegetables'] as const
-
-const menu = [
-  { id: 'tomato', name: 'Tomato Broth', category: 'Broths', price: 1800, description: 'Mellow and sweet', photo: '0% 0%' },
-  { id: 'mala', name: 'Sichuan Mala Broth', category: 'Broths', price: 2200, description: 'Chilli & peppercorn', photo: '50% 0%' },
-  { id: 'mushroom', name: 'Mushroom Broth', category: 'Broths', price: 1800, description: 'Light and savoury', photo: '100% 0%' },
-  { id: 'beef', name: 'Marbled Beef Rolls', category: 'Meat', price: 2800, description: 'Thinly sliced beef', photo: '0% 100%' },
-  { id: 'prawn', name: 'Handmade Prawn Paste', category: 'Seafood', price: 2400, description: 'Fresh prawn paste', photo: '50% 100%' },
-  { id: 'greens', name: 'Market Vegetable Platter', category: 'Vegetables', price: 1400, description: 'Greens & mushrooms', photo: '100% 100%' },
-] as const
-
-const tables = ['01', '02', '03', '04', '05', '06']
-type Dish = (typeof menu)[number]
+type Dish = { id: string; name: string; category: string; price: number; description: string; photo: string }
 type DishId = Dish['id']
 type Quantities = Partial<Record<DishId, number>>
 type Ticket = { quantities: Quantities; note: string }
@@ -22,19 +15,64 @@ type TableOrder = { draft: Ticket; sent: Ticket[] }
 const emptyOrder: TableOrder = { draft: { quantities: {}, note: '' }, sent: [] }
 const money = (cents: number) => `RM ${(cents / 100).toFixed(2)}`
 
+function DishPhoto({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false)
+  return <span className="waiter-demo__photo" aria-hidden="true">
+    {failed ? '🍴' : <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />}
+  </span>
+}
+
 export function PosFeDemoPage({ back }: { back?: ReactNode }) {
-  const [table, setTable] = useState(tables[0])
-  const [category, setCategory] = useState<(typeof categories)[number]>('All dishes')
+  const { catalog, loading, error, retry } = usePosCatalog()
+  if (loading) return <div className="waiter-demo">{back}<p role="status">Loading menu…</p></div>
+  if (error) return <div className="waiter-demo">{back}<p role="alert">Could not load the menu.</p><button onClick={retry}>Retry</button></div>
+  if (!catalog) return <div className="waiter-demo">{back}<p>Select a company or group to view its menu.</p></div>
+  return <CatalogOrdering key={posOwnerKey(catalog) + ':' + catalog.catalogId} catalog={catalog} back={back} />
+}
+
+function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?: ReactNode }) {
+  const [tables, setTables] = useState<DiningTable[]>([])
+  const [menu, setMenu] = useState<Dish[]>([])
+  const [categories, setCategories] = useState([{ id: '', name: 'All dishes' }])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [reload, setReload] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setError(false)
+    void Promise.all([fetchItems(catalog, controller.signal), fetchCategories(catalog, controller.signal), fetchTables(catalog, controller.signal)])
+      .then(([items, groups, tableRows]) => {
+        if (controller.signal.aborted) return
+        const activeTables = tableRows.filter(row => row.status === 'ACTIVE')
+        setTables(activeTables)
+        setTable(current => activeTables.some(row => String(row.id) === current) ? current : String(activeTables[0]?.id ?? ''))
+        const activeGroups = groups.filter(group => group.status === 'ACTIVE').sort((a, b) => a.displayOrder - b.displayOrder)
+        const groupIds = new Set(activeGroups.map(group => Number(group.id)))
+        setCategories([{ id: '', name: 'All dishes' }, ...activeGroups.map(group => ({ id: String(group.id), name: group.name }))])
+        setMenu(items.filter(item => item.status === 'ACTIVE' && (item.categoryId === null || groupIds.has(item.categoryId))).map(item => ({
+          id: String(item.id), name: item.name, category: item.categoryId === null ? '' : String(item.categoryId),
+          price: Math.round(item.prices.find(price => price.isDefault)!.sellingPrice * 100),
+          description: item.shortDescription || item.description,
+          photo: itemImagePath(catalog, item.id),
+        })))
+      }).catch(() => { if (!controller.signal.aborted) setError(true) })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [catalog, reload])
+  const [table, setTable] = useState('')
+  const [category, setCategory] = useState('')
   const [search, setSearch] = useState('')
   const [orders, setOrders] = useState<Partial<Record<string, TableOrder>>>({})
   const [announcement, setAnnouncement] = useState('')
+  const tableName = tables.find(row => String(row.id) === table)?.name ?? '—'
   const order = orders[table] ?? emptyOrder
   const draftDishes = menu.filter((dish) => order.draft.quantities[dish.id])
   const count = draftDishes.reduce((sum, dish) => sum + (order.draft.quantities[dish.id] ?? 0), 0)
   const total = draftDishes.reduce((sum, dish) => sum + dish.price * (order.draft.quantities[dish.id] ?? 0), 0)
   const query = search.trim().toLowerCase()
   const dishes = menu.filter((dish) =>
-    (category === 'All dishes' || dish.category === category)
+    (category === '' || dish.category === category)
     && `${dish.name} ${dish.description}`.toLowerCase().includes(query),
   )
 
@@ -54,7 +92,7 @@ export function PosFeDemoPage({ back }: { back?: ReactNode }) {
   }
 
   function sendOrder() {
-    if (count === 0) return
+    if (count === 0 || !table || loading || error) return
     updateOrder((current) => {
       if (Object.keys(current.draft.quantities).length === 0) return current
       return {
@@ -62,7 +100,7 @@ export function PosFeDemoPage({ back }: { back?: ReactNode }) {
         sent: [...current.sent, { ...current.draft, note: current.draft.note.trim() }],
       }
     })
-    setAnnouncement(`Table ${table} · ${count} ${count === 1 ? 'portion' : 'portions'} sent to demo kitchen.`)
+    setAnnouncement(`${tableName} · ${count} ${count === 1 ? 'portion' : 'portions'} sent to demo kitchen.`)
   }
 
   return (
@@ -77,11 +115,13 @@ export function PosFeDemoPage({ back }: { back?: ReactNode }) {
           setTable(event.target.value)
           setAnnouncement('')
         }}>
-          {tables.map((number) => {
+          {!tables.length && <option value="">No active tables</option>}
+          {tables.map((row) => {
+            const number = String(row.id)
             const tableOrder = orders[number]
             const hasDraft = Boolean(tableOrder && Object.keys(tableOrder.draft.quantities).length > 0)
             const status = hasDraft ? 'Draft' : tableOrder?.sent.length ? 'Ordered' : 'Open'
-            return <option key={number} value={number}>Table {number} · {status}</option>
+            return <option key={number} value={number}>{row.name} · {status}</option>
           })}
         </select>
       </header>
@@ -89,19 +129,19 @@ export function PosFeDemoPage({ back }: { back?: ReactNode }) {
       <main className="waiter-demo__workspace">
         <section className="waiter-demo__menu" aria-labelledby="waiter-menu-heading">
           <div className="waiter-demo__menu-head">
-            <div><h1 id="waiter-menu-heading">Menu</h1><p>Taking an order for Table {table}</p></div>
+            <div><h1 id="waiter-menu-heading">Menu</h1><p>Taking an order for {tableName}</p></div>
             <input type="search" aria-label="Search dishes" placeholder="Search dishes…" value={search} onChange={(event) => setSearch(event.target.value)} />
           </div>
           <div className="waiter-demo__filters" role="group" aria-label="Menu category">
-            {categories.map((label) => (
-              <button key={label} type="button" aria-pressed={category === label} onClick={() => setCategory(label)}>{label}</button>
+            {categories.map((group) => (
+              <button key={group.id} type="button" aria-pressed={category === group.id} onClick={() => setCategory(group.id)}>{group.name}</button>
             ))}
           </div>
           <div className="waiter-demo__menu-scroll" role="region" aria-label="Dishes" tabIndex={0}>
             <div className="waiter-demo__dishes">
               {dishes.map((dish) => (
-                <button className="waiter-demo__dish" key={dish.id} type="button" onClick={() => changeQuantity(dish.id, 1)} aria-label={`Add ${dish.name}, ${money(dish.price)}`}>
-                  <span className="waiter-demo__photo" style={{ backgroundPosition: dish.photo }} aria-hidden="true" />
+                <button className="waiter-demo__dish" key={dish.id} type="button" disabled={!table || loading || error} onClick={() => changeQuantity(dish.id, 1)} aria-label={`Add ${dish.name}, ${money(dish.price)}`}>
+                  <DishPhoto src={dish.photo} />
                   <span className="waiter-demo__dish-info">
                     <strong>{dish.name}</strong>
                     <span className="waiter-demo__muted">{dish.description}</span>
@@ -110,13 +150,15 @@ export function PosFeDemoPage({ back }: { back?: ReactNode }) {
                 </button>
               ))}
             </div>
-            {dishes.length === 0 && <p className="waiter-demo__muted">No matching dishes.</p>}
+            {loading && <p role="status">Loading menu…</p>}
+            {error && <p role="alert">Could not load the menu. <button onClick={() => setReload(value => value + 1)}>Retry</button></p>}
+            {!loading && !error && dishes.length === 0 && <p className="waiter-demo__muted">No matching dishes.</p>}
           </div>
         </section>
 
         <aside className="waiter-demo__order" aria-labelledby="waiter-order-heading">
           <div className="waiter-demo__order-head">
-            <div><h2 id="waiter-order-heading">Table {table}</h2><p>Current order</p></div>
+            <div><h2 id="waiter-order-heading">{tableName}</h2><p>Current order</p></div>
             <span className="waiter-demo__count">{count} {count === 1 ? 'portion' : 'portions'}</span>
           </div>
           <div className="waiter-demo__order-content" role="region" aria-label="Order details" tabIndex={0}>
@@ -165,7 +207,7 @@ export function PosFeDemoPage({ back }: { back?: ReactNode }) {
           <div className="waiter-demo__order-footer">
             <p className="waiter-demo__notice" role="status">{announcement}</p>
             <div><span>Draft subtotal</span><strong>{money(total)}</strong></div>
-            <button type="button" disabled={count === 0} onClick={sendOrder}>Send to kitchen <span aria-hidden="true">→</span></button>
+            <button type="button" disabled={count === 0 || !table || loading || error} onClick={sendOrder}>Send to kitchen <span aria-hidden="true">→</span></button>
           </div>
         </aside>
       </main>

@@ -1,0 +1,60 @@
+package com.aiosnova.possystem.table;
+
+import java.util.List;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
+import java.sql.Statement;
+
+@Service
+@Profile("database")
+public class DiningTableService {
+    public record DiningTable(Long id, String name, int seats, String status) {}
+    private final JdbcTemplate jdbc;
+    public DiningTableService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    public List<DiningTable> list(Long catalogId) {
+        return jdbc.query("SELECT id, name, seats, status FROM dining_tables WHERE catalog_id = ? ORDER BY id",
+                (rs, row) -> new DiningTable(rs.getLong("id"), rs.getString("name"), rs.getInt("seats"), rs.getString("status")), catalogId);
+    }
+    public DiningTable find(Long catalogId, Long id) {
+        return jdbc.query("SELECT id, name, seats, status FROM dining_tables WHERE catalog_id = ? AND id = ?",
+                (rs, row) -> new DiningTable(rs.getLong("id"), rs.getString("name"), rs.getInt("seats"), rs.getString("status")), catalogId, id)
+                .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Table not found."));
+    }
+    @Transactional
+    public DiningTable save(Long catalogId, Long id, DiningTableController.TableRequest request) {
+        String name = request.name().trim();
+        if (name.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a table name.");
+        try {
+            if (id == null) {
+                var key = new GeneratedKeyHolder();
+                jdbc.update(connection -> {
+                    var statement = connection.prepareStatement("INSERT INTO dining_tables (catalog_id, name, seats, status) VALUES (?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS);
+                    statement.setLong(1, catalogId);
+                    statement.setString(2, name);
+                    statement.setInt(3, request.seats());
+                    statement.setString(4, request.status());
+                    return statement;
+                }, key);
+                id = key.getKey().longValue();
+            } else {
+                find(catalogId, id);
+                jdbc.update("UPDATE dining_tables SET name = ?, seats = ?, status = ? WHERE catalog_id = ? AND id = ?",
+                        name, request.seats(), request.status(), catalogId, id);
+            }
+        } catch (DuplicateKeyException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Table name is already in use.");
+        }
+        return find(catalogId, id);
+    }
+    public void delete(Long catalogId, Long id) {
+        if (jdbc.update("DELETE FROM dining_tables WHERE catalog_id = ? AND id = ?", catalogId, id) == 0)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Table not found.");
+    }
+}

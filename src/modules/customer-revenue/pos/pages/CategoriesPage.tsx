@@ -1,3 +1,4 @@
+import { PosDirectoryState } from '../components/PosDirectoryState'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/Button'
@@ -650,8 +651,8 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
     }
   }
 
-  if (loading) return <main className="pos-categories"><div className="pos-categories__empty" role="status">{t('pos.loadingCategories')}</div></main>
-  if (loadError) return <main className="pos-categories"><div className="pos-categories__empty"><p role="alert">{t(loadError)}</p><Button onClick={() => setReload(value => value + 1)}>{t('pos.retry')}</Button></div></main>
+  if (loading) return <main className="pos-categories"><PosDirectoryState message={t('pos.loadingCategories')} /></main>
+  if (loadError) return <main className="pos-categories"><PosDirectoryState message={t(loadError)} error onRetry={() => setReload(value => value + 1)} /></main>
 
   return <main className="pos-categories">
     <TablePanel className="pos-categories__panel pos-categories__category-panel" inert={Boolean(viewingCategory)}>

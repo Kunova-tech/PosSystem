@@ -94,7 +94,7 @@ The AWS SDK uses the EC2 instance role. Grant it `s3:PutObject` and
 `s3:GetObject` under
 `arn:aws:s3:::aiosnova-production-storage/possystem/categories/*`.
 Leaving the bucket setting empty disables initialization. A configured bucket
-that cannot be reached or written causes startup to fail.
+in AWS that cannot be reached or written causes startup to fail.
 
 Category forms accept optional JPEG or PNG images up to 1 MiB and 16 megapixels.
 The same company and group catalog URLs support GET and PUT on
@@ -113,6 +113,11 @@ The backend uses path-style addressing and the same `possystem/categories/`
 prefix as on AWS. When `POSSYSTEM_S3_BUCKET` is set, use the matching
 `POSSYSTEM_S3_*` settings instead. On EC2, leave the endpoint unset to use the
 AWS SDK's default credential chain.
+
+If local MinIO is unreachable or the bucket is missing, backend startup
+continues and logs a warning. Once MinIO is available and the bucket exists,
+retry the image upload. The upload itself creates the category object under
+the configured prefix.
 
 ## Item name and item quantity migration
 

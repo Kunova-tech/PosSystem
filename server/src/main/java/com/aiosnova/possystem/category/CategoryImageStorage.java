@@ -7,6 +7,8 @@ import java.net.URI;
 import java.time.Duration;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
@@ -15,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
@@ -24,10 +27,12 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 @Service
 @Profile("database")
 class CategoryImageStorage implements ApplicationRunner {
+    private static final Logger log = LoggerFactory.getLogger(CategoryImageStorage.class);
     static final int MAX_BYTES = 1024 * 1024;
     private static final long MAX_PIXELS = 16_000_000;
     private static final String PREFIX = "possystem/categories/";
     private final String bucket;
+    private final boolean customEndpoint;
     private final S3Client s3;
 
     CategoryImageStorage(Environment environment) {
@@ -35,6 +40,8 @@ class CategoryImageStorage implements ApplicationRunner {
                 && !setting(environment, "AVATAR_S3_ENDPOINT").isEmpty()
                 ? "AVATAR_S3_" : "POSSYSTEM_S3_";
         bucket = setting(environment, config + "BUCKET");
+        String endpoint = setting(environment, config + "ENDPOINT");
+        customEndpoint = !endpoint.isEmpty();
         if (this.bucket.isEmpty()) {
             s3 = null;
             return;
@@ -46,8 +53,7 @@ class CategoryImageStorage implements ApplicationRunner {
         var builder = S3Client.builder()
                 .region(Region.of(region))
                 .overrideConfiguration(options -> options.apiCallTimeout(Duration.ofSeconds(8)));
-        String endpoint = setting(environment, config + "ENDPOINT");
-        if (!endpoint.isEmpty()) {
+        if (customEndpoint) {
             String accessKey = setting(environment, config + "ACCESS_KEY");
             String secretKey = setting(environment, config + "SECRET_KEY");
             if (accessKey.isEmpty() || secretKey.isEmpty()) {
@@ -70,7 +76,15 @@ class CategoryImageStorage implements ApplicationRunner {
         try {
             s3.putObject(request -> request.bucket(bucket).key(PREFIX).ifNoneMatch("*"), RequestBody.empty());
         } catch (S3Exception exception) {
-            if (exception.statusCode() != 412) throw exception;
+            if (exception.statusCode() == 412) return;
+            if (customEndpoint && exception.statusCode() == 404) {
+                log.warn("Skipping category image folder initialization because the local S3 bucket was not found.");
+                return;
+            }
+            throw exception;
+        } catch (SdkClientException exception) {
+            if (!customEndpoint) throw exception;
+            log.warn("Skipping category image folder initialization because the local S3 endpoint is unavailable.");
         }
     }
 

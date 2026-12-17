@@ -19,10 +19,17 @@ import { ApiError } from '@/services/httpClient'
 import { useCodeGeneration } from '../hooks/useCodeGeneration'
 import { generateItemCode, itemCodeExample } from '../services/codeGenerationService'
 import { fetchCategories, type CategoryResponse } from '../services/categoryService'
-import { createItem, deleteItem, fetchItem, fetchItems, updateItem, type ItemResponse } from '../services/itemService'
+import { itemImagePath, saveItemImage, removeItemImage, createItem, deleteItem, fetchItem, fetchItems, updateItem, type ItemResponse } from '../services/itemService'
 import { buildItemRequest, ItemFormError, itemToDraft, newItemDraft, normalizeItemQuantity, type ItemDraft, type PriceDraft } from '../services/itemForm'
 import './ItemsPage.css'
 import './PosDirectory.css'
+
+function ItemPhoto({ src, large = false }: { src?: string; large?: boolean }) {
+  const [failed, setFailed] = useState<string>()
+  return <span className={large ? 'pos-items__preview' : 'pos-items__photo'} aria-hidden="true">
+    {src && failed !== src ? <img loading="lazy" src={src} alt="" onError={() => setFailed(src)} /> : '🍴'}
+  </span>
+}
 
 export function ItemsPage() {
   const { t } = useTranslation()
@@ -62,6 +69,28 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
   const [validationAttempted, setValidationAttempted] = useState(false)
   const [conflictingCode, setConflictingCode] = useState('')
   const [conflictingName, setConflictingName] = useState('')
+  const [removePhoto, setRemovePhoto] = useState(false)
+  const [photo, setPhoto] = useState<File | null>(null)
+  const [preview, setPreview] = useState<string>()
+  const [photoUploadFailed, setPhotoUploadFailed] = useState(false)
+  const [photoVersions, setPhotoVersions] = useState<Record<number, number>>({})
+  const invalidPhoto = photo && (!['image/jpeg', 'image/png'].includes(photo.type) || !photo.size || photo.size > 1024 * 1024)
+  useEffect(() => {
+    if (!dialogOpen) {
+      setPhoto(null)
+      setRemovePhoto(false)
+      setPhotoUploadFailed(false)
+    }
+    const url = photo && !invalidPhoto ? URL.createObjectURL(photo) : undefined
+    setPreview(url)
+    return () => { if (url) URL.revokeObjectURL(url) }
+  }, [dialogOpen, photo, invalidPhoto])
+
+  function photoUrl(id: number) {
+    const version = photoVersions[id]
+    return itemImagePath(catalog, id) + (version ? '?v=' + version : '')
+  }
+
   const [saving, setSaving] = useState(false)
   const [openingId, setOpeningId] = useState<number | null>(null)
   const [openingMode, setOpeningMode] = useState<'view' | 'edit' | null>(null)
@@ -283,10 +312,29 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     }
   }
 
+  async function savePhoto(item: ItemResponse, file: File | null, signal: AbortSignal) {
+    const { id } = item
+    try {
+      if (file) await saveItemImage(catalog, id, file, signal)
+      else await removeItemImage(catalog, id, signal)
+      if (signal.aborted) return
+      setPhotoVersions(current => ({ ...current, [id]: (current[id] ?? 0) + 1 }))
+      setDialogOpen(false)
+      setMessage('pos.itemSaved')
+    } catch {
+      if (!signal.aborted) {
+        setEditingItem(item)
+        setDraft(itemToDraft(item))
+        setPhotoUploadFailed(true)
+      }
+    }
+  }
+
   async function saveItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const controller = requests.current
     if (writeBusy.current || requiresRefresh || codeGeneration.generating || !controller || controller.signal.aborted) return
+    if (invalidPhoto) return
     codeGeneration.clearError()
     setValidationAttempted(true)
     const errors = getFieldErrors()
@@ -320,6 +368,10 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       setQuery('')
       setStatusFilter('all')
       itemPages.pagination.onPageChange(1)
+      if (photo || removePhoto) {
+        await savePhoto(saved, photo, controller.signal)
+        return
+      }
       setDialogOpen(false)
       setMessage('pos.itemSaved')
     } catch (error) {
@@ -468,7 +520,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
           const defaultPrice = item.prices.find(price => price.isDefault)!
           const category = item.categoryId === null ? undefined : categoryById.get(item.categoryId)
           return <tr key={item.id}>
-            <td><div className="pos-items__item"><span className="pos-items__photo" aria-hidden="true">🍴</span><span><strong>{item.name}</strong><small>{item.description || item.shortDescription || item.longDescription || '—'}</small></span></div></td>
+            <td><div className="pos-items__item"><ItemPhoto src={photoUrl(item.id)} /><span><strong>{item.name}</strong><small>{item.description || item.shortDescription || item.longDescription || '—'}</small></span></div></td>
             <td><span className="pos-items__identifier"><strong>{item.code}</strong><small>{item.barcode || '—'}</small></span></td>
             <td><span className="pos-items__category">{category ? category.name : item.categoryId === null ? '—' : t('pos.unavailableCategory')}{category?.status === 'INACTIVE' ? <span className="pos-items__category-note"> · {t('pos.inactive')}</span> : null}</span></td>
             <td>{item.itemQuantity.toLocaleString(undefined, { maximumFractionDigits: 3 })}</td><td><span className="pos-items__code">{item.uomCode}</span></td>
@@ -483,12 +535,20 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       <div className="pos-pagination" inert={busy || dialogOpen || Boolean(deleteTarget)}><TablePagination id="pos-item-page-size" {...itemPages.pagination} pagesLabel={t('pos.itemPages')} menuPortal /></div>
     </TablePanel>
 
-    {viewingItem ? <PosDetailsDialog title={t('pos.viewItem')} onClose={() => setViewingItem(null)} returnFocusTo={dialogTrigger.current} fields={[
-      { label: t('pos.itemName'), value: viewingItem.name },
-      { label: t('pos.itemCode'), value: viewingItem.code },
-      { label: t('pos.description'), value: viewingItem.description, wide: true },
+    {viewingItem ? <PosDetailsDialog className="pos-item-view" intro={
+      <section className="pos-item-view__summary" aria-labelledby="pos-item-view-name">
+        <ItemPhoto large src={photoUrl(viewingItem.id)} />
+        <div>
+          <span className="pos-item-view__code">{viewingItem.code}</span>
+          <h3 id="pos-item-view-name">{viewingItem.name}</h3>
+          <p>{viewingItem.description}</p>
+          <span className={`pos-item-view__status ${viewingItem.status === 'ACTIVE' ? 'is-active' : ''}`}>
+            {t(viewingItem.status === 'ACTIVE' ? 'pos.active' : 'pos.inactive')}
+          </span>
+        </div>
+      </section>
+    } title={t('pos.viewItem')} onClose={() => setViewingItem(null)} returnFocusTo={dialogTrigger.current} fields={[
       { label: t('pos.category'), value: viewingItem.categoryId === null ? t('pos.none') : categoryById.get(viewingItem.categoryId)?.name ?? t('pos.unavailableCategory') },
-      { label: t('pos.status'), value: t(viewingItem.status === 'ACTIVE' ? 'pos.active' : 'pos.inactive') },
       { label: t('pos.itemQuantity'), value: viewingItem.itemQuantity.toLocaleString(undefined, { maximumFractionDigits: 3 }) },
       { label: t('pos.uomCode'), value: viewingItem.uomCode },
       { label: t('pos.barcode'), value: viewingItem.barcode },
@@ -502,7 +562,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     ]}>
       <section className="pos-details__prices"><h3>{t('pos.sellingPrices')}</h3><div className="pos-details__price-scroll"><table>
         <thead><tr><th scope="col">{t('pos.priceName')}</th><th scope="col">{t('pos.sellingPrice')}</th><th scope="col">{t('pos.default')}</th></tr></thead>
-        <tbody>{viewingItem.prices.map(price => <tr key={price.id}><td>{price.priceName}</td><td>{price.sellingPrice.toFixed(2)}</td><td>{t(price.isDefault ? 'pos.yes' : 'pos.no')}</td></tr>)}</tbody>
+        <tbody>{viewingItem.prices.map(price => <tr key={price.id} className={price.isDefault ? "is-default" : undefined}><td>{price.priceName}</td><td>{price.sellingPrice.toFixed(2)}</td><td>{t(price.isDefault ? 'pos.yes' : 'pos.no')}</td></tr>)}</tbody>
       </table></div></section>
     </PosDetailsDialog> : null}
 
@@ -536,11 +596,25 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
           <label className="pos-items__field--long-description"><span>{t('pos.longDescription')}</span><textarea rows={3} maxLength={255} disabled={saving} value={draft.longDescription} onChange={event => patchDraft({ longDescription: event.target.value })} /></label>
           <label className="pos-items__field--short-description"><span>{t('pos.shortDescription')}</span><textarea rows={2} maxLength={180} disabled={saving} value={draft.shortDescription} onChange={event => patchDraft({ shortDescription: event.target.value })} /></label>
           <label className="pos-items__field--kitchen-description"><span>{t('pos.kitchenDescription')}</span><textarea rows={2} maxLength={300} disabled={saving} value={draft.kitchenDescription} onChange={event => patchDraft({ kitchenDescription: event.target.value })} /></label>
-          <aside className="pos-items__settings">
-            <h3>{t('pos.itemSettings')}</h3>
-            {([['weighingItem', t('pos.weighingItem')], ['lotTracking', t('pos.lotTracking')], ['openItem', t('pos.openItem')]] as const).map(([field, label]) => <label className="pos-items__setting" key={field}><span>{label}</span><input type="checkbox" role="switch" aria-label={label} checked={draft[field]} disabled={saving} onChange={event => patchDraft({ [field]: event.target.checked })} /></label>)}
-            {editingItem ? <div className="pos-items__field"><label htmlFor="pos-item-form-status">{t('pos.status')}</label><SelectField id="pos-item-form-status" label={t('pos.itemStatus')} disabled={saving} value={draft.status} onChange={value => patchDraft({ status: value as ItemDraft['status'] })} options={[{ value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive') }]} /></div> : null}
-          </aside>
+          <div className="pos-items__sidebar">
+            <section className="pos-photo-upload pos-items__upload" aria-labelledby="pos-item-photo-title">
+              <h3 id="pos-item-photo-title"><label htmlFor="pos-item-image">{t('pos.itemImage')}</label></h3>
+              <ItemPhoto large src={preview ?? (editingItem && !removePhoto ? photoUrl(editingItem.id) : undefined)} />
+              {photoUploadFailed && <span role="alert">{t(removePhoto ? 'pos.imageRemoveFailed' : 'pos.itemImageFailed')}</span>}
+              <small id="pos-item-formats">JPEG / PNG · 1 MiB · 16 MP</small>
+              <input id="pos-item-image" type="file" accept="image/jpeg,image/png" disabled={saving} aria-describedby="pos-item-formats"
+                onChange={event => { if (event.target.files?.[0]) { setPhoto(event.target.files[0]); setRemovePhoto(false); setPhotoUploadFailed(false) } event.target.value = '' }} />
+              {photo && <small>{photo.name}</small>}
+              {photo && <Button variant="secondary" disabled={saving} onClick={() => { setPhoto(null); setPhotoUploadFailed(false) }}>{t('pos.clearItemImage')}</Button>}
+              {editingItem && !photo && <Button variant="secondary" disabled={saving} onClick={() => { setRemovePhoto(!removePhoto); setPhotoUploadFailed(false) }}>{t(removePhoto ? 'pos.undoImageRemoval' : 'pos.removeImage')}</Button>}
+              {invalidPhoto && <small role="alert">{t('pos.categoryImageInvalid')}</small>}
+            </section>
+            <aside className="pos-items__settings">
+              <h3>{t('pos.itemSettings')}</h3>
+              {([['weighingItem', t('pos.weighingItem')], ['lotTracking', t('pos.lotTracking')], ['openItem', t('pos.openItem')]] as const).map(([field, label]) => <label className="pos-items__setting" key={field}><span>{label}</span><input type="checkbox" role="switch" aria-label={label} checked={draft[field]} disabled={saving} onChange={event => patchDraft({ [field]: event.target.checked })} /></label>)}
+              {editingItem ? <div className="pos-items__field"><label htmlFor="pos-item-form-status">{t('pos.status')}</label><SelectField id="pos-item-form-status" label={t('pos.itemStatus')} disabled={saving} value={draft.status} onChange={value => patchDraft({ status: value as ItemDraft['status'] })} options={[{ value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive') }]} /></div> : null}
+            </aside>
+          </div>
           <section className="pos-items__prices" aria-labelledby="pos-item-prices-title">
             <header><h3 id="pos-item-prices-title">{t('pos.sellingPrices')}</h3><Button variant="secondary" disabled={saving} onClick={addPrice}><IconPlus /> {t('pos.addPrice')}</Button></header>
             <div className="pos-items__price-head" aria-hidden="true"><span>{t('pos.priceName')}</span><span>{t('pos.sellingPrice')}</span><span>{t('pos.default')}</span><span /></div>
@@ -553,7 +627,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
           </section>
           {formError ? <div className="pos-items__error pos-list-recovery" role="alert"><span>{t(formError, formErrorValues)}</span>{formNeedsReload ? <Button variant="secondary" disabled={saving} onClick={reloadList}>{t('pos.reloadList')}</Button> : null}</div> : null}
         </form>
-        <footer className="pos-items__dialog-actions"><Button variant="secondary" disabled={saving} onClick={closeDialog}>{t('pos.cancel')}</Button><Button type="submit" form="pos-item-form" disabled={saving || requiresRefresh || codeGeneration.generating}>{saving ? t('pos.saving') : t('pos.saveItem')}</Button></footer>
+        <footer className="pos-items__dialog-actions"><Button variant="secondary" disabled={saving} onClick={closeDialog}>{t(photoUploadFailed ? 'pos.close' : 'pos.cancel')}</Button><Button type="submit" form="pos-item-form" disabled={saving || !!invalidPhoto || requiresRefresh || codeGeneration.generating}>{saving ? t('pos.saving') : t('pos.saveItem')}</Button></footer>
       </section>
     </div> : null}
   </main>

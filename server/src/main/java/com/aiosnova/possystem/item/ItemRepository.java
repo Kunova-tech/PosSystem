@@ -24,6 +24,14 @@ public class ItemRepository {
         this.jdbc = jdbc;
     }
 
+    public String findImageKey(Long itemId) {
+        return jdbc.queryForObject("SELECT image_key FROM items WHERE id = ?", String.class, itemId);
+    }
+
+    public void setImageKey(Long itemId, String key) {
+        jdbc.update("UPDATE items SET image_key = ? WHERE id = ?", key, itemId);
+    }
+
     public boolean codeExists(Long catalogId, String code) {
         // Soft-deleted items still reserve their codes.
         return Boolean.TRUE.equals(jdbc.queryForObject("""

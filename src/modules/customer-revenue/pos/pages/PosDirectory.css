@@ -76,7 +76,7 @@
   padding-left: calc(var(--space-4) + 2.25rem + var(--space-3));
 }
 .app-shell .pos-categories__table th:first-child {
-  padding-left: calc(var(--space-4) + 1.75rem + 1rem + 2.25rem + var(--space-3) * 3);
+  padding-left: calc(var(--space-4) + 1.75rem + 1rem + var(--space-3) * 2);
 }
 .app-shell :is(.pos-categories__category, .pos-items__item) { gap: var(--space-3); }
 .app-shell .pos-categories__category > span:last-child { display: grid; gap: var(--space-1); }
@@ -144,3 +144,11 @@
   .app-shell :is(.pos-categories__dialog, .pos-items__dialog) form,
   .app-shell .pos-items__dialog-actions { padding: var(--space-4); }
 }
+
+.pos-photo-upload { display: grid; gap: var(--space-2); width: min(100%, 11rem); box-sizing: border-box; justify-self: start; min-width: 0; padding: var(--space-3); border: 1px solid var(--glass-edge); border-radius: var(--radius-lg); background: var(--glass-hover); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.pos-photo-upload h3 { margin: 0 0 var(--space-1); font-size: var(--text-sm); }
+.pos-photo-upload small { color: var(--glass-muted); }
+.pos-photo-upload input { width: 100%; min-width: 0; color: transparent; font-size: 0; }
+.pos-photo-upload input::file-selector-button { width: 100%; padding: .55rem; border: 1px solid var(--glass-edge); border-radius: .6rem; cursor: pointer; color: var(--glass-active-ink); background: var(--glass-active); font-size: .8rem; }
+
+.pos-photo-upload__error { color: var(--color-danger, #c33); }

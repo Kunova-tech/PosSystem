@@ -93,47 +93,55 @@ class CategoryImageStorage implements ApplicationRunner {
         if (s3 != null) s3.close();
     }
 
-    void save(Category category, byte[] bytes) {
+    void save(String key, byte[] bytes) {
         if (s3 == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Category image storage is disabled.");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Catalog image storage is disabled.");
         }
         String contentType = validatedContentType(bytes);
         try {
-            s3.putObject(request -> request.bucket(bucket).key(key(category)).contentType(contentType),
+            s3.putObject(request -> request.bucket(bucket).key(key).contentType(contentType),
                     RequestBody.fromBytes(bytes));
         } catch (SdkException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not save the category image.", exception);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not save the catalog image.", exception);
         }
     }
 
-    SavedImage read(Category category) {
+    void delete(String key) {
+        if (s3 == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Catalog image storage is disabled.");
+        }
+        try {
+            s3.deleteObject(request -> request.bucket(bucket).key(key));
+        } catch (SdkException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not remove the catalog image.", exception);
+        }
+    }
+
+    SavedImage read(String key) {
         if (s3 == null) throw imageNotFound();
-        try (var image = s3.getObject(request -> request.bucket(bucket).key(key(category)))) {
+        try (var image = s3.getObject(request -> request.bucket(bucket).key(key))) {
             byte[] bytes = image.readNBytes(MAX_BYTES + 1);
             String contentType = image.response().contentType();
             if (bytes.length > MAX_BYTES || !("image/jpeg".equals(contentType) || "image/png".equals(contentType))) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Stored category image is invalid.");
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Stored catalog image is invalid.");
             }
             return new SavedImage(bytes, contentType);
         } catch (S3Exception exception) {
             if (exception.statusCode() == 404) throw imageNotFound();
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not read the category image.", exception);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not read the catalog image.", exception);
         } catch (SdkException | IOException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not read the category image.", exception);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not read the catalog image.", exception);
         }
     }
 
-    private static String key(Category category) {
-        return PREFIX + category.id() + "/image";
-    }
 
     private static ResponseStatusException imageNotFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Category image not found.");
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Catalog image not found.");
     }
 
     static String validatedContentType(byte[] bytes) {
         if (bytes.length > MAX_BYTES) {
-            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Category images must be 1 MiB or smaller.");
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Catalog images must be 1 MiB or smaller.");
         }
         try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
             var readers = ImageIO.getImageReaders(input);
@@ -155,7 +163,7 @@ class CategoryImageStorage implements ApplicationRunner {
                 }
             }
         } catch (IOException | IllegalArgumentException exception) {
-            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Invalid category image.", exception);
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Invalid catalog image.", exception);
         }
         throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Use a PNG or JPEG image up to 16 megapixels.");
     }

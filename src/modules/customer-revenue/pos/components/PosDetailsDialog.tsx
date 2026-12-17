@@ -16,11 +16,12 @@ type Props = {
   className?: string
   intro?: ReactNode
   children?: ReactNode
+  footer?: ReactNode
   onClose: () => void
   returnFocusTo?: HTMLElement | null
 }
 
-export function PosDetailsDialog({ title, fields, className, intro, children, onClose, returnFocusTo }: Props) {
+export function PosDetailsDialog({ title, fields, className, intro, children, footer, onClose, returnFocusTo }: Props) {
   const { t } = useTranslation()
   const titleId = useId()
   const dialog = useRef<HTMLElement>(null)
@@ -64,7 +65,7 @@ export function PosDetailsDialog({ title, fields, className, intro, children, on
         </div>)}</dl>
         {children}
       </div>
-      <footer><Button variant="secondary" onClick={onClose}>{t('pos.close')}</Button></footer>
+      <footer>{footer ?? <Button variant="secondary" onClick={onClose}>{t('pos.close')}</Button>}</footer>
     </section>
   </div>
 }

@@ -551,7 +551,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
     event.preventDefault()
     const controller = requests.current
     if (saveInProgress.current || orderInProgress.current || deleteInProgress.current || codeGeneration.generating || !controller || controller.signal.aborted) return
-    if (categoryImage && (!['image/png', 'image/jpeg'].includes(categoryImage.type) || categoryImage.size > 1024 * 1024)) {
+    if (categoryImage && (!['image/png', 'image/jpeg'].includes(categoryImage.type) || categoryImage.size > 10_000_000)) {
       setFormError('pos.categoryImageInvalid')
       return
     }
@@ -782,7 +782,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
               : editingId && !removePhoto
               ? <SavedCategoryImage key={editingId} src={categoryImagePath(catalog, editingId)} alt={name} />
               : <div className="pos-category-detail__picture" aria-hidden="true"><IconFolder /></div>}
-            <small id="pos-category-image-formats">JPEG / PNG · 1 MiB · 16 MP</small>
+            <small id="pos-category-image-formats">JPEG / PNG · 1 photo · 10 MB</small>
             <input id="pos-category-image" type="file" accept="image/jpeg,image/png" disabled={saving} aria-describedby="pos-category-image-formats" onChange={event => { const file = event.target.files?.[0]; if (file) { setCategoryImage(file); setRemovePhoto(false); setFormError('') } event.target.value = '' }} />
             {categoryImage && <small>{categoryImage.name}</small>}
             {pendingImageCategoryId && formError && <span className="pos-photo-upload__error" role="alert">{t(formError)}</span>}

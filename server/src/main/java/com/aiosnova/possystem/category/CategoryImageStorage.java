@@ -28,8 +28,7 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 @Profile("database")
 class CategoryImageStorage implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(CategoryImageStorage.class);
-    static final int MAX_BYTES = 1024 * 1024;
-    private static final long MAX_PIXELS = 16_000_000;
+    static final int MAX_BYTES = 10_000_000;
     private static final String PREFIX = "possystem/categories/";
     private final String bucket;
     private final boolean customEndpoint;
@@ -141,7 +140,7 @@ class CategoryImageStorage implements ApplicationRunner {
 
     static String validatedContentType(byte[] bytes) {
         if (bytes.length > MAX_BYTES) {
-            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Catalog images must be 1 MiB or smaller.");
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Catalog images must be 10 MB or smaller.");
         }
         try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
             var readers = ImageIO.getImageReaders(input);
@@ -154,8 +153,11 @@ class CategoryImageStorage implements ApplicationRunner {
                         case "png" -> "image/png";
                         default -> null;
                     };
-                    if (mediaType != null && (long) reader.getWidth(0) * reader.getHeight(0) <= MAX_PIXELS) {
-                        reader.read(0);
+                    if (mediaType != null) {
+                        var parameters = reader.getDefaultReadParam();
+                        int sample = Math.max(1, (int) Math.ceil(Math.max(reader.getWidth(0), reader.getHeight(0)) / 2048.0));
+                        parameters.setSourceSubsampling(sample, sample, 0, 0);
+                        reader.read(0, parameters);
                         return mediaType;
                     }
                 } finally {
@@ -165,7 +167,7 @@ class CategoryImageStorage implements ApplicationRunner {
         } catch (IOException | IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Invalid catalog image.", exception);
         }
-        throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Use a PNG or JPEG image up to 16 megapixels.");
+        throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Use a PNG or JPEG image up to 10 MB.");
     }
 
     record SavedImage(byte[] bytes, String contentType) {}

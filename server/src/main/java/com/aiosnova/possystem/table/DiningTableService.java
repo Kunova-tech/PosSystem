@@ -44,7 +44,11 @@ public class DiningTableService {
                 }, key);
                 id = key.getKey().longValue();
             } else {
-                find(catalogId, id);
+                var current = find(catalogId, id);
+                if ("INACTIVE".equals(current.status())
+                        && (!current.name().equals(name) || current.seats() != request.seats())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Activate the table before editing its details.");
+                }
                 jdbc.update("UPDATE dining_tables SET name = ?, seats = ?, status = ? WHERE catalog_id = ? AND id = ?",
                         name, request.seats(), request.status(), catalogId, id);
             }
@@ -54,7 +58,9 @@ public class DiningTableService {
         return find(catalogId, id);
     }
     public void delete(Long catalogId, Long id) {
-        if (jdbc.update("DELETE FROM dining_tables WHERE catalog_id = ? AND id = ?", catalogId, id) == 0)
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Table not found.");
+        if (jdbc.update("DELETE FROM dining_tables WHERE catalog_id = ? AND id = ? AND status = 'INACTIVE'", catalogId, id) == 0) {
+            find(catalogId, id);
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only inactive tables can be deleted.");
+        }
     }
 }

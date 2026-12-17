@@ -74,7 +74,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
   const [preview, setPreview] = useState<string>()
   const [photoUploadFailed, setPhotoUploadFailed] = useState(false)
   const [photoVersions, setPhotoVersions] = useState<Record<number, number>>({})
-  const invalidPhoto = photo && (!['image/jpeg', 'image/png'].includes(photo.type) || !photo.size || photo.size > 1024 * 1024)
+  const invalidPhoto = photo && (!['image/jpeg', 'image/png'].includes(photo.type) || !photo.size || photo.size > 10_000_000)
   useEffect(() => {
     if (!dialogOpen) {
       setPhoto(null)
@@ -601,7 +601,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
               <h3 id="pos-item-photo-title"><label htmlFor="pos-item-image">{t('pos.itemImage')}</label></h3>
               <ItemPhoto large src={preview ?? (editingItem && !removePhoto ? photoUrl(editingItem.id) : undefined)} />
               {photoUploadFailed && <span role="alert">{t(removePhoto ? 'pos.imageRemoveFailed' : 'pos.itemImageFailed')}</span>}
-              <small id="pos-item-formats">JPEG / PNG · 1 MiB · 16 MP</small>
+              <small id="pos-item-formats">JPEG / PNG · 1 photo · 10 MB</small>
               <input id="pos-item-image" type="file" accept="image/jpeg,image/png" disabled={saving} aria-describedby="pos-item-formats"
                 onChange={event => { if (event.target.files?.[0]) { setPhoto(event.target.files[0]); setRemovePhoto(false); setPhotoUploadFailed(false) } event.target.value = '' }} />
               {photo && <small>{photo.name}</small>}

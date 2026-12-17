@@ -97,7 +97,7 @@ The AWS SDK uses the EC2 instance role. Grant it `s3:PutObject`, `s3:DeleteObjec
 Leaving the bucket setting empty disables initialization. A configured bucket
 in AWS that cannot be reached or written causes startup to fail.
 
-Category and item forms accept optional JPEG or PNG images up to 1 MiB and 16 megapixels.
+Category and item forms accept optional JPEG or PNG images up to 10 MB.
 The same company and group catalog URLs support GET, PUT and DELETE on
 `/categories/{categoryId}/image`. The item endpoint is `/items/{itemId}/image`. Each record has one private object at
 `possystem/categories/{categoryId}/image` or `possystem/items/{encodedItemCode}/photo-{itemId}`. Existing item photos remain readable at their saved keys, including the previous ID-based layout. The application serves the image from S3 through the backend.

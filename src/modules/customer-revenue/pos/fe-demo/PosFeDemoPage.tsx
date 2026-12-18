@@ -1,10 +1,12 @@
+import { useCompanyStore } from '@/stores/companyStore'
 import { ScrollArea } from '@/components/ui/ScrollArea'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { fetchItems, itemImagePath } from '../services/itemService'
 import { fetchTables, type DiningTable } from '../services/tableService'
 import { categoryImagePath, fetchCategories } from '../services/categoryService'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
+import { usePosLayout } from '../services/posLayout'
 import './PosFeDemoPage.css'
 
 type Dish = { id: string; name: string; category: string; price: number; description: string; photo: string }
@@ -33,6 +35,11 @@ export function PosFeDemoPage({ back }: { back?: ReactNode }) {
 }
 
 function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?: ReactNode }) {
+  const restaurantName = useCompanyStore(state => catalog.type === 'company'
+    ? state.companies.find(company => company.value === catalog.id)?.label
+    : state.groups.find(group => group.id.replace(/^group-/, '') === catalog.id)?.name)
+  const layout = usePosLayout(catalog)
+  const [page, setPage] = useState(0)
   const [tables, setTables] = useState<DiningTable[]>([])
   const [menu, setMenu] = useState<Dish[]>([])
   const [categories, setCategories] = useState([{ id: '', name: 'All dishes' }])
@@ -78,6 +85,10 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
     && `${dish.name} ${dish.description}`.toLowerCase().includes(query),
   )
 
+  useEffect(() => { setPage(0) }, [category, search, layout.columns, layout.rows])
+  const pageCount = Math.max(1, Math.ceil(dishes.length / ((layout.columns * layout.rows))))
+  const currentPage = Math.min(page, pageCount - 1)
+
   function updateOrder(update: (current: TableOrder) => TableOrder) {
     setOrders((current) => ({ ...current, [table]: update(current[table] ?? emptyOrder) }))
   }
@@ -111,25 +122,13 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
         <div className="waiter-demo__identity">
           {back}
           <span className="waiter-demo__logo" aria-hidden="true">♨</span>
-          <div><strong>Ember Hotpot</strong><span>Waiter ordering</span></div>
+          <div><strong>{restaurantName || '—'}</strong><span>Waiter ordering</span></div>
         </div>
-        <select className="waiter-demo__table-select" aria-label="Select table" value={table} onChange={(event) => {
-          setTable(event.target.value)
-          setAnnouncement('')
-        }}>
-          {!tables.length && <option value="">No active tables</option>}
-          {tables.map((row) => {
-            const number = String(row.id)
-            const tableOrder = orders[number]
-            const hasDraft = Boolean(tableOrder && Object.keys(tableOrder.draft.quantities).length > 0)
-            const status = hasDraft ? 'Draft' : tableOrder?.sent.length ? 'Ordered' : 'Open'
-            return <option key={number} value={number}>{row.name} · {status}</option>
-          })}
-        </select>
+
       </header>
 
-      <main className="waiter-demo__workspace">
-        <section className="waiter-demo__menu" aria-labelledby="waiter-menu-heading">
+      <main className="waiter-demo__workspace" data-category-position={layout.categoryPosition} data-category-display={layout.categoryDisplay} data-total-side={layout.side} data-display={layout.display} data-descriptions={layout.descriptions} style={{ '--pos-columns': layout.columns, '--pos-rows': layout.rows } as CSSProperties}>
+        <section className="waiter-demo__menu" aria-label="Menu">
           <div className="waiter-demo__menu-head">
             {/* <div><h1 id="waiter-menu-heading">Menu</h1><p>Taking an order for {tableName}</p></div> */}
             <input type="search" aria-label="Search dishes" placeholder="Search dishes…" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -142,28 +141,40 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
               </button>
             ))}
           </div>
-          <ScrollArea className="waiter-demo__menu-scroll" role="region" aria-label="Dishes" tabIndex={0}>
+          <div className="waiter-demo__menu-scroll" role="region" aria-label="Dishes">
             <div className="waiter-demo__dishes">
-              {dishes.map((dish) => (
+              {dishes.slice(currentPage * (layout.columns * layout.rows), (currentPage + 1) * (layout.columns * layout.rows)).map((dish) => (
                 <button className="waiter-demo__dish" key={dish.id} type="button" disabled={!table || loading || error} onClick={() => changeQuantity(dish.id, 1)} aria-label={`Add ${dish.name}, ${money(dish.price)}`}>
                   <DishPhoto src={dish.photo} />
                   <span className="waiter-demo__dish-info">
                     <strong>{dish.name}</strong>
-                    <span className="waiter-demo__muted">{dish.description}</span>
                     <span className="waiter-demo__dish-bottom">{money(dish.price)}<span aria-hidden="true">+</span></span>
                   </span>
                 </button>
               ))}
             </div>
+            {pageCount > 1 && <nav className="waiter-demo__pagination" aria-label="Item pages"><button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>←</button><span>{currentPage + 1} / {pageCount}</span><button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>→</button></nav>}
             {loading && <p role="status">Loading menu…</p>}
             {error && <p role="alert">Could not load the menu. <button onClick={() => setReload(value => value + 1)}>Retry</button></p>}
             {!loading && !error && dishes.length === 0 && <p className="waiter-demo__muted">No matching dishes.</p>}
-          </ScrollArea>
+          </div>
         </section>
 
         <aside className="waiter-demo__order" aria-labelledby="waiter-order-heading">
           <div className="waiter-demo__order-head">
-            <div><h2 id="waiter-order-heading">{tableName}</h2><p>Current order</p></div>
+            <div className="waiter-demo__table-heading"><h2 id="waiter-order-heading"><select className="waiter-demo__table-select waiter-demo__table-select--order" aria-label="Select table" disabled={!tables.length || loading || error} value={table} onChange={(event) => {
+          setTable(event.target.value)
+          setAnnouncement('')
+        }}>
+          {!tables.length && <option value="">No active tables</option>}
+          {tables.map((row) => {
+            const number = String(row.id)
+            const tableOrder = orders[number]
+            const hasDraft = Boolean(tableOrder && Object.keys(tableOrder.draft.quantities).length > 0)
+            const status = hasDraft ? 'Draft' : tableOrder?.sent.length ? 'Ordered' : 'Open'
+            return <option key={number} value={number}>{row.name} · {status}</option>
+          })}
+        </select></h2><p>Current order</p></div>
             <span className="waiter-demo__count">{count} {count === 1 ? 'portion' : 'portions'}</span>
           </div>
           <ScrollArea className="waiter-demo__order-content" role="region" aria-label="Order details" tabIndex={0}>
@@ -187,13 +198,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                 })}
               </ul>
             )}
-            <label className="waiter-demo__note">
-              Kitchen note
-              <textarea rows={2} maxLength={250} value={order.draft.note} placeholder="e.g. Serve the broth first" onChange={(event) => {
-                const note = event.target.value
-                updateOrder((current) => ({ ...current, draft: { ...current.draft, note } }))
-              }} />
-            </label>
+
             {order.sent.length > 0 && (
               <section className="waiter-demo__sent" aria-label="Sent orders">
                 <h3>Sent to kitchen</h3>
@@ -210,6 +215,13 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
             )}
           </ScrollArea>
           <div className="waiter-demo__order-footer">
+            <label className="waiter-demo__note">
+              Kitchen note
+              <textarea rows={2} maxLength={250} value={order.draft.note} placeholder="e.g. Serve the broth first" onChange={(event) => {
+                const note = event.target.value
+                updateOrder((current) => ({ ...current, draft: { ...current.draft, note } }))
+              }} />
+            </label>
             <p className="waiter-demo__notice" role="status">{announcement}</p>
             <div><span>Draft subtotal</span><strong>{money(total)}</strong></div>
             <button type="button" disabled={count === 0 || !table || loading || error} onClick={sendOrder}>Send to kitchen <span aria-hidden="true">→</span></button>

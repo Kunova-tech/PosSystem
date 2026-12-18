@@ -2,7 +2,7 @@ export const pos: Record<string, string> = {
   "pos.developerMode": "开发者模式",
   "pos.cloneItem": "复制商品",
   "pos.cloneItemName": "复制 {{name}}",
-  "pos.floorManagement": "桌台管理",
+  "pos.floorManagement": "管理",
   "pos.tables": "桌台",
   "pos.addTable": "新增桌台",
   "pos.viewTable": "查看",

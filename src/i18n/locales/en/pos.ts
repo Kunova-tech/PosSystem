@@ -2,7 +2,7 @@ export const pos: Record<string, string> = {
   "pos.developerMode": "Developer mode",
   "pos.cloneItem": "Clone item",
   "pos.cloneItemName": "Clone {{name}}",
-  "pos.floorManagement": "Floor Management",
+  "pos.floorManagement": "Management",
   "pos.tables": "Tables",
   "pos.addTable": "Add table",
   "pos.viewTable": "View",

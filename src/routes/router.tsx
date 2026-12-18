@@ -18,6 +18,7 @@ import { IdentityAccessRoute } from '@/modules/core/identity/IdentityAccessRoute
 import { RolesAndAccessPage } from '@/modules/core/identity/pages/RolesAndAccessPage'
 import { ActivityPage } from '@/modules/core/identity/pages/ActivityPage'
 import { CategoriesPage } from '@/modules/customer-revenue/pos/pages/CategoriesPage'
+import { PosLayoutPage } from '@/modules/customer-revenue/pos/pages/PosLayoutPage'
 import { TablesPage } from '@/modules/customer-revenue/pos/pages/TablesPage'
 import { ItemsPage } from '@/modules/customer-revenue/pos/pages/ItemsPage'
 import { posFeDemoLink } from '@/navigation/sidebarNav'
@@ -70,7 +71,9 @@ export function AppRouter() {
             <Route path="/mfa/setup" element={<MfaSetupPage />} />
             <Route path="/overview/dashboard/executive-dashboard" element={<ModulePlaceholderPage />} />
             <Route path="/customer-revenue/pos/categories" element={<CategoriesPage />} />
-            <Route path="/customer-revenue/floor-management/tables" element={<TablesPage />} />
+            <Route path="/customer-revenue/floor-management/tables" element={<Navigate to="/customer-revenue/management/tables" replace />} />
+            <Route path="/customer-revenue/management/tables" element={<TablesPage />} />
+            <Route path="/customer-revenue/management/pos-layout" element={<PosLayoutPage />} />
             <Route path="/customer-revenue/pos/items" element={<ItemsPage />} />
 
             <Route element={<IdentityAccessRoute />}>

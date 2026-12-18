@@ -29,6 +29,15 @@ public class ItemClassOptionRepository {
                 """, new DataClassRowMapper<>(ItemClassOption.class), catalogId, classId);
     }
 
+    public List<SelectableItem> findSelectableItems(Long catalogId) {
+        return jdbc.query("""
+                SELECT id, catalog_id, code, name FROM items
+                WHERE catalog_id = ? AND status = 'ACTIVE' AND deleted_at IS NULL
+                  AND product_mode = 'ITEM'
+                ORDER BY code, id
+                """, new DataClassRowMapper<>(SelectableItem.class), catalogId);
+    }
+
     public int countSelectableItems(Long catalogId, Set<Long> ids) {
         return namedJdbc.queryForObject("""
                 SELECT COUNT(*) FROM items

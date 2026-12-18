@@ -34,6 +34,11 @@ public class GroupItemClassController {
         return service.findAll(catalogId(groupId));
     }
 
+    @GetMapping("/selectable-items")
+    public List<SelectableItem> findSelectableItems(@PathVariable Long groupId) {
+        return service.findSelectableItems(catalogId(groupId));
+    }
+
     @GetMapping("/{id}")
     public ItemClassResponse findById(@PathVariable Long groupId, @PathVariable Long id) {
         return service.findById(catalogId(groupId), id);

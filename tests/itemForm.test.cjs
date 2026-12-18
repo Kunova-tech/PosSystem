@@ -17,6 +17,102 @@ function draft() {
   return value
 }
 
+const topping = { id: 4, classType: 'ITEM', name: 'Topping', status: 'ACTIVE' }
+const sugar = { id: 5, classType: 'REMARK', name: 'Sugar', status: 'ACTIVE' }
+const groups = new Map([[4, topping], [5, sugar]])
+
+test('assignment defaults, inactive classes and duplicate clicks', () => {
+  const value = draft()
+  assert.equal(value.productMode, 'ITEM')
+  value.classAssignments = form.addAssignment(value, topping)
+  assert.equal(form.addAssignment(value, topping), value.classAssignments)
+  assert.equal(form.addAssignment(value, { ...sugar, status: 'INACTIVE' }), value.classAssignments)
+  value.classAssignments[0].maxSelection = '3'
+  value.classAssignments = form.addAssignment(value, sugar)
+  const rows = form.buildItemRequest(value, groups).classAssignments
+  assert.deepEqual(JSON.parse(JSON.stringify(rows[0])), {
+    classId: 4, minSelection: 0, maxSelection: 3, displayOrder: 1, pricingMode: 'ADDITIONAL_PRICE',
+  })
+  assert.equal(rows[1].displayOrder, 2)
+  assert.throws(() => form.buildItemRequest(value, new Map()), /invalidAssignment/)
+  value.classAssignments.push(value.classAssignments[0])
+  assert.throws(() => form.buildItemRequest(value, groups), /invalidAssignment/)
+})
+
+test('rejects missing, fractional, negative and overflowing selection counts', () => {
+  const value = draft()
+  const [row] = form.addAssignment(value, topping)
+  for (const change of [{ minSelection: '-1' }, { minSelection: '2' }, { maxSelection: '0' }, { maxSelection: '' },
+    { maxSelection: '2147483648' }, { maxSelection: '1.5' }, { minSelection: '1e2' }]) {
+    value.classAssignments = [{ ...row, ...change }]
+    assert.throws(() => form.buildItemRequest(value, groups), /assignmentRange/)
+  }
+  value.classAssignments = [{ ...row, minSelection: '1', maxSelection: '2147483647' }]
+  assert.equal(form.buildItemRequest(value, groups).classAssignments[0].maxSelection, 2147483647)
+})
+
+test('assignment positions replace duplicate order values and follow the class through reorders and removals', () => {
+  const original = form.buildItemRequest(draft())
+  original.classAssignments = [
+    { classId: 4, minSelection: 0, maxSelection: 3, pricingMode: 'ADDITIONAL_PRICE', displayOrder: 2 },
+    { classId: 5, minSelection: 1, maxSelection: 1, pricingMode: 'INCLUDED', displayOrder: 2 },
+  ]
+  const edit = form.itemToDraft(original)
+  const save = () => form.itemUpdateBody(form.buildItemRequest(edit, groups), original)
+  assert.equal(save().classAssignments[0].displayOrder, 1)
+  edit.classAssignments.reverse()
+  const saved = save()
+  assert.equal(saved.classAssignments[0].classId, 5)
+  assert.equal(saved.classAssignments[0].pricingMode, 'INCLUDED')
+  assert.equal(saved.classAssignments[1].displayOrder, 2)
+  assert.equal(saved.classAssignments[1].maxSelection, 3)
+  edit.classAssignments.shift()
+  assert.equal(save().classAssignments[0].displayOrder, 1)
+  assert.equal(original.classAssignments[0].displayOrder, 2)
+})
+
+test('chooser uses exactly one item source, zeroes all parent prices and preserves unsaved amounts', () => {
+  const value = draft()
+  value.prices.push({ ...value.prices[0], priceName: 'Member', amount: '8.50', isDefault: false })
+  value.productMode = 'CHOOSER'
+  value.classAssignments = form.addAssignment(value, sugar)
+  assert.throws(() => form.buildItemRequest(value, groups), /chooserRule/)
+  value.classAssignments = form.addAssignment(value, topping)
+  const body = form.buildItemRequest(value, groups)
+  assert.equal(body.classAssignments[1].pricingMode, 'ITEM_PRICE')
+  assert.equal(body.classAssignments[1].minSelection, 1)
+  assert.ok(body.prices.every(price => price.sellingPrice === 0))
+  const [remark, item] = value.classAssignments
+  value.classAssignments = [{ ...remark, minSelection: '1', pricingMode: 'ITEM_PRICE' }]
+  assert.throws(() => form.buildItemRequest(value, groups), /chooserRule/)
+  value.classAssignments = [{ ...item, maxSelection: '2' }]
+  assert.throws(() => form.buildItemRequest(value, groups), /chooserRule/)
+  value.classAssignments = [item, { ...item, classId: 6 }]
+  assert.throws(() => form.buildItemRequest(value), /chooserRule/)
+  value.productMode = 'COMBO'
+  assert.throws(() => form.buildItemRequest(value), /itemPriceOnlyChooser/)
+  value.classAssignments = []
+  assert.equal(form.buildItemRequest(value).prices[1].sellingPrice, 8.5)
+})
+
+test('editing a class, status-only updates and explicitly clearing a class have different payloads', () => {
+  const value = draft()
+  value.classAssignments = form.addAssignment(value, topping)
+  const original = form.buildItemRequest(value, groups)
+  Object.assign(original.classAssignments[0], { id: 88, required: false, catalogId: 1, itemId: 2 })
+  const edit = form.itemToDraft(original)
+  edit.status = 'INACTIVE'
+  const save = () => form.itemUpdateBody(form.buildItemRequest(edit, groups), original)
+  assert.equal('classAssignments' in save(), false)
+  assert.equal('productMode' in save(), false)
+  edit.classAssignments[0].pricingMode = 'INCLUDED'
+  assert.equal(save().classAssignments[0].pricingMode, 'INCLUDED')
+  assert.equal('required' in save().classAssignments[0], false)
+  assert.equal('id' in save().classAssignments[0], false)
+  edit.classAssignments = []
+  assert.equal(save().classAssignments.length, 0)
+})
+
 test('item quantity accepts zero, fractional counts and the decimal upper boundary', () => {
   for (const [input, expected] of [['0', '0.000'], ['25', '25.000'], ['.125', '0.125'], ['0001.5', '1.500'], ['99999999999.999', '99999999999.999']]) {
     assert.equal(form.normalizeItemQuantity(input), expected)

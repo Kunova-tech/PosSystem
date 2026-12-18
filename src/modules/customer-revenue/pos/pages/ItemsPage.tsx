@@ -13,6 +13,8 @@ import { TextField } from '@/components/ui/TextField'
 import { SearchField } from '@/components/ui/SearchField'
 import { IconCopy, IconPlus, IconPencil, IconTrash, IconX, IconEye } from '@/components/icons/Icons'
 import { PosDetailsDialog } from '../components/PosDetailsDialog'
+import { AssignmentDetails, ItemClassAssignments, productLabels } from '../components/ItemClassAssignments'
+import { fetchItemClasses, type ItemClass } from '../services/itemClassService'
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import { ApiError } from '@/services/httpClient'
@@ -20,7 +22,7 @@ import { useCodeGeneration } from '../hooks/useCodeGeneration'
 import { generateItemCode, itemCodeExample } from '../services/codeGenerationService'
 import { fetchCategories, type CategoryResponse } from '../services/categoryService'
 import { itemImagePath, saveItemImage, removeItemImage, createItem, deleteItem, fetchItem, fetchItems, updateItem, type ItemResponse } from '../services/itemService'
-import { buildItemRequest, ItemFormError, itemToDraft, newItemDraft, normalizeItemQuantity, type ItemDraft, type PriceDraft } from '../services/itemForm'
+import { buildItemRequest, ItemFormError, itemToDraft, itemUpdateBody, newItemDraft, normalizeItemQuantity, type ItemDraft, type PriceDraft } from '../services/itemForm'
 import './ItemsPage.css'
 import './PosDirectory.css'
 
@@ -65,7 +67,29 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
   const [viewingItem, setViewingItem] = useState<ItemResponse | null>(null)
   const [editingItem, setEditingItem] = useState<ItemResponse | null>(null)
   const [draft, setDraft] = useState<ItemDraft>(() => newItemDraft(t('pos.regularPriceName')))
+  const [classLookup, setClassLookup] = useState<Map<number, ItemClass> | null>(null)
+  const [classFailed, setClassFailed] = useState(false)
+  const [classRetry, setClassRetry] = useState(0)
+  const needsClasses = dialogOpen || !!viewingItem?.classAssignments.length
+  useEffect(() => {
+    setClassLookup(null)
+    setClassFailed(false)
+    if (!needsClasses) return
+    const controller = new AbortController()
+    fetchItemClasses(catalog, controller.signal)
+      .then(rows => { if (!controller.signal.aborted) setClassLookup(new Map(rows.map(row => [row.id, row]))) })
+      .catch(() => { if (!controller.signal.aborted) setClassFailed(true) })
+    return () => controller.abort()
+  }, [catalog, needsClasses, classRetry])
+  const lookup = {
+    classes: classLookup ?? new Map<number, ItemClass>(), loading: !classLookup && !classFailed,
+    failed: classFailed, retry: () => setClassRetry(value => value + 1),
+  }
+  const waitingForClasses = !classLookup && (!!draft.classAssignments.length || !!editingItem?.classAssignments.length)
   const [formError, setFormError] = useState('')
+  useEffect(() => {
+    if (formError) dialogRef.current?.querySelector('.pos-items__error')?.scrollIntoView({ block: 'nearest' })
+  }, [formError])
   const [formErrorValues, setFormErrorValues] = useState<Record<string, string | number>>({})
   const [validationAttempted, setValidationAttempted] = useState(false)
   const [conflictingCode, setConflictingCode] = useState('')
@@ -200,7 +224,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     for (const price of draft.prices) {
       if (!price.priceName.trim()) errors[`name-${price.key}`] = t('pos.priceNameIsRequired')
       else if (priceNames.filter(name => name === price.priceName.trim().toLowerCase()).length > 1) errors[`name-${price.key}`] = t('pos.priceNameIsAlreadyUsedInThisItem')
-      if (!price.amount.trim()) errors[`amount-${price.key}`] = t('pos.sellingPriceIsRequired')
+      if (draft.productMode !== 'CHOOSER' && !price.amount.trim()) errors[`amount-${price.key}`] = t('pos.sellingPriceIsRequired')
     }
     return errors
   }
@@ -353,7 +377,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     event.preventDefault()
     const controller = requests.current
     if (writeBusy.current || requiresRefresh || codeGeneration.generating || !controller || controller.signal.aborted) return
-    if (invalidPhoto) return
+    if (invalidPhoto || waitingForClasses) return
     codeGeneration.clearError()
     setValidationAttempted(true)
     const errors = getFieldErrors()
@@ -367,7 +391,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     }
     let body
     try {
-      body = buildItemRequest(draft)
+      body = buildItemRequest(draft, lookup.classes)
       if (body.categoryId !== null && !categoryById.has(body.categoryId)) throw new Error('pos.selectACategoryFromThisCompany')
       const existingIds = new Set(editingItem?.prices.map(price => price.id) ?? [])
       if (body.prices.some(price => price.id !== null && !existingIds.has(price.id))) throw new Error('pos.couldNotVerifyThisPriceListReopenTheItem')
@@ -381,7 +405,9 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     setFormError('')
     try {
       const { status: _status, expectedItemQuantity: _expectedItemQuantity, ...createBody } = body
-      const saved = editingItem ? await updateItem(catalog, String(editingItem.id), body, controller.signal) : await createItem(catalog, createBody, controller.signal)
+      const saved = editingItem
+        ? await updateItem(catalog, String(editingItem.id), itemUpdateBody(body, editingItem), controller.signal)
+        : await createItem(catalog, createBody, controller.signal)
       if (controller.signal.aborted) return
       setValidationAttempted(false)
       setConflictingCode('')
@@ -429,12 +455,14 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
           } else if (body.categoryId !== null && (!selectedCategory
             || (selectedCategory.status !== 'ACTIVE' && body.categoryId !== editingItem?.categoryId))) {
             setFormError('')
+          } else if (body.classAssignments.length || (editingItem && (editingItem.productMode !== body.productMode || editingItem.status !== body.status))) {
+            setFormError('pos.assignmentConflict')
           } else setFormError('pos.thisItemConflictsWithExistingDataItsCodeMayBeReservedByADeletedItemOrItsCategoryOrPricesChanged')
         } catch {
           if (!controller.signal.aborted) setFormError('pos.couldNotCheckTheConflictingItemCloseAndRefreshTheList')
         }
       } else if (error instanceof ApiError && error.status === 400) {
-        setFormError('pos.checkTheItemFieldsQuantityPriceNamesAndDefaultPrice')
+        setFormError(body.classAssignments.length ? 'pos.invalidAssignment' : 'pos.checkTheItemFieldsQuantityPriceNamesAndDefaultPrice')
       } else {
         setRequiresRefresh(true)
         setFormError('pos.couldNotConfirmTheSaveCloseAndRefreshTheListBeforeTryingAgain')
@@ -455,16 +483,17 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     try {
       const latest = await fetchItem(catalog, String(itemId), controller.signal)
       if (controller.signal.aborted) return
-      const body = buildItemRequest(itemToDraft(latest))
+      const { productMode: _mode, classAssignments: _assignments, ...body } = buildItemRequest(itemToDraft(latest))
       body.status = latest.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
       attemptedSave = true
       const saved = await updateItem(catalog, String(itemId), body, controller.signal)
       if (controller.signal.aborted) return
       setItems(current => current.map(item => item.id === saved.id ? saved : item))
       setMessage('pos.itemStatusUpdated')
-    } catch {
+    } catch (error) {
       if (controller.signal.aborted) return
-      setActionError('pos.couldNotConfirmTheStatusChangeRefreshTheListBeforeTryingAgain')
+      setActionError(error instanceof ApiError && error.status === 409
+        ? 'pos.assignmentStatusConflict' : 'pos.couldNotConfirmTheStatusChangeRefreshTheListBeforeTryingAgain')
       if (attemptedSave) setRequiresRefresh(true)
     } finally {
       writeBusy.current = false
@@ -501,7 +530,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       if (controller.signal.aborted) return
       setRequiresRefresh(true)
       setDeleteError(error instanceof ApiError && error.status === 409
-        ? 'pos.theItemMayNowBeActiveCancelAndRefreshBeforeTryingAgain'
+        ? 'pos.assignmentDeleteConflict'
         : error instanceof ApiError && error.status === 404
           ? 'pos.theItemOrCompanyIsNoLongerAvailableCancelAndRefreshTheList'
           : 'pos.couldNotConfirmDeletionCancelAndRefreshBeforeTryingAgain')
@@ -576,6 +605,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       { label: t('pos.category'), value: viewingItem.categoryId === null ? t('pos.none') : categoryById.get(viewingItem.categoryId)?.name ?? t('pos.unavailableCategory') },
       { label: t('pos.itemQuantity'), value: viewingItem.itemQuantity.toLocaleString(undefined, { maximumFractionDigits: 3 }) },
       { label: t('pos.uomCode'), value: viewingItem.uomCode },
+      { label: t('pos.productMode'), value: t(productLabels[viewingItem.productMode]) },
       { label: t('pos.barcode'), value: viewingItem.barcode },
       { label: t('pos.kitchenQueue'), value: viewingItem.kitchenQueue },
       { label: t('pos.longDescription'), value: viewingItem.longDescription, wide: true },
@@ -589,6 +619,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
         <thead><tr><th scope="col">{t('pos.priceName')}</th><th scope="col">{t('pos.sellingPrice')}</th><th scope="col">{t('pos.default')}</th></tr></thead>
         <tbody>{viewingItem.prices.map(price => <tr key={price.id} className={price.isDefault ? "is-default" : undefined}><td>{price.priceName}</td><td>{price.sellingPrice.toFixed(2)}</td><td>{t(price.isDefault ? 'pos.yes' : 'pos.no')}</td></tr>)}</tbody>
       </table></div></section>
+      <AssignmentDetails item={viewingItem} {...lookup} />
     </PosDetailsDialog> : null}
 
     <ConfirmDialog
@@ -640,19 +671,20 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
               {editingItem ? <div className="pos-items__field"><label htmlFor="pos-item-form-status">{t('pos.status')}</label><SelectField id="pos-item-form-status" label={t('pos.itemStatus')} disabled={saving} value={draft.status} onChange={value => patchDraft({ status: value as ItemDraft['status'] })} options={[{ value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive') }]} /></div> : null}
             </aside>
           </div>
+          <ItemClassAssignments draft={draft} disabled={saving} onChange={patchDraft} {...lookup} />
           <section className="pos-items__prices" aria-labelledby="pos-item-prices-title">
             <header><h3 id="pos-item-prices-title">{t('pos.sellingPrices')}</h3><Button variant="secondary" disabled={saving} onClick={addPrice}><IconPlus /> {t('pos.addPrice')}</Button></header>
             <div className="pos-items__price-head" aria-hidden="true"><span>{t('pos.priceName')}</span><span>{t('pos.sellingPrice')}</span><span>{t('pos.default')}</span><span /></div>
             {draft.prices.map((price, index) => <div className={`pos-items__price-row${price.isDefault ? ' is-default' : ''}`} key={price.key}>
               <div className="pos-items__price-field"><TextField {...fieldProps(`name-${price.key}`, `pos-item-price-${price.key}`)} aria-label={t('pos.priceNameNumber', { number: index + 1 })} required maxLength={50} disabled={saving} value={price.priceName} onChange={event => patchPrice(price.key, { priceName: event.target.value })} placeholder={t('pos.eGRegular')} />{fieldMessage(`name-${price.key}`, `pos-item-price-${price.key}`)}</div>
-              <div className="pos-items__price-field"><TextField {...fieldProps(`amount-${price.key}`, `pos-item-amount-${price.key}`)} type="text" inputMode="decimal" aria-label={t('pos.sellingPriceNumber', { number: index + 1 })} required maxLength={32} disabled={saving} value={price.amount} onChange={event => patchPrice(price.key, { amount: event.target.value })} placeholder="0.00" />{fieldMessage(`amount-${price.key}`, `pos-item-amount-${price.key}`)}</div>
+              <div className="pos-items__price-field"><TextField {...fieldProps(`amount-${price.key}`, `pos-item-amount-${price.key}`)} type="text" inputMode="decimal" aria-label={t('pos.sellingPriceNumber', { number: index + 1 })} required maxLength={32} disabled={saving || draft.productMode === 'CHOOSER'} value={draft.productMode === 'CHOOSER' ? '0.00' : price.amount} onChange={event => patchPrice(price.key, { amount: event.target.value })} placeholder="0.00" />{fieldMessage(`amount-${price.key}`, `pos-item-amount-${price.key}`)}</div>
               <label className="pos-items__default-choice"><input type="radio" name="pos-item-default-price" aria-label={t('pos.defaultPriceNumber', { number: index + 1 })} disabled={saving} checked={price.isDefault} onChange={() => setDraft(current => ({ ...current, prices: current.prices.map(row => ({ ...row, isDefault: row.key === price.key })) }))} /><span className="sr-only">{t('pos.default')}</span></label>
               <IconButton label={t('pos.removePriceNumber', { number: index + 1 })} variant="ghost" className="pos-items__remove-price" disabled={saving || draft.prices.length === 1} onClick={() => removePrice(price.key)}><IconTrash /></IconButton>
             </div>)}
           </section>
           {formError ? <div className="pos-items__error pos-list-recovery" role="alert"><span>{t(formError, formErrorValues)}</span>{formNeedsReload ? <Button variant="secondary" disabled={saving} onClick={reloadList}>{t('pos.reloadList')}</Button> : null}</div> : null}
         </form>
-        <footer className="pos-items__dialog-actions"><Button variant="secondary" disabled={saving} onClick={closeDialog}>{t(photoUploadFailed ? 'pos.close' : 'pos.cancel')}</Button><Button type="submit" form="pos-item-form" disabled={saving || !!invalidPhoto || requiresRefresh || codeGeneration.generating}>{saving ? t('pos.saving') : t('pos.saveItem')}</Button></footer>
+        <footer className="pos-items__dialog-actions"><Button variant="secondary" disabled={saving} onClick={closeDialog}>{t(photoUploadFailed ? 'pos.close' : 'pos.cancel')}</Button><Button type="submit" form="pos-item-form" disabled={saving || waitingForClasses || !!invalidPhoto || requiresRefresh || codeGeneration.generating}>{saving ? t('pos.saving') : t('pos.saveItem')}</Button></footer>
       </section>
     </div> : null}
   </main>

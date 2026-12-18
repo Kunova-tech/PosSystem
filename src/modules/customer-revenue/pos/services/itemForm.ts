@@ -1,4 +1,12 @@
-import type { ItemResponse, ItemStatus, UpdateItemRequest } from './itemService'
+import type { AssignmentRequest, CreateItemRequest, ItemResponse, ItemStatus, ProductMode, UpdateItemRequest } from './itemService'
+import type { ItemClass } from './itemClassService'
+
+export type AssignmentDraft = {
+  classId: number
+  minSelection: string
+  maxSelection: string
+  pricingMode: AssignmentRequest['pricingMode']
+}
 
 export type PriceDraft = { key: string; id: number | null; priceName: string; amount: string; isDefault: boolean }
 export type ItemDraft = {
@@ -19,6 +27,8 @@ export type ItemDraft = {
   openItem: boolean
   status: ItemStatus
   prices: PriceDraft[]
+  productMode: ProductMode
+  classAssignments: AssignmentDraft[]
 }
 
 /** Validation stays independent of React; the form translates keys in the active locale. */
@@ -56,6 +66,7 @@ export function newItemDraft(defaultPriceName = 'Regular'): ItemDraft {
     code: '', name: '', description: '', longDescription: '', shortDescription: '', kitchenDescription: '', barcode: '',
     uomCode: '', itemQuantity: '0', originalItemQuantity: null, kitchenQueue: '', categoryId: '', weighingItem: false, lotTracking: false, openItem: false, status: 'ACTIVE',
     prices: [{ key: 'new-0', id: null, priceName: defaultPriceName, amount: '', isDefault: true }],
+    productMode: 'ITEM', classAssignments: [],
   }
 }
 
@@ -66,11 +77,71 @@ export function itemToDraft(item: ItemResponse): ItemDraft {
     uomCode: item.uomCode, itemQuantity: String(item.itemQuantity), originalItemQuantity: item.itemQuantity,
     kitchenQueue: item.kitchenQueue ?? '', categoryId: item.categoryId === null ? '' : String(item.categoryId),
     weighingItem: item.weighingItem, lotTracking: item.lotTracking, openItem: item.openItem, status: item.status,
+    productMode: item.productMode,
+    classAssignments: item.classAssignments.map(row => ({
+      classId: row.classId, minSelection: String(row.minSelection), maxSelection: String(row.maxSelection),
+      pricingMode: row.pricingMode,
+    })),
     prices: item.prices.map(price => ({ key: `price-${price.id}`, id: price.id, priceName: price.priceName, amount: price.sellingPrice.toFixed(2), isDefault: price.isDefault })),
   }
 }
 
-export function buildItemRequest(draft: ItemDraft): UpdateItemRequest {
+export function addAssignment(draft: ItemDraft, group: ItemClass): AssignmentDraft[] {
+  const rows = draft.classAssignments
+  if (group.status !== 'ACTIVE' || rows.some(row => row.classId === group.id)) return rows
+  const chooser = draft.productMode === 'CHOOSER' && group.classType === 'ITEM'
+    && !rows.some(row => row.pricingMode === 'ITEM_PRICE')
+  return [...rows, {
+    classId: group.id, minSelection: chooser ? '1' : '0', maxSelection: '1',
+    pricingMode: chooser ? 'ITEM_PRICE' : 'ADDITIONAL_PRICE',
+  }]
+}
+
+function buildAssignments(draft: ItemDraft, classes?: Map<number, ItemClass>): AssignmentRequest[] {
+  const seen = new Set<number>()
+  let itemPrices = 0
+  const rows = draft.classAssignments.map((row, index) => {
+    const group = classes?.get(row.classId)
+    if (!Number.isSafeInteger(row.classId) || row.classId < 1 || seen.has(row.classId) || (classes && !group)) {
+      throw new ItemFormError('pos.invalidAssignment')
+    }
+    seen.add(row.classId)
+    const values = [row.minSelection, row.maxSelection]
+    const [minSelection, maxSelection] = values.map(Number)
+    if (values.some(text => !/^\d+$/.test(text) || Number(text) > 2147483647)
+      || maxSelection < 1 || maxSelection < minSelection) {
+      throw new ItemFormError('pos.assignmentRange', { name: group?.name ?? row.classId })
+    }
+    if (row.pricingMode === 'ITEM_PRICE') {
+      if (minSelection !== 1 || maxSelection !== 1 || group?.classType === 'REMARK') {
+        throw new ItemFormError('pos.chooserRule')
+      }
+      itemPrices++
+    } else if (!['INCLUDED', 'ADDITIONAL_PRICE'].includes(row.pricingMode)) {
+      throw new ItemFormError('pos.invalidAssignment')
+    }
+    return { classId: row.classId, minSelection, maxSelection, displayOrder: index + 1, pricingMode: row.pricingMode }
+  })
+  if (draft.productMode === 'CHOOSER' && itemPrices !== 1) throw new ItemFormError('pos.chooserRule')
+  if (draft.productMode !== 'CHOOSER' && itemPrices) throw new ItemFormError('pos.itemPriceOnlyChooser')
+  return rows
+}
+
+type ItemFormRequest = CreateItemRequest & { status: ItemStatus; expectedItemQuantity?: number }
+
+// A full assignment list replaces the existing links. Omit unchanged configuration on unrelated edits.
+export function itemUpdateBody(body: ItemFormRequest, original: ItemResponse): UpdateItemRequest {
+  const { productMode, classAssignments, ...fields } = body
+  const unchanged = original.classAssignments.length === classAssignments.length && classAssignments.every((row, index) => {
+    const old = original.classAssignments[index]
+    return old.classId === row.classId && old.pricingMode === row.pricingMode && old.displayOrder === row.displayOrder
+      && old.minSelection === row.minSelection && old.maxSelection === row.maxSelection
+  })
+  if (unchanged && productMode === original.productMode) return fields
+  return body
+}
+
+export function buildItemRequest(draft: ItemDraft, classes?: Map<number, ItemClass>): ItemFormRequest {
   const limits = { code: 50, name: 150, description: 150, longDescription: 255, shortDescription: 180, kitchenDescription: 300, barcode: 50, uomCode: 20, kitchenQueue: 50 } as const
   if (!draft.code.trim() || !draft.name.trim() || !draft.description.trim() || !draft.uomCode.trim()) throw new ItemFormError('pos.enterAnItemCodeNameDescriptionAndUOMCode')
   const itemQuantity = normalizeItemQuantity(draft.itemQuantity)
@@ -96,7 +167,7 @@ export function buildItemRequest(draft: ItemDraft): UpdateItemRequest {
       if (!Number.isSafeInteger(price.id) || price.id <= 0 || ids.has(price.id)) throw new ItemFormError('pos.couldNotVerifyThePriceIDsReopenTheItem')
       ids.add(price.id)
     }
-    const amount = normalizeSellingPrice(price.amount)
+    const amount = draft.productMode === 'CHOOSER' ? '0.00' : normalizeSellingPrice(price.amount)
     if (amount === null) throw new ItemFormError('pos.enterPricesFrom000To999999999999WithAtMostTwoDecimalPlaces')
     return { id: price.id, priceName, sellingPrice: Number(amount), isDefault: price.isDefault }
   })
@@ -108,5 +179,6 @@ export function buildItemRequest(draft: ItemDraft): UpdateItemRequest {
     expectedItemQuantity: draft.originalItemQuantity ?? undefined,
     kitchenQueue: optional(draft.kitchenQueue), categoryId: draft.categoryId ? Number(draft.categoryId) : null,
     weighingItem: draft.weighingItem, lotTracking: draft.lotTracking, openItem: draft.openItem, status: draft.status, prices,
+    productMode: draft.productMode, classAssignments: buildAssignments(draft, classes),
   }
 }

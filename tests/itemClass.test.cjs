@@ -1,0 +1,118 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+const ts = require('typescript')
+
+function load(file, dependencies = {}) {
+  const exports = {}
+  const source = fs.readFileSync(path.join(__dirname, '../src/modules/customer-revenue/pos/services', file + '.ts'), 'utf8')
+  vm.runInNewContext(ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, { exports, require: key => dependencies[key] })
+  return exports
+}
+
+const { classToDraft, buildClassRequest, classStatusRequest } = load('itemClassForm', { './itemForm': load('itemForm') })
+const company = { type: 'company', id: '1', catalogId: 101 }
+const group = { type: 'group', id: '1', catalogId: 202 }
+
+function fixture(result) {
+  const calls = []
+  const http = { apiRequest: async (url, options) => { calls.push({ url, ...options }); return result } }
+  const service = load('itemClassService', {
+    '@/services/httpClient': http, './posCatalogService': load('posCatalogService', { '@/services/httpClient': http }),
+  })
+  return { service, calls }
+}
+
+function detail() {
+  return { id: 4, catalogId: 101, code: 'TOP', name: 'Topping', description: null, classType: 'ITEM', status: 'ACTIVE',
+    options: [{ id: 5, catalogId: 101, classId: 4, itemId: 8, remarkText: null, additionalPrice: 2.50,
+      displayOrder: 0, status: 'INACTIVE' }] }
+}
+
+test('status update preserves option identity, price, order and independent status', async () => {
+  const { service, calls } = fixture(detail())
+  const saved = await service.fetchItemClass(company, 4)
+  await service.saveItemClass(company, 4, classStatusRequest(saved, 'INACTIVE'))
+  assert.equal(calls[1].url, '/api/companies/1/item-classes/4')
+  assert.equal(calls[1].method, 'PUT')
+  assert.equal(calls[1].body.status, 'INACTIVE')
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[1].body.options)), [
+    { id: 5, itemId: 8, remarkText: null, displayOrder: 0, additionalPrice: 2.5, status: 'INACTIVE' },
+  ])
+})
+
+test('new remark class sends trimmed text without item, generated IDs or class status', async () => {
+  const result = detail()
+  result.classType = 'REMARK'
+  Object.assign(result.options[0], { itemId: null, remarkText: 'Less' })
+  const draft = classToDraft(result)
+  Object.assign(draft.options[0], { id: null, source: '  Less  ', amount: '0' })
+  const { service, calls } = fixture(result)
+  await service.saveItemClass(company, undefined, buildClassRequest(draft))
+  assert.equal(calls[0].method, 'POST')
+  assert.equal('status' in calls[0].body, false)
+  assert.equal('key' in calls[0].body.options[0], false)
+  assert.equal(calls[0].body.options[0].remarkText, 'Less')
+  assert.equal(calls[0].body.options[0].itemId, null)
+  assert.equal(calls[0].body.options[0].additionalPrice, 0)
+})
+
+test('option order follows the draft without mutating saved IDs, prices or statuses', () => {
+  const original = detail()
+  original.options.push({ ...original.options[0], id: 6, itemId: 9, additionalPrice: 1, status: 'ACTIVE' })
+  const draft = classToDraft(original)
+  draft.options.reverse()
+  const rows = buildClassRequest(draft).options
+  assert.equal(rows[0].id, 6)
+  assert.equal(rows[0].displayOrder, 1)
+  assert.equal(rows[0].additionalPrice, 1)
+  assert.equal(rows[1].displayOrder, 2)
+  assert.equal(rows[1].status, 'INACTIVE')
+  assert.equal(original.options[0].id, 5)
+  draft.options.shift()
+  assert.equal(buildClassRequest(draft).options[0].displayOrder, 1)
+})
+
+test('nonempty distinct options and exact decimal amounts are enforced', () => {
+  const draft = classToDraft(detail())
+  const row = draft.options[0]
+  for (const amount of ['-1', '0.001', '1e3', '', '10000000000']) {
+    assert.throws(() => buildClassRequest({ ...draft, options: [{ ...row, amount }] }), /invalidClassPrice/)
+  }
+  row.amount = '9999999999.99'
+  assert.equal(buildClassRequest(draft).options[0].additionalPrice, 9999999999.99)
+  draft.options.push({ ...row, id: null })
+  assert.throws(() => buildClassRequest(draft), /duplicateClassOption/)
+  draft.classType = 'REMARK'
+  row.source = 'Sugar'
+  draft.options[1].source = ' sugar '
+  assert.throws(() => buildClassRequest(draft), /duplicateClassOption/)
+  row.source = '   '
+  assert.throws(() => buildClassRequest(draft), /invalidClassOption/)
+})
+
+test('rejects mismatched tenant, class, duplicate IDs and invalid price before a full update', async () => {
+  const row = detail()
+  await assert.rejects(fixture(row).service.fetchItemClass(group, 4))
+  await assert.rejects(fixture(row).service.fetchItemClass(company, 5))
+  for (const change of [{ catalogId: 202 }, { classId: 9 }, { additionalPrice: -1 }, { remarkText: 'both' }]) {
+    await assert.rejects(fixture({ ...row, options: [{ ...row.options[0], ...change }] }).service.fetchItemClass(company, 4))
+  }
+  row.options.push(row.options[0])
+  await assert.rejects(fixture(row).service.fetchItemClass(company, 4))
+})
+
+test('company and group use separate option selectors and deletion paths', async () => {
+  const { service, calls } = fixture([{ catalogId: 202, id: 5, code: 'A', name: 'A' }])
+  await service.fetchSelectableItems(group)
+  await assert.rejects(service.fetchSelectableItems(company))
+  await service.deleteItemClass(group, 4)
+  assert.equal(calls[0].url, '/api/groups/1/item-classes/selectable-items')
+  assert.equal(calls[1].url, '/api/companies/1/item-classes/selectable-items')
+  assert.equal(calls[2].url, '/api/groups/1/item-classes/4')
+  assert.equal(calls[2].method, 'DELETE')
+})

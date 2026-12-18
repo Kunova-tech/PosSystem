@@ -89,6 +89,7 @@ const posTabs = [
   ...[
     'Categories',
     'Items',
+    'Item Classes',
     'Orders',
     'Payments',
     'Refunds',

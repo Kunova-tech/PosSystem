@@ -115,9 +115,10 @@ public class ItemRepository {
                     weighing_item,
                     lot_tracking,
                     open_item,
-                    status
+                    status,
+                    product_mode
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """;
 
         KeyHolder keyHolder = new GeneratedKeyHolder();
@@ -143,6 +144,7 @@ public class ItemRepository {
             statement.setBoolean(14, item.lotTracking());
             statement.setBoolean(15, item.openItem());
             statement.setString(16, item.status());
+            statement.setString(17, item.productMode().name());
 
             return statement;
         }, keyHolder);
@@ -174,7 +176,8 @@ public class ItemRepository {
                     weighing_item = ?,
                     lot_tracking = ?,
                     open_item = ?,
-                    status = ?
+                    status = ?,
+                    product_mode = ?
                 WHERE catalog_id = ?
                     AND id = ?
                     AND deleted_at IS NULL
@@ -194,6 +197,7 @@ public class ItemRepository {
                 item.lotTracking(),
                 item.openItem(),
                 item.status(),
+                item.productMode().name(),
                 item.catalogId(),
                 item.id());
     }
@@ -251,6 +255,7 @@ public class ItemRepository {
                 rs.getBoolean("weighing_item"),
                 rs.getBoolean("lot_tracking"),
                 rs.getBoolean("open_item"),
+                ProductMode.valueOf(rs.getString("product_mode")),
                 rs.getString("status"),
                 rs.getObject("created_at", LocalDateTime.class),
                 rs.getObject("updated_at", LocalDateTime.class));

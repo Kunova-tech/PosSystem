@@ -1,0 +1,35 @@
+.pos-assignments {
+  grid-area: assignments;
+  min-width: 0;
+  border-top: 1px solid var(--glass-table-line);
+  padding-top: var(--space-4);
+}
+.pos-assignments__mode, .pos-assignments > header, .pos-assignments__row {
+  display: grid;
+  align-items: center;
+  gap: var(--space-3);
+}
+.pos-assignments__mode { grid-template-columns: minmax(9rem, 30%) 1fr; }
+.pos-assignments > header { grid-template-columns: 1fr minmax(10rem, 35%); margin-block: var(--space-4) var(--space-2); }
+.pos-assignments h3 { margin: 0; font-size: var(--text-md); font-weight: 600; }
+.pos-assignments p, .pos-assignments__name small { color: var(--glass-muted); font-size: var(--text-sm); line-height: 1.5; margin: 0; }
+.pos-assignments [role="alert"] { color: var(--color-danger); }
+.pos-assignments__row {
+  grid-template-columns: 1.75rem minmax(8rem, 1fr) repeat(2, minmax(3.75rem, .36fr)) minmax(10.5rem, 1.15fr) 2rem;
+  gap: .65rem;
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--glass-table-line);
+}
+.pos-assignments__name { display: grid; gap: .2rem; min-width: 0; overflow-wrap: anywhere; font-size: var(--text-sm); }
+.pos-assignments__name span { color: var(--glass-active-ink); font-size: var(--text-xs); }
+.pos-assignments__row > .ui-icon-button-wrap { align-self: end; margin-bottom: .3rem; }
+@media (max-width: 740px) {
+  .pos-assignments__row { grid-template-columns: 1.75rem repeat(2, minmax(0, 1fr)) 2rem; }
+  .pos-assignments__name { grid-column: 2 / 4; }
+  .pos-assignments__row > label { grid-column: span 2; }
+  .pos-assignments__row > .ui-icon-button-wrap { grid-column: 4; grid-row: 1; align-self: center; }
+  .pos-assignments__row > div.pos-items__field { grid-column: 1 / -1; }
+}
+@media (max-width: 520px) {
+  .pos-assignments__mode, .pos-assignments > header { grid-template-columns: minmax(0, 1fr); }
+}

@@ -2,6 +2,21 @@ import { apiRequest } from '@/services/httpClient'
 import { posOwnerPath, type PosCatalogContext } from './posCatalogService'
 
 export type ItemStatus = 'ACTIVE' | 'INACTIVE'
+export type ProductMode = 'ITEM' | 'CHOOSER' | 'COMBO'
+export type PricingMode = 'ADDITIONAL_PRICE' | 'INCLUDED' | 'ITEM_PRICE'
+export type AssignmentRequest = {
+  classId: number
+  minSelection: number
+  maxSelection: number
+  displayOrder: number
+  pricingMode: PricingMode
+}
+export type AssignmentResponse = AssignmentRequest & {
+  id: number
+  itemId: number
+  catalogId: number
+  required: boolean
+}
 
 export type ItemPriceResponse = {
   id: number
@@ -35,6 +50,8 @@ export type ItemResponse = {
   createdAt: string
   updatedAt: string
   prices: ItemPriceResponse[]
+  productMode: ProductMode
+  classAssignments: AssignmentResponse[]
 }
 
 export type ItemPriceRequest = {
@@ -44,10 +61,16 @@ export type ItemPriceRequest = {
   isDefault: boolean
 }
 
-export type CreateItemRequest = Omit<ItemResponse, 'id' | 'catalogId' | 'createdAt' | 'updatedAt' | 'status' | 'prices'> & {
+export type CreateItemRequest = Omit<ItemResponse, 'id' | 'catalogId' | 'createdAt' | 'updatedAt' | 'status' | 'prices' | 'classAssignments'> & {
   prices: ItemPriceRequest[]
+  classAssignments: AssignmentRequest[]
 }
-export type UpdateItemRequest = CreateItemRequest & { status: ItemStatus; expectedItemQuantity?: number }
+export type UpdateItemRequest = Omit<CreateItemRequest, 'productMode' | 'classAssignments'> & {
+  status: ItemStatus
+  expectedItemQuantity?: number
+  productMode?: ProductMode
+  classAssignments?: AssignmentRequest[]
+}
 
 function positiveId(value: number): boolean {
   return Number.isSafeInteger(value) && value > 0
@@ -83,6 +106,25 @@ function assertItem(item: ItemResponse, catalog: PosCatalogContext, itemId?: str
     ids.add(price.id)
   }
   if (item.prices.filter(price => price.isDefault).length !== 1) invalid()
+  if (!['ITEM', 'CHOOSER', 'COMBO'].includes(item.productMode) || !Array.isArray(item.classAssignments)) invalid()
+  const classes = new Set<number>()
+  const assignments = new Set<number>()
+  let itemPrices = 0
+  for (const row of item.classAssignments) {
+    if (!row || !positiveId(row.id) || assignments.has(row.id) || row.catalogId !== catalog.catalogId
+      || row.itemId !== item.id || !positiveId(row.classId) || classes.has(row.classId)
+      || ![row.minSelection, row.maxSelection, row.displayOrder].every(n => Number.isInteger(n) && n >= 0 && n <= 2147483647)
+      || row.maxSelection < 1 || row.maxSelection < row.minSelection || row.required !== (row.minSelection > 0)
+      || !['ITEM_PRICE', 'ADDITIONAL_PRICE', 'INCLUDED'].includes(row.pricingMode)) invalid()
+    if (row.pricingMode === 'ITEM_PRICE') {
+      if (row.minSelection !== 1 || row.maxSelection !== 1) invalid()
+      itemPrices++
+    }
+    classes.add(row.classId)
+    assignments.add(row.id)
+  }
+  if (itemPrices !== (item.productMode === 'CHOOSER' ? 1 : 0)
+    || (item.productMode === 'CHOOSER' && item.prices.some(price => price.sellingPrice !== 0))) invalid()
 }
 
 export async function fetchItems(catalog: PosCatalogContext, signal?: AbortSignal): Promise<ItemResponse[]> {

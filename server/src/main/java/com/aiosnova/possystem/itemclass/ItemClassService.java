@@ -24,11 +24,19 @@ public class ItemClassService {
     private final ItemClassRepository classes;
     private final ItemClassOptionRepository options;
     private final ItemRepository items;
+    private final ItemClassAssignmentService assignments;
 
-    public ItemClassService(ItemClassRepository classes, ItemClassOptionRepository options, ItemRepository items) {
+    public ItemClassService(ItemClassRepository classes, ItemClassOptionRepository options,
+            ItemRepository items, ItemClassAssignmentService assignments) {
         this.classes = classes;
         this.options = options;
         this.items = items;
+        this.assignments = assignments;
+    }
+
+    @Transactional(readOnly = true)
+    public List<SelectableItem> findSelectableItems(Long catalogId) {
+        return options.findSelectableItems(catalogId);
     }
 
     @Transactional(readOnly = true)
@@ -97,6 +105,9 @@ public class ItemClassService {
                     options.update(catalogId, id, option);
                 }
             }
+            boolean addedItem = request.classType() == ItemClassType.ITEM && request.options().stream()
+                    .anyMatch(row -> row.id() == null || sourceChanged(existing.get(row.id()), row));
+            assignments.afterClassUpdate(catalogId, id, addedItem);
             return findById(catalogId, id);
         } catch (DuplicateKeyException exception) {
             throw conflict("The class code or an option already exists.");

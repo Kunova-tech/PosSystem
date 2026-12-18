@@ -21,6 +21,7 @@ import { CategoriesPage } from '@/modules/customer-revenue/pos/pages/CategoriesP
 import { PosLayoutPage } from '@/modules/customer-revenue/pos/pages/PosLayoutPage'
 import { TablesPage } from '@/modules/customer-revenue/pos/pages/TablesPage'
 import { ItemsPage } from '@/modules/customer-revenue/pos/pages/ItemsPage'
+import { ItemClassesPage } from '@/modules/customer-revenue/pos/pages/ItemClassesPage'
 import { posFeDemoLink } from '@/navigation/sidebarNav'
 import { PosFeDemoPage } from '@/modules/customer-revenue/pos/fe-demo/PosFeDemoPage'
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage'
@@ -75,6 +76,7 @@ export function AppRouter() {
             <Route path="/customer-revenue/management/tables" element={<TablesPage />} />
             <Route path="/customer-revenue/management/pos-layout" element={<PosLayoutPage />} />
             <Route path="/customer-revenue/pos/items" element={<ItemsPage />} />
+            <Route path="/customer-revenue/pos/item-classes" element={<ItemClassesPage />} />
 
             <Route element={<IdentityAccessRoute />}>
               <Route path="/system/core/employees" element={<UsersPage />} />

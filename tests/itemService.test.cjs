@@ -14,6 +14,7 @@ function item(catalogId = 101) {
     longDescription: null, shortDescription: null, kitchenDescription: null, barcode: null,
     uomCode: 'CUP', itemQuantity: 25.125, kitchenQueue: null,
     weighingItem: false, lotTracking: false, openItem: false, status: 'ACTIVE',
+    productMode: 'ITEM', classAssignments: [],
     prices: [{ id: 8, catalogId, itemId: 7, priceName: 'Regular', sellingPrice: 10, isDefault: true }],
   }
 }
@@ -35,6 +36,21 @@ function fixture(result, fetch) {
   })
   return { service, calls }
 }
+
+test('assignment responses reject incorrect ownership, missing fields and inconsistent rules', async () => {
+  const row = { id: 42, itemId: 7, catalogId: 101, classId: 1, minSelection: 1, maxSelection: 1,
+    displayOrder: 0, pricingMode: 'INCLUDED', required: true }
+  const saved = { ...item(), classAssignments: [row] }
+  assert.equal(await fixture(saved).service.fetchItem(company, '7'), saved)
+  for (const patch of [{ itemId: 2 }, { catalogId: 202 }, { required: false }, { classId: -1 }, { maxSelection: 0 },
+    { displayOrder: 0.1 }, { pricingMode: 'ITEM_PRICE' }, { pricingMode: 'UNKNOWN' }]) {
+    await assert.rejects(fixture({ ...saved, classAssignments: [{ ...row, ...patch }] }).service.fetchItem(company, '7'))
+  }
+  for (const patch of [{ productMode: 'CHOOSER' }, { productMode: 'OTHER' }, { classAssignments: null },
+    { classAssignments: [row, { ...row, id: 43 }] }, { classAssignments: [row, { ...row, classId: 2 }] }]) {
+    await assert.rejects(fixture({ ...saved, ...patch }).service.fetchItem(company, '7'))
+  }
+})
 
 test('item reads use owner URLs and validate their distinct catalog IDs', async () => {
   for (const owner of [company, group]) {

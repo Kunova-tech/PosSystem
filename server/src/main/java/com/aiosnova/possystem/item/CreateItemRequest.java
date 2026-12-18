@@ -1,5 +1,7 @@
 package com.aiosnova.possystem.item;
 
+import com.aiosnova.possystem.itemclass.ItemClassAssignmentRequest;
+
 import java.util.List;
 import java.math.BigDecimal;
 import jakarta.validation.constraints.DecimalMin;
@@ -56,5 +58,9 @@ public record CreateItemRequest(
         Boolean openItem,
 
         @NotEmpty
-        List<@NotNull @Valid ItemPriceRequest> prices) {
+        List<@NotNull @Valid ItemPriceRequest> prices,
+
+        ProductMode productMode,
+
+        List<@NotNull @Valid ItemClassAssignmentRequest> classAssignments) {
 }

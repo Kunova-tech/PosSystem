@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/Button'
-import { IconAlertTriangle, IconCircleCheck } from '@/components/icons/Icons'
+import { IconAlertTriangle, IconCircleCheck, IconX } from '@/components/icons/Icons'
 import './ConfirmDialog.css'
 
 type ConfirmDialogProps = {
@@ -111,13 +111,15 @@ export function ConfirmDialog({
         }
       }}
     >
-      <div ref={dialogRef} tabIndex={-1} className={['ui-confirm-dialog',`ui-confirm-dialog--${variant}`,className].filter(Boolean).join(' ')} role={variant === 'success' || variant === 'info' ? 'dialog' : 'alertdialog'} aria-modal="true" aria-busy={isBusy} aria-labelledby={titleId} aria-describedby={[descriptionId,error ? errorId : ''].filter(Boolean).join(' ')}>
+      <div ref={dialogRef} tabIndex={-1} className={['ui-confirm-dialog app-modal-template',`ui-confirm-dialog--${variant}`,className].filter(Boolean).join(' ')} role={variant === 'success' || variant === 'info' ? 'dialog' : 'alertdialog'} aria-modal="true" aria-busy={isBusy} aria-labelledby={titleId} aria-describedby={[descriptionId,error ? errorId : ''].filter(Boolean).join(' ')}>
+        <header className="app-modal-template__header"><div className="app-modal-template__heading">
         <div className="ui-confirm-dialog__icon" aria-hidden>
           {variant === 'success' ? <IconCircleCheck /> : icon ?? <IconAlertTriangle />}
         </div>
         <h3 id={titleId} className="ui-confirm-dialog__title">
           {title}
         </h3>
+        </div><button type="button" className="app-modal-template__close" aria-label={t('common.dismiss', { defaultValue: 'Close' })} disabled={isBusy} onClick={() => { if (!isBusy && !submittingRef.current) onCancel() }}><IconX /></button></header>
         <div id={descriptionId} className="ui-confirm-dialog__copy">
           <div className="ui-confirm-dialog__body">
             {description}

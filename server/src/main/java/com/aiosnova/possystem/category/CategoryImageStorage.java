@@ -28,7 +28,7 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 @Profile("database")
 class CategoryImageStorage implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(CategoryImageStorage.class);
-    static final int MAX_BYTES = 10_000_000;
+    static final int MAX_BYTES = 50_000_000;
     private static final String PREFIX = "possystem/categories/";
     private final String bucket;
     private final boolean customEndpoint;
@@ -140,7 +140,7 @@ class CategoryImageStorage implements ApplicationRunner {
 
     static String validatedContentType(byte[] bytes) {
         if (bytes.length > MAX_BYTES) {
-            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Catalog images must be 10 MB or smaller.");
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Catalog images must be 50 MB or smaller.");
         }
         try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
             var readers = ImageIO.getImageReaders(input);
@@ -167,7 +167,7 @@ class CategoryImageStorage implements ApplicationRunner {
         } catch (IOException | IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Invalid catalog image.", exception);
         }
-        throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Use a PNG or JPEG image up to 10 MB.");
+        throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Use a PNG or JPEG image up to 50 MB.");
     }
 
     record SavedImage(byte[] bytes, String contentType) {}

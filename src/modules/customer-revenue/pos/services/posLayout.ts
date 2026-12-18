@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { posOwnerKey, type PosCatalogContext } from './posCatalogService'
-export type PosLayout = { columns: number; rows: number; categoryPosition: 'top' | 'left' | 'right'; categoryDisplay: 'image' | 'text'; side: 'left' | 'right'; display: 'image' | 'text'; descriptions: boolean }
-export const defaultLayout: PosLayout = { columns: 4, rows: 4, categoryPosition: 'top', categoryDisplay: 'image', side: 'right', display: 'image', descriptions: true }
+export type PosLayout = { fontSize: number; columns: number; rows: number; categoryPosition: 'top' | 'left' | 'right'; categoryDisplay: 'image' | 'text'; side: 'left' | 'right'; display: 'image' | 'text'; descriptions: boolean }
+export const defaultLayout: PosLayout = { fontSize: 14, columns: 4, rows: 4, categoryPosition: 'top', categoryDisplay: 'image', side: 'right', display: 'image', descriptions: true }
 export function validGridDimension(value: number) { return Number.isInteger(value) && value >= 1 && value <= 20 }
 export function layoutKey(catalog: PosCatalogContext) { return `pos-layout:${posOwnerKey(catalog)}:${catalog.catalogId}` }
 export function readLayout(key: string): PosLayout {
@@ -11,7 +11,7 @@ export function readLayout(key: string): PosLayout {
       const columns = value.columns ?? value.size
       const rows = value.rows ?? value.size
       if (!validGridDimension(columns) || !validGridDimension(rows)) return defaultLayout
-      return { columns, rows, side: value.side, display: value.display, descriptions: value.descriptions,
+      return { fontSize: [10,12,14,16,18,20].includes(value.fontSize) ? value.fontSize : defaultLayout.fontSize, columns, rows, side: value.side, display: value.display, descriptions: value.descriptions,
         categoryPosition: ['top','left','right'].includes(value.categoryPosition) ? value.categoryPosition : 'top',
         categoryDisplay: ['image','text'].includes(value.categoryDisplay) ? value.categoryDisplay : 'image' }
     }

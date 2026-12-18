@@ -551,7 +551,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
     event.preventDefault()
     const controller = requests.current
     if (saveInProgress.current || orderInProgress.current || deleteInProgress.current || codeGeneration.generating || !controller || controller.signal.aborted) return
-    if (categoryImage && (!['image/png', 'image/jpeg'].includes(categoryImage.type) || categoryImage.size > 10_000_000)) {
+    if (categoryImage && (!['image/png', 'image/jpeg'].includes(categoryImage.type) || categoryImage.size > 50_000_000)) {
       setFormError('pos.categoryImageInvalid')
       return
     }
@@ -763,7 +763,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
     />
 
     {dialogOpen ? <div className="pos-categories__scrim" onMouseDown={event => { if (event.target === event.currentTarget) closeDialog() }}>
-      <section className="pos-categories__dialog" role="dialog" aria-modal="true" aria-labelledby="category-dialog-title" aria-busy={saving}>
+      <section className="pos-categories__dialog app-modal-template" role="dialog" aria-modal="true" aria-labelledby="category-dialog-title" aria-busy={saving}>
         <header><div><span className="pos-categories__dialog-icon">▦</span><div><h2 id="category-dialog-title">{editingId ? t('pos.editCategory') : t('pos.newCategory')}</h2><p>{editingId ? t('pos.updateThisCategoryInTheSelectedCompany') : t('pos.addACategoryToTheSelectedCompany')}</p></div></div><button type="button" disabled={saving} aria-label={t('pos.closeDialog')} onClick={closeDialog}><IconX /></button></header>
         <form id="pos-category-form" noValidate onSubmit={saveCategory}>
           {formError && !pendingImageCategoryId ? <div className="pos-categories__error pos-list-recovery" role="alert"><span>{t(formError, { max: 150 })}</span>{formNeedsReload ? <Button variant="secondary" disabled={saving} onClick={reloadList}>{t('pos.reloadList')}</Button> : null}</div> : null}
@@ -782,7 +782,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
               : editingId && !removePhoto
               ? <SavedCategoryImage key={editingId} src={categoryImagePath(catalog, editingId)} alt={name} />
               : <div className="pos-category-detail__picture" aria-hidden="true"><IconFolder /></div>}
-            <small id="pos-category-image-formats">JPEG / PNG · 1 photo · 10 MB</small>
+            <small id="pos-category-image-formats">JPEG / PNG · 1 photo · 50 MB</small>
             <input id="pos-category-image" type="file" accept="image/jpeg,image/png" disabled={saving} aria-describedby="pos-category-image-formats" onChange={event => { const file = event.target.files?.[0]; if (file) { setCategoryImage(file); setRemovePhoto(false); setFormError('') } event.target.value = '' }} />
             {categoryImage && <small>{categoryImage.name}</small>}
             {pendingImageCategoryId && formError && <span className="pos-photo-upload__error" role="alert">{t(formError)}</span>}

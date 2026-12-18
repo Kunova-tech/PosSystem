@@ -6,6 +6,7 @@ import { ensureMocking } from '@/mocks/runtime'
 import '@/i18n'
 import { applyTheme, useThemeStore } from '@/stores/themeStore'
 import '@/design-system/global.css'
+import '@/components/ui/ModalTemplate.css'
 
 applyTheme(useThemeStore.getState().theme)
 

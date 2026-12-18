@@ -1,4 +1,6 @@
 export const pos: Record<string, string> = {
+  "pos.hideOrder": "收起订单",
+  "pos.showOrder": "展开订单",
   "pos.developerMode": "开发者模式",
   "pos.cloneItem": "复制商品",
   "pos.cloneItemName": "复制 {{name}}",
@@ -154,7 +156,7 @@ export const pos: Record<string, string> = {
   "pos.itemImage": "商品照片",
   "pos.itemImageFailed": "商品已保存，照片上传失败。请重试或选择其他照片。",
   "pos.clearItemImage": "取消选择",
-  "pos.categoryImageInvalid": "请选择一张不超过 10 MB 的 JPEG 或 PNG 图片。",
+  "pos.categoryImageInvalid": "请选择一张不超过 50 MB 的 JPEG 或 PNG 图片。",
   "pos.categoryImageSaveFailed": "分类已保存，图片上传失败。请重新选择图片或重试。",
   "pos.retryCategoryImage": "重试上传图片",
   "pos.couldNotLoadItemsCheckTheBackendConnectionAndTryAgain": "无法加载商品，请检查后端连接后重试。",

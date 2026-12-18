@@ -104,7 +104,7 @@ export function SettingsDrawer({
         }
       }}
     >
-      <div ref={dialogRef} className="ui-drawer" role="dialog" aria-modal="true" aria-labelledby={hideHeader ? undefined : titleId} aria-label={hideHeader ? title : undefined}>
+      <div ref={dialogRef} className="ui-drawer app-modal-template" role="dialog" aria-modal="true" aria-labelledby={hideHeader ? undefined : titleId} aria-label={hideHeader ? title : undefined}>
         {!hideHeader ? <header className="ui-drawer__header">
           <div className="ui-drawer__heading">
             <h3 id={titleId} className="ui-drawer__title">

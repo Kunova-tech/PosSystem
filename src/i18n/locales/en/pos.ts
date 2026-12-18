@@ -1,4 +1,6 @@
 export const pos: Record<string, string> = {
+  "pos.hideOrder": "Hide order",
+  "pos.showOrder": "Show order",
   "pos.developerMode": "Developer mode",
   "pos.cloneItem": "Clone item",
   "pos.cloneItemName": "Clone {{name}}",
@@ -154,7 +156,7 @@ export const pos: Record<string, string> = {
   "pos.itemImage": "Item photo",
   "pos.itemImageFailed": "Item saved. The photo could not be uploaded. Retry or choose another photo.",
   "pos.clearItemImage": "Clear selection",
-  "pos.categoryImageInvalid": "Select one JPEG or PNG image up to 10 MB.",
+  "pos.categoryImageInvalid": "Select one JPEG or PNG image up to 50 MB.",
   "pos.categoryImageSaveFailed": "The category was saved, but its image could not be uploaded. Choose another image or retry.",
   "pos.retryCategoryImage": "Retry image upload",
   "pos.couldNotLoadItemsCheckTheBackendConnectionAndTryAgain": "Could not load items. Check the backend connection and try again.",

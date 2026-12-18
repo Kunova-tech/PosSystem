@@ -1,3 +1,6 @@
+import { useTranslation } from 'react-i18next'
+import { SidebarSelect } from '@/components/navigation/SidebarSelect'
+import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { useCompanyStore } from '@/stores/companyStore'
 import { ScrollArea } from '@/components/ui/ScrollArea'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
@@ -38,6 +41,8 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   const restaurantName = useCompanyStore(state => catalog.type === 'company'
     ? state.companies.find(company => company.value === catalog.id)?.label
     : state.groups.find(group => group.id.replace(/^group-/, '') === catalog.id)?.name)
+  const { t } = useTranslation()
+  const [orderOpen, setOrderOpen] = useState(true)
   const layout = usePosLayout(catalog)
   const [page, setPage] = useState(0)
   const [tables, setTables] = useState<DiningTable[]>([])
@@ -125,9 +130,13 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
           <div><strong>{restaurantName || '—'}</strong><span>Waiter ordering</span></div>
         </div>
 
+        <div className="waiter-demo__header-actions">
+
+          <ThemeToggle />
+        </div>
       </header>
 
-      <main className="waiter-demo__workspace" data-category-position={layout.categoryPosition} data-category-display={layout.categoryDisplay} data-total-side={layout.side} data-display={layout.display} data-descriptions={layout.descriptions} style={{ '--pos-columns': layout.columns, '--pos-rows': layout.rows } as CSSProperties}>
+      <main className="waiter-demo__workspace" data-order-open={orderOpen} data-category-position={layout.categoryPosition} data-category-display={layout.categoryDisplay} data-total-side={layout.side} data-display={layout.display} data-descriptions={layout.descriptions} style={{ '--pos-font-size': layout.fontSize + 'px', '--pos-columns': layout.columns, '--pos-rows': layout.rows } as CSSProperties}>
         <section className="waiter-demo__menu" aria-label="Menu">
           <div className="waiter-demo__menu-head">
             {/* <div><h1 id="waiter-menu-heading">Menu</h1><p>Taking an order for {tableName}</p></div> */}
@@ -148,6 +157,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                   <DishPhoto src={dish.photo} />
                   <span className="waiter-demo__dish-info">
                     <strong>{dish.name}</strong>
+                    {layout.descriptions && <span className="waiter-demo__muted" title={dish.description}>{dish.description}</span>}
                     <span className="waiter-demo__dish-bottom">{money(dish.price)}<span aria-hidden="true">+</span></span>
                   </span>
                 </button>
@@ -160,21 +170,24 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
           </div>
         </section>
 
-        <aside className="waiter-demo__order" aria-labelledby="waiter-order-heading">
+        <aside id="waiter-order-panel" className="waiter-demo__order" aria-label="Order">
+          <button type="button" className="waiter-demo__order-toggle" aria-label={orderOpen ? t('pos.hideOrder', { defaultValue: 'Hide order' }) : t('pos.showOrder', { defaultValue: 'Show order' })} title={orderOpen ? t('pos.hideOrder', { defaultValue: 'Hide order' }) : t('pos.showOrder', { defaultValue: 'Show order' })} aria-expanded={orderOpen} aria-controls="waiter-order-panel" onClick={() => setOrderOpen(open => !open)}>
+            <span aria-hidden="true">{(layout.side === 'left') === orderOpen ? '‹' : '›'}</span>
+          </button>
           <div className="waiter-demo__order-head">
-            <div className="waiter-demo__table-heading"><h2 id="waiter-order-heading"><select className="waiter-demo__table-select waiter-demo__table-select--order" aria-label="Select table" disabled={!tables.length || loading || error} value={table} onChange={(event) => {
-          setTable(event.target.value)
-          setAnnouncement('')
-        }}>
-          {!tables.length && <option value="">No active tables</option>}
-          {tables.map((row) => {
-            const number = String(row.id)
-            const tableOrder = orders[number]
-            const hasDraft = Boolean(tableOrder && Object.keys(tableOrder.draft.quantities).length > 0)
-            const status = hasDraft ? 'Draft' : tableOrder?.sent.length ? 'Ordered' : 'Open'
-            return <option key={number} value={number}>{row.name} · {status}</option>
-          })}
-        </select></h2><p>Current order</p></div>
+            <div className="waiter-demo__table-heading"><div id="waiter-order-heading">
+              <SidebarSelect id="waiter-table-select" className="waiter-demo__table-picker" label="Select table" hideLabel menuPortal scrollSelectedIntoView
+                disabled={!tables.length || loading || error} value={table}
+                onChange={value => { setTable(value); setAnnouncement('') }}
+                options={tables.length ? tables.map(row => {
+                  const number = String(row.id)
+                  const tableOrder = orders[number]
+                  const hasDraft = Boolean(tableOrder && Object.keys(tableOrder.draft.quantities).length > 0)
+                  const status = hasDraft ? 'Draft' : tableOrder?.sent.length ? 'Ordered' : 'Open'
+                  return { value: number, label: row.name + ' · ' + status }
+                }) : [{ value: '', label: 'No active tables' }]}
+              />
+            </div><p>Current order</p></div>
             <span className="waiter-demo__count">{count} {count === 1 ? 'portion' : 'portions'}</span>
           </div>
           <ScrollArea className="waiter-demo__order-content" role="region" aria-label="Order details" tabIndex={0}>

@@ -11,7 +11,7 @@ import { TableToolbar } from '@/components/ui/TableToolbar'
 import { ColumnFilter } from '@/components/ui/ColumnFilter'
 import { TextField } from '@/components/ui/TextField'
 import { SearchField } from '@/components/ui/SearchField'
-import { IconPlus, IconPencil, IconTrash, IconX, IconEye } from '@/components/icons/Icons'
+import { IconCopy, IconPlus, IconPencil, IconTrash, IconX, IconEye } from '@/components/icons/Icons'
 import { PosDetailsDialog } from '../components/PosDetailsDialog'
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
@@ -50,6 +50,7 @@ export function ItemsPage() {
 function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
   const { t } = useTranslation()
   const codeGeneration = useCodeGeneration()
+  const developerMode = import.meta.env.VITE_ENABLE_ITEM_CLONING === 'true'
   const [items, setItems] = useState<ItemResponse[]>([])
   const [categories, setCategories] = useState<CategoryResponse[]>([])
   const [loading, setLoading] = useState(true)
@@ -93,7 +94,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
 
   const [saving, setSaving] = useState(false)
   const [openingId, setOpeningId] = useState<number | null>(null)
-  const [openingMode, setOpeningMode] = useState<'view' | 'edit' | null>(null)
+  const [openingMode, setOpeningMode] = useState<'view' | 'edit' | 'clone' | null>(null)
   const [statusUpdatingId, setStatusUpdatingId] = useState<number | null>(null)
   const [message, setMessage] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<ItemResponse | null>(null)
@@ -278,9 +279,9 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     setDialogOpen(true)
   }
 
-  async function openItemDetails(itemId: number, trigger: HTMLButtonElement, mode: 'view' | 'edit') {
+  async function openItemDetails(itemId: number, trigger: HTMLButtonElement, mode: 'view' | 'edit' | 'clone') {
     const controller = requests.current
-    if (writeBusy.current || busy || dialogOpen || deleteTarget || (mode === 'edit' && cannotEdit) || !controller || controller.signal.aborted) return
+    if (writeBusy.current || busy || dialogOpen || deleteTarget || (mode !== 'view' && cannotEdit) || (mode === 'clone' && !developerMode) || !controller || controller.signal.aborted) return
     dialogTrigger.current = trigger
     generatedCode.current = null
     codeGeneration.cancel()
@@ -297,8 +298,26 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
         setViewingItem(item)
         return
       }
-      setEditingItem(item)
-      setDraft(itemToDraft(item))
+      const copiedDraft = itemToDraft(item)
+      if (mode === 'clone') {
+        const response = await fetch(itemImagePath(catalog, item.id), { credentials: 'include', signal: controller.signal, cache: 'no-store' })
+        if (response.ok) {
+          const blob = await response.blob()
+          if (controller.signal.aborted) return
+          setPhoto(new File([blob], 'item-photo', { type: blob.type }))
+        } else if (response.status !== 404) {
+          throw new Error('Could not copy item photo.')
+        }
+        if (controller.signal.aborted) return
+        setEditingItem(null)
+        setDraft({
+          ...copiedDraft, code: '', name: '', originalItemQuantity: null, status: 'ACTIVE',
+          prices: copiedDraft.prices.map(price => ({ ...price, id: null })),
+        })
+      } else {
+        setEditingItem(item)
+        setDraft(copiedDraft)
+      }
       setFormError('')
       setValidationAttempted(false)
       setConflictingCode('')
@@ -364,6 +383,12 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       const { status: _status, expectedItemQuantity: _expectedItemQuantity, ...createBody } = body
       const saved = editingItem ? await updateItem(catalog, String(editingItem.id), body, controller.signal) : await createItem(catalog, createBody, controller.signal)
       if (controller.signal.aborted) return
+      setValidationAttempted(false)
+      setConflictingCode('')
+      setConflictingName('')
+      setFormError('')
+      setEditingItem(saved)
+      setDraft(itemToDraft(saved))
       setItems(current => [...current.filter(item => item.id !== saved.id), saved])
       setQuery('')
       setStatusFilter('all')
@@ -510,7 +535,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       <TableToolbar
         search={<SearchField value={query} onChange={event => setQuery(event.target.value)} placeholder={t('pos.searchCodeNameDescriptionOrBarcode')} aria-label={t('pos.searchItems')} />}
 
-        actions={<Button ref={addButton} disabled={cannotEdit} onClick={openCreate}><IconPlus /> {t('pos.addItem')}</Button>}
+        actions={<><Button ref={addButton} disabled={cannotEdit} onClick={openCreate}><IconPlus /> {t('pos.addItem')}</Button></>}
       />
       {categoryError || actionError || (formNeedsReload && !dialogOpen && !deleteTarget) ? <div className="pos-items__page-error pos-list-recovery" role="alert"><span>{t(actionError || categoryError || formError || 'pos.reloadListBeforeContinuing')}</span><Button variant="secondary" disabled={busy || dialogOpen || Boolean(deleteTarget)} onClick={reloadList}>{t('pos.reloadList')}</Button></div> : null}
       <p className="sr-only" role="status">{t(message)}</p>
@@ -526,7 +551,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
             <td>{item.itemQuantity.toLocaleString(undefined, { maximumFractionDigits: 3 })}</td><td><span className="pos-items__code">{item.uomCode}</span></td>
             <td><span className="pos-items__price"><strong>{defaultPrice.sellingPrice.toFixed(2)}</strong><small>{defaultPrice.priceName}{item.prices.length > 1 ? ' · ' + t('pos.countPrices', { count: item.prices.length }) : ''}</small></span></td>
             <td><button type="button" role="switch" aria-label={t('pos.nameActive', { name: item.name })} aria-checked={item.status === 'ACTIVE'} aria-busy={statusUpdatingId === item.id} disabled={busy || requiresRefresh || dialogOpen || Boolean(deleteTarget)} className={`pos-items__status${item.status === 'ACTIVE' ? ' is-available' : ' is-unavailable'}`} onClick={() => void toggleStatus(item.id)}>{statusUpdatingId === item.id ? <span className="pos-items__spinner" aria-hidden="true" /> : null}{item.status === 'ACTIVE' ? t('pos.active') : t('pos.inactive')}</button></td>
-            <td><div className="pos-items__actions"><button type="button" aria-label={t('pos.viewName', { name: item.name })} title={t('pos.viewItem')} aria-busy={openingId === item.id && openingMode === 'view'} disabled={busy || dialogOpen || Boolean(deleteTarget)} onClick={event => void openItemDetails(item.id, event.currentTarget, 'view')}>{openingId === item.id && openingMode === 'view' ? <span className="pos-items__spinner" aria-hidden="true" /> : <IconEye />}</button>{item.status === 'INACTIVE'
+            <td><div className="pos-items__actions">{developerMode && <button type="button" aria-label={t('pos.cloneItemName', { name: item.name })} title={t('pos.cloneItem')} disabled={cannotEdit} aria-busy={openingId === item.id && openingMode === 'clone'} onClick={event => void openItemDetails(item.id, event.currentTarget, 'clone')}>{openingId === item.id && openingMode === 'clone' ? <span className="pos-items__spinner" aria-hidden="true" /> : <IconCopy />}</button>}<button type="button" aria-label={t('pos.viewName', { name: item.name })} title={t('pos.viewItem')} aria-busy={openingId === item.id && openingMode === 'view'} disabled={busy || dialogOpen || Boolean(deleteTarget)} onClick={event => void openItemDetails(item.id, event.currentTarget, 'view')}>{openingId === item.id && openingMode === 'view' ? <span className="pos-items__spinner" aria-hidden="true" /> : <IconEye />}</button>{item.status === 'INACTIVE'
               ? <button type="button" className="pos-items__action--danger" aria-label={t('pos.deleteName', { name: item.name })} disabled={busy || requiresRefresh || dialogOpen || Boolean(deleteTarget)} onClick={() => openDelete(item)}><IconTrash /></button>
               : <button type="button" aria-label={t('pos.editName', { name: item.name })} aria-busy={openingId === item.id && openingMode === 'edit'} disabled={cannotEdit} onClick={event => void openItemDetails(item.id, event.currentTarget, 'edit')}>{openingId === item.id && openingMode === 'edit' ? <span className="pos-items__spinner" aria-hidden="true" /> : <IconPencil />}</button>}</div></td>
           </tr>

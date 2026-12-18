@@ -1,8 +1,9 @@
+import { ScrollArea } from '@/components/ui/ScrollArea'
 import { useEffect, useState, type ReactNode } from 'react'
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { fetchItems, itemImagePath } from '../services/itemService'
 import { fetchTables, type DiningTable } from '../services/tableService'
-import { fetchCategories } from '../services/categoryService'
+import { categoryImagePath, fetchCategories } from '../services/categoryService'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import './PosFeDemoPage.css'
 
@@ -15,9 +16,10 @@ type TableOrder = { draft: Ticket; sent: Ticket[] }
 const emptyOrder: TableOrder = { draft: { quantities: {}, note: '' }, sent: [] }
 const money = (cents: number) => `RM ${(cents / 100).toFixed(2)}`
 
-function DishPhoto({ src }: { src: string }) {
+function DishPhoto({ src, category = false }: { src: string; category?: boolean }) {
   const [failed, setFailed] = useState(false)
-  return <span className="waiter-demo__photo" aria-hidden="true">
+  if (category && failed) return null
+  return <span className={category ? 'waiter-demo__category-photo' : 'waiter-demo__photo'} aria-hidden="true">
     {failed ? '🍴' : <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />}
   </span>
 }
@@ -129,15 +131,18 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
       <main className="waiter-demo__workspace">
         <section className="waiter-demo__menu" aria-labelledby="waiter-menu-heading">
           <div className="waiter-demo__menu-head">
-            <div><h1 id="waiter-menu-heading">Menu</h1><p>Taking an order for {tableName}</p></div>
+            {/* <div><h1 id="waiter-menu-heading">Menu</h1><p>Taking an order for {tableName}</p></div> */}
             <input type="search" aria-label="Search dishes" placeholder="Search dishes…" value={search} onChange={(event) => setSearch(event.target.value)} />
           </div>
           <div className="waiter-demo__filters" role="group" aria-label="Menu category">
             {categories.map((group) => (
-              <button key={group.id} type="button" aria-pressed={category === group.id} onClick={() => setCategory(group.id)}>{group.name}</button>
+              <button key={group.id} type="button" aria-pressed={category === group.id} onClick={() => setCategory(group.id)}>
+                {group.id && <DishPhoto category src={categoryImagePath(catalog, group.id)} />}
+                {group.name}
+              </button>
             ))}
           </div>
-          <div className="waiter-demo__menu-scroll" role="region" aria-label="Dishes" tabIndex={0}>
+          <ScrollArea className="waiter-demo__menu-scroll" role="region" aria-label="Dishes" tabIndex={0}>
             <div className="waiter-demo__dishes">
               {dishes.map((dish) => (
                 <button className="waiter-demo__dish" key={dish.id} type="button" disabled={!table || loading || error} onClick={() => changeQuantity(dish.id, 1)} aria-label={`Add ${dish.name}, ${money(dish.price)}`}>
@@ -153,7 +158,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
             {loading && <p role="status">Loading menu…</p>}
             {error && <p role="alert">Could not load the menu. <button onClick={() => setReload(value => value + 1)}>Retry</button></p>}
             {!loading && !error && dishes.length === 0 && <p className="waiter-demo__muted">No matching dishes.</p>}
-          </div>
+          </ScrollArea>
         </section>
 
         <aside className="waiter-demo__order" aria-labelledby="waiter-order-heading">
@@ -161,7 +166,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
             <div><h2 id="waiter-order-heading">{tableName}</h2><p>Current order</p></div>
             <span className="waiter-demo__count">{count} {count === 1 ? 'portion' : 'portions'}</span>
           </div>
-          <div className="waiter-demo__order-content" role="region" aria-label="Order details" tabIndex={0}>
+          <ScrollArea className="waiter-demo__order-content" role="region" aria-label="Order details" tabIndex={0}>
             {draftDishes.length === 0 ? (
               <div className="waiter-demo__empty"><strong>No dishes queued</strong><span>Tap a dish to add it to this table.</span></div>
             ) : (
@@ -203,7 +208,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                 ))}
               </section>
             )}
-          </div>
+          </ScrollArea>
           <div className="waiter-demo__order-footer">
             <p className="waiter-demo__notice" role="status">{announcement}</p>
             <div><span>Draft subtotal</span><strong>{money(total)}</strong></div>

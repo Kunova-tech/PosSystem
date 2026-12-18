@@ -83,9 +83,8 @@
   min-height: 0;
   width: 100%;
   gap: clamp(16px, 2.3vw, 32px);
-  max-width: 1536px;
-  margin-inline: auto;
-  padding: 25px clamp(16px, 3vw, 42px) 32px;
+  max-width: none;
+  padding: 25px 12px 12px;
 }
 
 .waiter-demo__table-select {
@@ -132,7 +131,7 @@
   color: var(--ink);
 }
 
-.waiter-demo input { width: min(100%, 235px); min-height: 43px; }
+.waiter-demo input { width: min(100%, 480px); min-height: 43px; }
 .waiter-demo__filters {
   display: flex;
   flex-wrap: wrap;
@@ -141,6 +140,9 @@
 }
 
 .waiter-demo__filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   min-height: 42px;
   padding: 0 13px;
   border: 1px solid var(--line);
@@ -284,3 +286,5 @@
 }
 
 .waiter-demo__photo img { width: 100%; height: 100%; object-fit: contain; }
+.waiter-demo__category-photo { display: grid; place-items: center; flex-shrink: 0; width: 2.5rem; height: 2.5rem; margin-block: 6px; overflow: hidden; border-radius: 7px; background: var(--glass-active); }
+.waiter-demo__category-photo img { width: 100%; height: 100%; object-fit: contain; }

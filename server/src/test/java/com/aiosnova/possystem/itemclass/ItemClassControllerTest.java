@@ -43,6 +43,9 @@ class ItemClassControllerTest {
         var result = ItemClassResponse.from(row, List.of());
         when(service.create(eq(catalog), any())).thenReturn(result);
         when(service.findAll(catalog)).thenReturn(List.of(row));
+        when(service.findSelectableItems(catalog)).thenReturn(List.of(new SelectableItem(9L, catalog, "TEA", "Tea")));
+        mvc.perform(get(path + "/selectable-items")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(9)).andExpect(jsonPath("$[0].prices").doesNotExist());
         when(service.findById(catalog, 3L)).thenReturn(result);
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isCreated()).andExpect(header().string("Location", path + "/3"));

@@ -56,7 +56,7 @@ export function PosDetailsDialog({ title, fields, className, intro, children, fo
   return <div className="pos-details__scrim" onMouseDown={event => {
     if (event.target === event.currentTarget) onClose()
   }}>
-    <section ref={dialog} tabIndex={-1} className={['pos-details__dialog', className].filter(Boolean).join(' ')} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <section ref={dialog} tabIndex={-1} className={['pos-details__dialog app-modal-template', className].filter(Boolean).join(' ')} role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <header><div><span className="pos-details__icon" aria-hidden="true"><IconEye /></span><h2 id={titleId}>{title}</h2></div><Button ref={closeButton} variant="secondary" size="icon" aria-label={t('pos.closeDialog')} onClick={onClose}><IconX /></Button></header>
       <div className="pos-details__body">
         {intro}

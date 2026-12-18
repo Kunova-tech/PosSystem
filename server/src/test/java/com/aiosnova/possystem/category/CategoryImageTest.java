@@ -59,6 +59,12 @@ class CategoryImageTest {
     }
 
     @Test
+    void acceptsPngAtFiftyMegabyteLimit() throws Exception {
+        byte[] png = java.util.Arrays.copyOf(imageBytes("png"), 50_000_000);
+        assertEquals("image/png", CategoryImageStorage.validatedContentType(png));
+    }
+
+    @Test
     void resolvesCompanyAndGroupCatalogEntriesBeforeAccessingStorage() throws Exception {
         var catalogs = mock(PosCatalogService.class);
         var categories = mock(CategoryService.class);

@@ -8,6 +8,9 @@ import com.aiosnova.possystem.category.CategoryService;
 import com.aiosnova.possystem.category.GroupCategoryController;
 import com.aiosnova.possystem.item.GroupItemController;
 import com.aiosnova.possystem.item.Item;
+import com.aiosnova.possystem.item.ProductMode;
+import com.aiosnova.possystem.itemclass.ItemClassAssignment;
+import com.aiosnova.possystem.itemclass.PricingMode;
 import com.aiosnova.possystem.item.ItemController;
 import com.aiosnova.possystem.item.ItemPrice;
 import com.aiosnova.possystem.item.ItemResponse;
@@ -30,6 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -80,8 +84,9 @@ class CatalogControllersTest {
 
     private ItemResponse item(long catalogId) {
         return ItemResponse.from(new Item(7L, catalogId, null, "001", "Coffee", "Coffee", null,
-                null, null, null, "CUP", BigDecimal.ONE, null, false, false, false, "ACTIVE", null, null),
-                List.of(new ItemPrice(8L, catalogId, 7L, "Regular", BigDecimal.TEN, true, null, null)));
+                null, null, null, "CUP", BigDecimal.ONE, null, false, false, false, ProductMode.ITEM, "ACTIVE", null, null),
+                List.of(new ItemPrice(8L, catalogId, 7L, "Regular", BigDecimal.TEN, true, null, null)),
+                List.of(new ItemClassAssignment(11L, catalogId, 7L, 6L, 1, 2, 0, PricingMode.INCLUDED, null, null)));
     }
 
     private void expectStatus(int status, MockHttpServletRequestBuilder request) throws Exception {
@@ -125,6 +130,29 @@ class CatalogControllersTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    void assignmentsUseOwnerCatalogAndValidateNestedSelections(boolean group) throws Exception {
+        long catalog = catalogId(group);
+        String path = base(group) + "/items";
+        String body = itemBody().replace("\"prices\"", """
+                "productMode":"COMBO","classAssignments":[{"classId":6,"minSelection":1,
+                "maxSelection":2,"displayOrder":0,"pricingMode":"INCLUDED"}],"prices"
+                """);
+        when(items.create(eq(catalog), any())).thenReturn(item(catalog));
+        when(items.update(eq(catalog), eq(7L), any())).thenReturn(item(catalog));
+        expectStatus(201, post(path).contentType(MediaType.APPLICATION_JSON).content(body));
+        verify(items).create(eq(catalog), argThat(r -> r.productMode() == ProductMode.COMBO
+                && r.classAssignments().getFirst().classId() == 6L));
+        expectStatus(200, put(path + "/7").contentType(MediaType.APPLICATION_JSON).content(body));
+        verify(items).update(eq(catalog), eq(7L), argThat(r -> r.classAssignments().getFirst().minSelection() == 1));
+        expectStatus(400, put(path + "/7").contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("\"maxSelection\":2", "\"maxSelection\":0")));
+        expectStatus(400, post(path).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("INCLUDED", "ITEM_PRICE")));
+        verifyNoMoreInteractions(items);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     void itemCrudAndPricesUseTheResolvedCatalog(boolean group) throws Exception {
         long id = catalogId(group);
         String path = base(group) + "/items";
@@ -138,6 +166,9 @@ class CatalogControllersTest {
         assertEquals(200, fetched.getStatus());
         assertTrue(fetched.getContentAsString().contains("\"catalogId\":" + id));
         assertTrue(fetched.getContentAsString().contains("\"prices\":[{\"id\":8,\"catalogId\":" + id));
+        assertTrue(fetched.getContentAsString().contains("\"productMode\":\"ITEM\""));
+        assertTrue(fetched.getContentAsString().contains("\"classAssignments\":[{"));
+        assertTrue(fetched.getContentAsString().contains("\"required\":true"));
         var created = mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(itemBody()))
                 .andReturn().getResponse();
         assertEquals(201, created.getStatus());

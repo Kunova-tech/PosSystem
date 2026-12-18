@@ -1,9 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { SidebarSelect } from '@/components/navigation/SidebarSelect'
+import { ThemeToggle } from '@/components/ui/ThemeToggle'
+import { useCompanyStore } from '@/stores/companyStore'
+import { ScrollArea } from '@/components/ui/ScrollArea'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { fetchItems, itemImagePath } from '../services/itemService'
 import { fetchTables, type DiningTable } from '../services/tableService'
-import { fetchCategories } from '../services/categoryService'
+import { categoryImagePath, fetchCategories } from '../services/categoryService'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
+import { usePosLayout } from '../services/posLayout'
 import './PosFeDemoPage.css'
 
 type Dish = { id: string; name: string; category: string; price: number; description: string; photo: string }
@@ -15,9 +21,10 @@ type TableOrder = { draft: Ticket; sent: Ticket[] }
 const emptyOrder: TableOrder = { draft: { quantities: {}, note: '' }, sent: [] }
 const money = (cents: number) => `RM ${(cents / 100).toFixed(2)}`
 
-function DishPhoto({ src }: { src: string }) {
+function DishPhoto({ src, category = false }: { src: string; category?: boolean }) {
   const [failed, setFailed] = useState(false)
-  return <span className="waiter-demo__photo" aria-hidden="true">
+  if (category && failed) return null
+  return <span className={category ? 'waiter-demo__category-photo' : 'waiter-demo__photo'} aria-hidden="true">
     {failed ? '🍴' : <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />}
   </span>
 }
@@ -31,6 +38,13 @@ export function PosFeDemoPage({ back }: { back?: ReactNode }) {
 }
 
 function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?: ReactNode }) {
+  const restaurantName = useCompanyStore(state => catalog.type === 'company'
+    ? state.companies.find(company => company.value === catalog.id)?.label
+    : state.groups.find(group => group.id.replace(/^group-/, '') === catalog.id)?.name)
+  const { t } = useTranslation()
+  const [orderOpen, setOrderOpen] = useState(true)
+  const layout = usePosLayout(catalog)
+  const [page, setPage] = useState(0)
   const [tables, setTables] = useState<DiningTable[]>([])
   const [menu, setMenu] = useState<Dish[]>([])
   const [categories, setCategories] = useState([{ id: '', name: 'All dishes' }])
@@ -76,6 +90,10 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
     && `${dish.name} ${dish.description}`.toLowerCase().includes(query),
   )
 
+  useEffect(() => { setPage(0) }, [category, search, layout.columns, layout.rows])
+  const pageCount = Math.max(1, Math.ceil(dishes.length / ((layout.columns * layout.rows))))
+  const currentPage = Math.min(page, pageCount - 1)
+
   function updateOrder(update: (current: TableOrder) => TableOrder) {
     setOrders((current) => ({ ...current, [table]: update(current[table] ?? emptyOrder) }))
   }
@@ -109,59 +127,70 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
         <div className="waiter-demo__identity">
           {back}
           <span className="waiter-demo__logo" aria-hidden="true">♨</span>
-          <div><strong>Ember Hotpot</strong><span>Waiter ordering</span></div>
+          <div><strong>{restaurantName || '—'}</strong><span>Waiter ordering</span></div>
         </div>
-        <select className="waiter-demo__table-select" aria-label="Select table" value={table} onChange={(event) => {
-          setTable(event.target.value)
-          setAnnouncement('')
-        }}>
-          {!tables.length && <option value="">No active tables</option>}
-          {tables.map((row) => {
-            const number = String(row.id)
-            const tableOrder = orders[number]
-            const hasDraft = Boolean(tableOrder && Object.keys(tableOrder.draft.quantities).length > 0)
-            const status = hasDraft ? 'Draft' : tableOrder?.sent.length ? 'Ordered' : 'Open'
-            return <option key={number} value={number}>{row.name} · {status}</option>
-          })}
-        </select>
+
+        <div className="waiter-demo__header-actions">
+
+          <ThemeToggle />
+        </div>
       </header>
 
-      <main className="waiter-demo__workspace">
-        <section className="waiter-demo__menu" aria-labelledby="waiter-menu-heading">
+      <main className="waiter-demo__workspace" data-order-open={orderOpen} data-category-position={layout.categoryPosition} data-category-display={layout.categoryDisplay} data-total-side={layout.side} data-display={layout.display} data-descriptions={layout.descriptions} style={{ '--pos-font-size': layout.fontSize + 'px', '--pos-columns': layout.columns, '--pos-rows': layout.rows } as CSSProperties}>
+        <section className="waiter-demo__menu" aria-label="Menu">
           <div className="waiter-demo__menu-head">
-            <div><h1 id="waiter-menu-heading">Menu</h1><p>Taking an order for {tableName}</p></div>
+            {/* <div><h1 id="waiter-menu-heading">Menu</h1><p>Taking an order for {tableName}</p></div> */}
             <input type="search" aria-label="Search dishes" placeholder="Search dishes…" value={search} onChange={(event) => setSearch(event.target.value)} />
           </div>
           <div className="waiter-demo__filters" role="group" aria-label="Menu category">
             {categories.map((group) => (
-              <button key={group.id} type="button" aria-pressed={category === group.id} onClick={() => setCategory(group.id)}>{group.name}</button>
+              <button key={group.id} type="button" aria-pressed={category === group.id} onClick={() => setCategory(group.id)}>
+                {group.id && <DishPhoto category src={categoryImagePath(catalog, group.id)} />}
+                {group.name}
+              </button>
             ))}
           </div>
-          <div className="waiter-demo__menu-scroll" role="region" aria-label="Dishes" tabIndex={0}>
+          <div className="waiter-demo__menu-scroll" role="region" aria-label="Dishes">
             <div className="waiter-demo__dishes">
-              {dishes.map((dish) => (
+              {dishes.slice(currentPage * (layout.columns * layout.rows), (currentPage + 1) * (layout.columns * layout.rows)).map((dish) => (
                 <button className="waiter-demo__dish" key={dish.id} type="button" disabled={!table || loading || error} onClick={() => changeQuantity(dish.id, 1)} aria-label={`Add ${dish.name}, ${money(dish.price)}`}>
                   <DishPhoto src={dish.photo} />
                   <span className="waiter-demo__dish-info">
                     <strong>{dish.name}</strong>
-                    <span className="waiter-demo__muted">{dish.description}</span>
+                    {layout.descriptions && <span className="waiter-demo__muted" title={dish.description}>{dish.description}</span>}
                     <span className="waiter-demo__dish-bottom">{money(dish.price)}<span aria-hidden="true">+</span></span>
                   </span>
                 </button>
               ))}
             </div>
+            {pageCount > 1 && <nav className="waiter-demo__pagination" aria-label="Item pages"><button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>←</button><span>{currentPage + 1} / {pageCount}</span><button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>→</button></nav>}
             {loading && <p role="status">Loading menu…</p>}
             {error && <p role="alert">Could not load the menu. <button onClick={() => setReload(value => value + 1)}>Retry</button></p>}
             {!loading && !error && dishes.length === 0 && <p className="waiter-demo__muted">No matching dishes.</p>}
           </div>
         </section>
 
-        <aside className="waiter-demo__order" aria-labelledby="waiter-order-heading">
+        <aside id="waiter-order-panel" className="waiter-demo__order" aria-label="Order">
+          <button type="button" className="waiter-demo__order-toggle" aria-label={orderOpen ? t('pos.hideOrder', { defaultValue: 'Hide order' }) : t('pos.showOrder', { defaultValue: 'Show order' })} title={orderOpen ? t('pos.hideOrder', { defaultValue: 'Hide order' }) : t('pos.showOrder', { defaultValue: 'Show order' })} aria-expanded={orderOpen} aria-controls="waiter-order-panel" onClick={() => setOrderOpen(open => !open)}>
+            <span aria-hidden="true">{(layout.side === 'left') === orderOpen ? '‹' : '›'}</span>
+          </button>
           <div className="waiter-demo__order-head">
-            <div><h2 id="waiter-order-heading">{tableName}</h2><p>Current order</p></div>
+            <div className="waiter-demo__table-heading"><div id="waiter-order-heading">
+              <SidebarSelect id="waiter-table-select" className="waiter-demo__table-picker" label="Select table" hideLabel menuPortal scrollSelectedIntoView
+                disabled={!tables.length || loading || error} value={table}
+                onChange={value => { setTable(value); setAnnouncement('') }}
+                options={tables.length ? tables.map(row => {
+                  const number = String(row.id)
+                  const tableOrder = orders[number]
+                  const hasDraft = Boolean(tableOrder && Object.keys(tableOrder.draft.quantities).length > 0)
+                  const status = hasDraft ? 'Draft' : tableOrder?.sent.length ? 'Ordered' : 'Open'
+                  return { value: number, label: row.name + ' · ' + status }
+                }) : [{ value: '', label: 'No active tables' }]}
+              />
+            </div><p>Current order</p></div>
             <span className="waiter-demo__count">{count} {count === 1 ? 'portion' : 'portions'}</span>
           </div>
-          <div className="waiter-demo__order-content" role="region" aria-label="Order details" tabIndex={0}>
+          <ScrollArea className="waiter-demo__order-content" role="region" aria-label="Order details" tabIndex={0}>
             {draftDishes.length === 0 ? (
               <div className="waiter-demo__empty"><strong>No dishes queued</strong><span>Tap a dish to add it to this table.</span></div>
             ) : (
@@ -182,13 +211,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                 })}
               </ul>
             )}
-            <label className="waiter-demo__note">
-              Kitchen note
-              <textarea rows={2} maxLength={250} value={order.draft.note} placeholder="e.g. Serve the broth first" onChange={(event) => {
-                const note = event.target.value
-                updateOrder((current) => ({ ...current, draft: { ...current.draft, note } }))
-              }} />
-            </label>
+
             {order.sent.length > 0 && (
               <section className="waiter-demo__sent" aria-label="Sent orders">
                 <h3>Sent to kitchen</h3>
@@ -203,8 +226,15 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                 ))}
               </section>
             )}
-          </div>
+          </ScrollArea>
           <div className="waiter-demo__order-footer">
+            <label className="waiter-demo__note">
+              Kitchen note
+              <textarea rows={2} maxLength={250} value={order.draft.note} placeholder="e.g. Serve the broth first" onChange={(event) => {
+                const note = event.target.value
+                updateOrder((current) => ({ ...current, draft: { ...current.draft, note } }))
+              }} />
+            </label>
             <p className="waiter-demo__notice" role="status">{announcement}</p>
             <div><span>Draft subtotal</span><strong>{money(total)}</strong></div>
             <button type="button" disabled={count === 0 || !table || loading || error} onClick={sendOrder}>Send to kitchen <span aria-hidden="true">→</span></button>

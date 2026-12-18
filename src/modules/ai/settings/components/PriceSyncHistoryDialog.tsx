@@ -40,7 +40,7 @@ export function PriceSyncHistoryDialog({
   return createPortal(
     <dialog
       ref={dialogRef}
-      className="ai-price-sync-dialog"
+      className="ai-price-sync-dialog app-modal-template"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       onCancel={event => {

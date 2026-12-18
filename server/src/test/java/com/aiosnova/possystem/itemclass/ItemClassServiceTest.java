@@ -20,7 +20,8 @@ class ItemClassServiceTest {
     private final ItemClassRepository classes = mock(ItemClassRepository.class);
     private final ItemClassOptionRepository options = mock(ItemClassOptionRepository.class);
     private final ItemRepository items = mock(ItemRepository.class);
-    private final ItemClassService service = new ItemClassService(classes, options, items);
+    private final ItemClassAssignmentService assignments = mock(ItemClassAssignmentService.class);
+    private final ItemClassService service = new ItemClassService(classes, options, items, assignments);
 
     private ItemClass value(String status) {
         return new ItemClass(7L, 1L, "TOP", "Topping", ItemClassType.ITEM, null, status, null, null, null);
@@ -105,6 +106,16 @@ class ItemClassServiceTest {
         assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
                 () -> service.create(1L, create(ItemClassType.REMARK, remark("Sugar")))).getStatusCode());
         verify(options, never()).create(any(), any(), any());
+    }
+
+    @Test
+    void addingAnItemRechecksTheGraphAfterTheOptionWrite() {
+        var row = item(null, 10L);
+        when(options.countSelectableItems(1L, Set.of(10L))).thenReturn(1);
+        service.update(1L, 7L, update(row));
+        var order = inOrder(options, assignments);
+        order.verify(options).create(1L, 7L, row);
+        order.verify(assignments).afterClassUpdate(1L, 7L, true);
     }
 
     @Test

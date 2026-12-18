@@ -17,6 +17,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 import com.aiosnova.possystem.category.CategoryRepository;
 import com.aiosnova.possystem.category.Category;
+import com.aiosnova.possystem.itemclass.ItemClassAssignment;
+import com.aiosnova.possystem.itemclass.ItemClassAssignmentService;
 
 @Profile("database")
 @Service
@@ -25,23 +27,27 @@ public class ItemService {
     private final ItemRepository itemRepository;
     private final ItemPriceRepository priceRepository;
     private final CategoryRepository categoryRepository;
+    private final ItemClassAssignmentService assignments;
 
     public ItemService(
             ItemRepository itemRepository,
             ItemPriceRepository priceRepository,
-            CategoryRepository categoryRepository) {
+            CategoryRepository categoryRepository,
+            ItemClassAssignmentService assignments) {
         this.itemRepository = itemRepository;
         this.priceRepository = priceRepository;
         this.categoryRepository = categoryRepository;
+        this.assignments = assignments;
     }
 
     @Transactional(readOnly = true)
     public List<ItemResponse> findAll(Long catalogId) {
         validateId(catalogId, "Catalog ID");
 
+        var byItem = assignments.byItem(catalogId);
         return itemRepository.findAllByCatalogId(catalogId)
                 .stream()
-                .map(this::toResponse)
+                .map(item -> toResponse(item, byItem.getOrDefault(item.id(), List.of())))
                 .toList();
     }
 
@@ -55,7 +61,7 @@ public class ItemService {
                         HttpStatus.NOT_FOUND,
                         "Item not found."));
 
-        return toResponse(item);
+        return toResponse(item, assignments.findByItemId(catalogId, id));
     }
 
     @Transactional
@@ -92,6 +98,7 @@ public class ItemService {
                 request.weighingItem(),
                 request.lotTracking(),
                 request.openItem(),
+                request.productMode() == null ? ProductMode.ITEM : request.productMode(),
                 "ACTIVE",
                 null,
                 null);
@@ -99,6 +106,9 @@ public class ItemService {
         Long itemId = null;
         try {
             itemId = itemRepository.create(item);
+            if (request.classAssignments() != null || item.productMode() == ProductMode.CHOOSER) {
+                assignments.save(catalogId, itemId, item.productMode(), request.prices(), request.classAssignments());
+            }
 
             for (ItemPriceRequest price : request.prices()) {
                 priceRepository.create(new ItemPrice(
@@ -129,8 +139,8 @@ public class ItemService {
         }
     }
 
-    private ItemResponse toResponse(Item item) {
-        return ItemResponse.from(item, priceRepository.findAllByItemId(item.catalogId(), item.id()));
+    private ItemResponse toResponse(Item item, List<ItemClassAssignment> rows) {
+        return ItemResponse.from(item, priceRepository.findAllByItemId(item.catalogId(), item.id()), rows);
     }
 
     private void validateName(Long catalogId, String name, Long excludedItemId) {
@@ -317,10 +327,14 @@ public ItemResponse update(
             request.weighingItem(),
             request.lotTracking(),
             request.openItem(),
+            request.productMode() == null ? current.productMode() : request.productMode(),
             request.status(),
             current.createdAt(),
             current.updatedAt());
 
+    if (current.productMode() == ProductMode.ITEM && updated.productMode() != ProductMode.ITEM) {
+        assignments.requireUnreferenced(catalogId, id);
+    }
     try {
         int affected = itemRepository.update(updated);
 
@@ -331,6 +345,15 @@ public ItemResponse update(
                     "Item not found.");
         }
 
+        // Legacy edits may omit both fields. Recheck availability before putting a product back on sale.
+        boolean reactivating = "INACTIVE".equals(current.status()) && "ACTIVE".equals(updated.status());
+        if (request.classAssignments() != null || current.productMode() != updated.productMode()
+                || reactivating || updated.productMode() == ProductMode.CHOOSER) {
+            assignments.save(catalogId, id, updated.productMode(), request.prices(), request.classAssignments());
+        }
+        if ("ACTIVE".equals(current.status()) && "INACTIVE".equals(updated.status())) {
+            assignments.afterItemDisabled(catalogId, id);
+        }
         priceRepository.clearDefaults(catalogId, id);
 
         for (ItemPrice existing : existingPrices) {
@@ -421,6 +444,7 @@ public ItemResponse update(
                     "Only inactive items can be deleted.");
         }
 
+        assignments.requireUnreferenced(catalogId, id);
         if (itemRepository.softDelete(catalogId, id) != 1) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,

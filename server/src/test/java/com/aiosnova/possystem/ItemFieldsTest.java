@@ -4,6 +4,8 @@ import com.aiosnova.possystem.category.CategoryRepository;
 import com.aiosnova.possystem.category.Category;
 import com.aiosnova.possystem.item.CreateItemRequest;
 import com.aiosnova.possystem.item.Item;
+import com.aiosnova.possystem.item.ProductMode;
+import com.aiosnova.possystem.itemclass.ItemClassAssignmentService;
 import com.aiosnova.possystem.item.ItemNameConflictException;
 import com.aiosnova.possystem.item.ItemCodeConflictException;
 import com.aiosnova.possystem.item.ItemPriceRepository;
@@ -37,6 +39,7 @@ class ItemFieldsTest {
     private ItemPriceRepository prices;
     private CategoryRepository categories;
     private ItemService service;
+    private ItemClassAssignmentService assignments;
 
     private Item current(BigDecimal quantity) {
         return current(1L, quantity);
@@ -44,7 +47,7 @@ class ItemFieldsTest {
 
     private Item current(Long catalogId, BigDecimal quantity) {
         return new Item(7L, catalogId, null, "COFFEE", "Vanilla Latte", "Coffee with milk", null, null, null,
-                null, "CUP", quantity, null, false, false, false, "ACTIVE", null, null);
+                null, "CUP", quantity, null, false, false, false, ProductMode.ITEM, "ACTIVE", null, null);
     }
 
     private List<ItemPriceRequest> priceRequests() {
@@ -57,7 +60,7 @@ class ItemFieldsTest {
 
     private CreateItemRequest create(String name, BigDecimal quantity, Long categoryId) {
         return new CreateItemRequest("COFFEE", name, "Coffee with milk", null, null, null, null,
-                "CUP", quantity, null, categoryId, false, false, false, priceRequests());
+                "CUP", quantity, null, categoryId, false, false, false, priceRequests(), null, null);
     }
 
     private UpdateItemRequest update(BigDecimal quantity, BigDecimal expected) {
@@ -66,7 +69,7 @@ class ItemFieldsTest {
 
     private UpdateItemRequest update(BigDecimal quantity, BigDecimal expected, Long categoryId) {
         return new UpdateItemRequest("COFFEE", "Vanilla Latte", "Coffee with milk", null, null, null, null,
-                "CUP", quantity, expected, null, categoryId, false, false, false, "ACTIVE", priceRequests());
+                "CUP", quantity, expected, null, categoryId, false, false, false, "ACTIVE", priceRequests(), null, null);
     }
 
     @BeforeEach
@@ -74,7 +77,8 @@ class ItemFieldsTest {
         items = mock(ItemRepository.class);
         prices = mock(ItemPriceRepository.class);
         categories = mock(CategoryRepository.class);
-        service = new ItemService(items, prices, categories);
+        assignments = mock(ItemClassAssignmentService.class);
+        service = new ItemService(items, prices, categories, assignments);
         when(items.lockActiveCatalog(1L)).thenReturn(true);
         when(items.create(any())).thenReturn(7L);
         when(items.update(any())).thenReturn(1);
@@ -109,17 +113,30 @@ class ItemFieldsTest {
                 active.categoryId(), active.code(), active.name(), active.description(), active.longDescription(),
                 active.shortDescription(), active.kitchenDescription(), active.barcode(), active.uomCode(),
                 active.itemQuantity(), active.kitchenQueue(), active.weighingItem(), active.lotTracking(),
-                active.openItem(), "INACTIVE", active.createdAt(), active.updatedAt())));
+                active.openItem(), active.productMode(), "INACTIVE", active.createdAt(), active.updatedAt())));
         when(items.softDelete(1L, 7L)).thenReturn(1);
         when(items.lockActiveCatalog(2L)).thenReturn(true);
         when(items.findById(2L, 7L)).thenReturn(Optional.empty());
 
         service.delete(1L, 7L);
+        verify(assignments).requireUnreferenced(1L, 7L);
         verify(items).softDelete(1L, 7L);
         assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
                 () -> service.delete(2L, 7L)).getStatusCode());
         verify(items, never()).softDelete(2L, 7L);
         verify(prices, never()).deleteById(any(), any(), any());
+    }
+
+    @Test
+    void legacyEditsPreserveProductModeAndOmitAssignments() {
+        var quantity = new BigDecimal("25.125");
+        when(items.findById(1L, 7L)).thenReturn(Optional.of(
+                new Item(7L, 1L, null, "COFFEE", "Vanilla Latte", "Coffee", null, null, null,
+                        null, "CUP", quantity, null, false, false, false, ProductMode.COMBO, "ACTIVE", null, null)));
+        var response = service.update(1L, 7L, update(quantity, quantity));
+        assertEquals(ProductMode.COMBO, response.productMode());
+        verify(items).update(argThat(row -> row.productMode() == ProductMode.COMBO));
+        verify(assignments, never()).save(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -156,7 +173,7 @@ class ItemFieldsTest {
         category("INACTIVE");
         when(items.findById(1L, 7L)).thenReturn(Optional.of(
                 new Item(7L, 1L, 2L, "COFFEE", "Vanilla Latte", "Coffee with milk", null, null, null,
-                        null, "CUP", new BigDecimal("25.125"), null, false, false, false, "ACTIVE", null, null)));
+                        null, "CUP", new BigDecimal("25.125"), null, false, false, false, ProductMode.ITEM, "ACTIVE", null, null)));
         service.update(1L, 7L, update(new BigDecimal("25.125"), new BigDecimal("25.125"), 2L));
         verify(items).update(any());
     }

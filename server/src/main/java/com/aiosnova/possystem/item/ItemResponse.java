@@ -1,5 +1,7 @@
 package com.aiosnova.possystem.item;
 
+import com.aiosnova.possystem.itemclass.ItemClassAssignment;
+
 import java.time.LocalDateTime;
 import java.math.BigDecimal;
 import java.util.List;
@@ -24,13 +26,17 @@ public record ItemResponse(
         String status,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
-        List<ItemPrice> prices) {
+        List<ItemPrice> prices,
+        ProductMode productMode,
+        List<ItemClassAssignment> classAssignments) {
     public static ItemResponse from(
             Item item,
-            List<ItemPrice> prices) {
+            List<ItemPrice> prices,
+            List<ItemClassAssignment> assignments) {
         return new ItemResponse(item.id(), item.catalogId(), item.categoryId(), item.code(), item.name(), item.description(),
                 item.longDescription(), item.shortDescription(), item.kitchenDescription(), item.barcode(),
                 item.uomCode(), item.itemQuantity(), item.kitchenQueue(), item.weighingItem(), item.lotTracking(), item.openItem(),
-                item.status(), item.createdAt(), item.updatedAt(), List.copyOf(prices));
+                item.status(), item.createdAt(), item.updatedAt(), List.copyOf(prices),
+                item.productMode(), List.copyOf(assignments));
     }
 }

@@ -81,7 +81,7 @@ export function Drawer({
         }
       }}
     >
-      <div className="ui-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div className="ui-drawer app-modal-template" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ui-drawer__header">
           <div className="ui-drawer__heading">
             <h3 id={titleId} className="ui-drawer__title">

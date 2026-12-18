@@ -4,6 +4,8 @@ import com.aiosnova.possystem.category.Category;
 import com.aiosnova.possystem.category.CategoryRepository;
 import com.aiosnova.possystem.item.CreateItemRequest;
 import com.aiosnova.possystem.item.Item;
+import com.aiosnova.possystem.item.ProductMode;
+import com.aiosnova.possystem.itemclass.ItemClassAssignmentService;
 import com.aiosnova.possystem.item.ItemPriceRepository;
 import com.aiosnova.possystem.item.ItemPriceRequest;
 import com.aiosnova.possystem.item.ItemRepository;
@@ -34,7 +36,7 @@ class ItemCategoryValidationTest {
 
     private Item item(Long categoryId) {
         return new Item(7L, 1L, categoryId, "COFFEE", "Coffee", "Coffee", null, null, null,
-                null, "CUP", BigDecimal.ZERO, null, false, false, false, "ACTIVE", null, null);
+                null, "CUP", BigDecimal.ZERO, null, false, false, false, ProductMode.ITEM, "ACTIVE", null, null);
     }
 
     private List<ItemPriceRequest> priceRequests() {
@@ -43,12 +45,12 @@ class ItemCategoryValidationTest {
 
     private CreateItemRequest createRequest(Long categoryId) {
         return new CreateItemRequest("COFFEE", "Coffee", "Coffee", null, null, null, null,
-                "CUP", BigDecimal.ZERO, null, categoryId, false, false, false, priceRequests());
+                "CUP", BigDecimal.ZERO, null, categoryId, false, false, false, priceRequests(), null, null);
     }
 
     private UpdateItemRequest updateRequest(Long categoryId) {
         return new UpdateItemRequest("COFFEE", "Coffee", "Coffee", null, null, null, null,
-                "CUP", BigDecimal.ZERO, BigDecimal.ZERO, null, categoryId, false, false, false, "ACTIVE", priceRequests());
+                "CUP", BigDecimal.ZERO, BigDecimal.ZERO, null, categoryId, false, false, false, "ACTIVE", priceRequests(), null, null);
     }
 
     @BeforeEach
@@ -56,7 +58,7 @@ class ItemCategoryValidationTest {
         items = mock(ItemRepository.class);
         prices = mock(ItemPriceRepository.class);
         categories = mock(CategoryRepository.class);
-        service = new ItemService(items, prices, categories);
+        service = new ItemService(items, prices, categories, mock(ItemClassAssignmentService.class));
         when(items.lockActiveCatalog(1L)).thenReturn(true);
         when(items.create(any())).thenReturn(7L);
         when(items.update(any())).thenReturn(1);

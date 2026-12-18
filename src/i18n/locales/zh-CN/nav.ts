@@ -1,5 +1,8 @@
 export const nav: Record<string, string> = {
-  "nav.customer-revenue.floor-management": "桌台管理",
+  "nav.customer-revenue.management": "管理",
+  "nav.customer-revenue.management.tables": "桌台",
+  "nav.customer-revenue.management.pos-layout": "POS 布局",
+  "nav.customer-revenue.floor-management": "管理",
   "nav.customer-revenue.floor-management.tables": "桌台",
   // ── Dashboard / 仪表盘 ─────────────────────────────────────────
   'nav.overview': '仪表盘',
@@ -45,6 +48,7 @@ export const nav: Record<string, string> = {
   'nav.customer-revenue.pos.pos-terminal': '收银终端',
   'nav.customer-revenue.pos.categories': '分类',
   'nav.customer-revenue.pos.items': '商品',
+  'nav.customer-revenue.pos.item-classes': '商品选项组',
   'nav.customer-revenue.pos.orders': '订单',
   'nav.customer-revenue.pos.payments': '支付',
   'nav.customer-revenue.pos.refunds': '退款',

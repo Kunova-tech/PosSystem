@@ -10,8 +10,11 @@ const { jsx } = require('react/jsx-runtime')
 function fixture(pageName) {
   let state = { catalog: null, loading: false, error: false, retry: () => {} }
   const exports = {}
-  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,
-    `../src/modules/customer-revenue/pos/pages/${pageName}.tsx`), 'utf8'), {
+  // The CommonJS VM runs without Vite's build-time environment replacement.
+  const source = fs.readFileSync(path.join(__dirname,
+    `../src/modules/customer-revenue/pos/pages/${pageName}.tsx`), 'utf8')
+    .replaceAll('import.meta.env.VITE_ENABLE_ITEM_CLONING', 'undefined')
+  vm.runInNewContext(ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText, {
     exports,

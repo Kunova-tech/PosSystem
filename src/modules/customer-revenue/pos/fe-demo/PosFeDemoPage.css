@@ -500,7 +500,7 @@
 .waiter-demo__menu-scroll[data-empty='true'] { display: grid; place-items: center; min-height: 180px; }
 .waiter-demo__no-dishes { text-align: center; padding: 24px; }
 .waiter-demo--tables { overflow-y: auto; }
-.waiter-tables { width: min(1200px, 100%); box-sizing: border-box; padding: 28px; margin: 0 auto; }
+.waiter-tables { width: 100%; box-sizing: border-box; padding: 24px 16px; margin: 0; }
 .waiter-tables__toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; margin-bottom: 28px; }
 .waiter-tables__toolbar h1 { margin: 0 0 6px; font-size: 26px; }
 .waiter-tables__toolbar p { margin: 0; color: var(--muted); font-size: 14px; }
@@ -515,7 +515,7 @@
 .waiter-tables__seats { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .waiter-tables__empty { text-align: center; padding: 48px 0; color: var(--muted); }
 @media (max-width: 640px) {
-  .waiter-tables { padding: 18px; }
+  .waiter-tables { padding: 18px 12px; }
   .waiter-tables__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 }
 

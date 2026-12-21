@@ -1,3 +1,6 @@
+import { IconPencil, IconTrash } from '@/components/icons/Icons'
+import { replaceDraftLine } from '../services/orderLines'
+import type { ModifierSelection } from '../services/itemCustomization'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { SidebarSelect } from '@/components/navigation/SidebarSelect'
@@ -6,17 +9,18 @@ import { useCompanyStore } from '@/stores/companyStore'
 import { ScrollArea } from '@/components/ui/ScrollArea'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { usePosCatalog } from '../hooks/usePosCatalog'
-import { fetchItems, itemImagePath } from '../services/itemService'
+import { fetchItems, itemImagePath, type ItemResponse } from '../services/itemService'
 import { fetchTables, type DiningTable } from '../services/tableService'
 import { categoryImagePath, fetchCategories } from '../services/categoryService'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
+import { ItemCustomizationDialog } from '../components/ItemCustomizationDialog'
 import { CategoryBrowser } from '../components/CategoryBrowser'
 import { type MenuCategory } from '../services/categoryNavigation'
 import { tableSeats } from '../services/tableSeats'
 import { usePosLayout } from '../services/posLayout'
 import './PosFeDemoPage.css'
 
-type Dish = { id: string; name: string; category: string; price: number; description: string; photo: string | undefined }
+type Dish = { id: string; name: string; category: string; price: number; description: string; photo: string | undefined; source: ItemResponse; customization?: string; selection?: ModifierSelection }
 type DishId = Dish['id']
 type Quantities = Partial<Record<DishId, number>>
 type Ticket = { quantities: Quantities; note: string }
@@ -52,6 +56,10 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   const layout = usePosLayout(catalog)
   const [page, setPage] = useState(0)
   const [tables, setTables] = useState<DiningTable[]>([])
+  const [itemData, setItemData] = useState<ItemResponse[]>([])
+  const [editingLine, setEditingLine] = useState<string | null>(null)
+  const [customizing, setCustomizing] = useState<Dish | null>(null)
+  const [configured, setConfigured] = useState<Record<string, Dish>>({})
   const [menu, setMenu] = useState<Dish[]>([])
   const [categories, setCategories] = useState<MenuCategory[]>([])
   const [loading, setLoading] = useState(true)
@@ -64,6 +72,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
     void Promise.all([fetchItems(catalog, controller.signal), fetchCategories(catalog, controller.signal), fetchTables(catalog, controller.signal)])
       .then(([items, groups, tableRows]) => {
         if (controller.signal.aborted) return
+        setItemData(items)
         const activeTables = tableRows.filter(row => row.status === 'ACTIVE')
         setTables(activeTables)
         setTable(current => activeTables.some(row => String(row.id) === current) ? current : '')
@@ -72,7 +81,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
         setCategories(activeGroups.map(group => ({ id: String(group.id), name: group.name, parentId: group.parentId === null ? null : String(group.parentId) })))
         setCategory(current => activeGroups.some(group => String(group.id) === current) ? current : '')
         setMenu(items.filter(item => item.status === 'ACTIVE' && (item.categoryId === null || groupIds.has(item.categoryId))).map(item => ({
-          id: String(item.id), name: item.name, category: item.categoryId === null ? '' : String(item.categoryId),
+          source: item, id: String(item.id), name: item.name, category: item.categoryId === null ? '' : String(item.categoryId),
           price: Math.round(item.prices.find(price => price.isDefault)!.sellingPrice * 100),
           description: item.shortDescription || item.description,
           photo: item.hasImage ? itemImagePath(catalog, item.id) : undefined,
@@ -100,7 +109,8 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   const [announcement, setAnnouncement] = useState('')
   const tableName = tables.find(row => String(row.id) === table)?.name ?? '—'
   const order = orders[table] ?? emptyOrder
-  const draftDishes = menu.filter((dish) => order.draft.quantities[dish.id])
+  const orderDishes = [...new Map([...menu, ...Object.values(configured)].map(dish => [dish.id, dish])).values()]
+  const draftDishes = orderDishes.filter((dish) => order.draft.quantities[dish.id])
   const count = draftDishes.reduce((sum, dish) => sum + (order.draft.quantities[dish.id] ?? 0), 0)
   const total = draftDishes.reduce((sum, dish) => sum + dish.price * (order.draft.quantities[dish.id] ?? 0), 0)
   const query = search.trim().toLowerCase()
@@ -185,6 +195,15 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
 
   return (
     <div className="waiter-demo">
+      {customizing && <ItemCustomizationDialog key={customizing.id} item={customizing.source} items={itemData} catalog={catalog} initialSelection={customizing.selection} initialQuantity={editingLine ? order.draft.quantities[editingLine] ?? 1 : 1} editing={!!editingLine} onClose={() => { setCustomizing(null); setEditingLine(null) }} onAdd={(result, quantity) => {
+        const id = customizing.source.classAssignments.length ? 'custom:' + result.key : String(customizing.source.id)
+        setConfigured(current => ({ ...current, [id]: { ...customizing, id, price: result.price, customization: result.labels.join('\n'), selection: result.selection } }))
+        updateOrder(current => ({ ...current, draft: { ...current.draft, quantities: replaceDraftLine(current.draft.quantities, editingLine, id, quantity) } }))
+        setOrderOpen(true)
+        setAnnouncement('')
+        setEditingLine(null)
+        setCustomizing(null)
+      }} />}
       <header className="waiter-demo__header">
         <div className="waiter-demo__identity">
           <button className="waiter-demo__back" onClick={() => chooseTable('')}>← {t('pos.tables', { defaultValue: 'Tables' })}</button>
@@ -221,7 +240,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                 )
                 const dish = entry.value
                 return (
-                <button className="waiter-demo__dish" key={'item-' + dish.id} type="button" disabled={!table || loading || error} onClick={() => changeQuantity(dish.id, 1)} aria-label={`Add ${dish.name}, ${money(dish.price)}`}>
+                <button className="waiter-demo__dish" key={'item-' + dish.id} type="button" disabled={!table || loading || error} onClick={() => { if (dish.source.classAssignments.length) { setEditingLine(null); setCustomizing(dish) } else changeQuantity(dish.id, 1) }} aria-label={`Add ${dish.name}, ${money(dish.price)}`}>
                   <DishPhoto src={dish.photo} />
                   <span className="waiter-demo__dish-info">
                     <strong>{dish.name}</strong>
@@ -267,12 +286,16 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                   const quantity = order.draft.quantities[dish.id] ?? 0
                   return (
                     <li key={dish.id}>
-                      <strong>{dish.name}</strong>
+                      <strong>{dish.name}{dish.customization && <small className="waiter-demo__modifiers">{dish.customization}</small>}</strong>
                       <span>{money(dish.price * quantity)}</span>
                       <div className="waiter-demo__stepper">
                         <button type="button" aria-label={`Remove one ${dish.name}`} onClick={() => changeQuantity(dish.id, -1)}>−</button>
                         <span>{quantity}</span>
                         <button type="button" aria-label={`Add one ${dish.name}`} onClick={() => changeQuantity(dish.id, 1)}>+</button>
+                      </div>
+                      <div className="waiter-demo__line-actions">
+                        <button type="button" aria-label={t('pos.editOrderLine', { name: dish.name })} title={t('pos.editOrderLine', { name: dish.name })} onClick={() => { setEditingLine(dish.id); setCustomizing(dish) }}><IconPencil /></button>
+                        <button type="button" aria-label={t('pos.deleteOrderLine', { name: dish.name })} title={t('pos.deleteOrderLine', { name: dish.name })} onClick={() => { updateOrder(current => { const quantities = { ...current.draft.quantities }; delete quantities[dish.id]; return { ...current, draft: { ...current.draft, quantities } } }); setAnnouncement('') }}><IconTrash /></button>
                       </div>
                     </li>
                   )
@@ -286,8 +309,8 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                 {order.sent.map((ticket, index) => (
                   <details key={index} open={index === order.sent.length - 1 ? true : undefined}>
                     <summary>Round {index + 1}</summary>
-                    <ul>{menu.filter((dish) => ticket.quantities[dish.id]).map((dish) => (
-                      <li key={dish.id}>{ticket.quantities[dish.id]} × {dish.name}</li>
+                    <ul>{orderDishes.filter((dish) => ticket.quantities[dish.id]).map((dish) => (
+                      <li key={dish.id}>{ticket.quantities[dish.id]} × {dish.name}{dish.customization && <small className="waiter-demo__modifiers">{dish.customization}</small>}</li>
                     ))}</ul>
                     {ticket.note && <p>{ticket.note}</p>}
                   </details>

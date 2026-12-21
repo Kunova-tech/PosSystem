@@ -1,4 +1,13 @@
 export const pos: Record<string, string> = {
+  "pos.saveOrderLine": "保存修改",
+  "pos.editOrderLine": "编辑{{name}}",
+  "pos.deleteOrderLine": "删除{{name}}",
+  "pos.decreaseQuantity": "减少数量",
+  "pos.increaseQuantity": "增加数量",
+  "pos.modifierRange": "选择 {{min}}–{{max}} 项",
+  "pos.modifierFree": "免费",
+  "pos.modifierUnavailable": "此选项组暂无可用选项。",
+  "pos.addCustomizedItem": "加入订单",
   "pos.tableShape": "桌台形状",
   "pos.roundTable": "圆桌",
   "pos.squareTable": "方桌",

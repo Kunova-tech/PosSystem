@@ -1,4 +1,13 @@
 export const pos: Record<string, string> = {
+  "pos.saveOrderLine": "Save changes",
+  "pos.editOrderLine": "Edit {{name}}",
+  "pos.deleteOrderLine": "Delete {{name}}",
+  "pos.decreaseQuantity": "Decrease quantity",
+  "pos.increaseQuantity": "Increase quantity",
+  "pos.modifierRange": "Select {{min}}–{{max}}",
+  "pos.modifierFree": "Free",
+  "pos.modifierUnavailable": "This option group is unavailable.",
+  "pos.addCustomizedItem": "Add to order",
   "pos.tableShape": "Table shape",
   "pos.roundTable": "Round",
   "pos.squareTable": "Square",

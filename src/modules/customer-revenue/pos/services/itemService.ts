@@ -50,6 +50,7 @@ export type ItemResponse = {
   createdAt: string
   updatedAt: string
   prices: ItemPriceResponse[]
+  hasImage?: boolean
   productMode: ProductMode
   classAssignments: AssignmentResponse[]
 }
@@ -61,7 +62,7 @@ export type ItemPriceRequest = {
   isDefault: boolean
 }
 
-export type CreateItemRequest = Omit<ItemResponse, 'id' | 'catalogId' | 'createdAt' | 'updatedAt' | 'status' | 'prices' | 'classAssignments'> & {
+export type CreateItemRequest = Omit<ItemResponse, 'id' | 'catalogId' | 'createdAt' | 'updatedAt' | 'status' | 'prices' | 'classAssignments' | 'hasImage'> & {
   prices: ItemPriceRequest[]
   classAssignments: AssignmentRequest[]
 }

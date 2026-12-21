@@ -3,8 +3,6 @@ package com.aiosnova.possystem.category;
 import com.aiosnova.possystem.catalog.PosCatalogService;
 import com.aiosnova.possystem.item.ItemRepository;
 import com.aiosnova.possystem.item.ItemService;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import org.springframework.context.annotation.Profile;
@@ -62,16 +60,31 @@ class CategoryImageController {
             images.delete(legacyKey(resource, id));
         }
         images.delete(key);
+        if ("items".equals(resource)) itemRepository.setImageKey(id, null);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping
     ResponseEntity<byte[]> read(@PathVariable String ownerType, @PathVariable Long ownerId,
-                                @PathVariable String resource, @PathVariable Long id) {
+                                @PathVariable String resource, @PathVariable Long id, HttpServletRequest request) {
         resolveCode(ownerType, ownerId, resource, id);
-        var image = images.read(storedKey(resource, id));
+        String validator = request.getHeader("If-None-Match");
+        // Private browser cache: validate before reuse so edits and deletes appear immediately.
+        CacheControl cache = CacheControl.noCache().cachePrivate();
+        CategoryImageStorage.SavedImage image;
+        try {
+            String key = storedKey(resource, id);
+            image = validator == null ? images.read(key) : images.read(key, validator);
+        } catch (org.springframework.web.server.ResponseStatusException exception) {
+            if (exception.getStatusCode().value() != 404) throw exception;
+            return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        }
+        if (image == null) {
+            return ResponseEntity.status(304).cacheControl(cache).eTag(validator).build();
+        }
         return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
+                .cacheControl(cache)
+                .eTag(image.etag())
                 .header("X-Content-Type-Options", "nosniff")
                 .contentType(MediaType.parseMediaType(image.contentType()))
                 .body(image.bytes());

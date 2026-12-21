@@ -28,15 +28,21 @@ public record ItemResponse(
         LocalDateTime updatedAt,
         List<ItemPrice> prices,
         ProductMode productMode,
+        boolean hasImage,
         List<ItemClassAssignment> classAssignments) {
     public static ItemResponse from(
             Item item,
             List<ItemPrice> prices,
             List<ItemClassAssignment> assignments) {
+        return from(item, prices, assignments, false);
+    }
+
+    public static ItemResponse from(Item item, List<ItemPrice> prices,
+            List<ItemClassAssignment> assignments, boolean hasImage) {
         return new ItemResponse(item.id(), item.catalogId(), item.categoryId(), item.code(), item.name(), item.description(),
                 item.longDescription(), item.shortDescription(), item.kitchenDescription(), item.barcode(),
                 item.uomCode(), item.itemQuantity(), item.kitchenQueue(), item.weighingItem(), item.lotTracking(), item.openItem(),
                 item.status(), item.createdAt(), item.updatedAt(), List.copyOf(prices),
-                item.productMode(), List.copyOf(assignments));
+                item.productMode(), hasImage, List.copyOf(assignments));
     }
 }

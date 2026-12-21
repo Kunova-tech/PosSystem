@@ -72,6 +72,18 @@ class ItemFieldsTest {
                 "CUP", quantity, expected, null, categoryId, false, false, false, "ACTIVE", priceRequests(), null, null);
     }
 
+    @Test
+    void itemResponsesReportPhotoPresenceForListsAndDetails() {
+        when(items.findById(1L, 7L)).thenReturn(Optional.of(current(BigDecimal.ONE)));
+        when(items.findAllByCatalogId(1L)).thenReturn(List.of(current(BigDecimal.ONE)));
+        when(assignments.byItem(1L)).thenReturn(java.util.Map.of());
+        assertEquals(false, service.findById(1L, 7L).hasImage());
+        assertEquals(false, service.findAll(1L).get(0).hasImage());
+        when(items.findImageKey(7L)).thenReturn("possystem/items/7");
+        assertEquals(true, service.findById(1L, 7L).hasImage());
+        assertEquals(true, service.findAll(1L).get(0).hasImage());
+    }
+
     @BeforeEach
     void setUp() {
         items = mock(ItemRepository.class);

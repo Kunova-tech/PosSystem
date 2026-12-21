@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type MenuCategory } from '../services/categoryNavigation'
+import { categoryNavigation, type MenuCategory } from '../services/categoryNavigation'
 import { categoryImagePath } from '../services/categoryService'
 import type { PosCatalogContext } from '../services/posCatalogService'
 
@@ -15,10 +15,22 @@ function CategoryImage({ src }: { src: string }) {
 }
 export function CategoryBrowser({ categories, selected, position, showImages, catalog, onSelect }: Props) {
   const { t } = useTranslation()
-  return <div className="waiter-demo__filters" data-browser-position={position} role="group" aria-label={t('pos.category')}>
-    <button type="button" aria-pressed={!selected} onClick={() => onSelect('')}>{t('pos.allDishes')}</button>
-    {categories.map(category => <button key={category.id} type="button" aria-pressed={selected === category.id} onClick={() => onSelect(category.id)}>
-      {showImages && <CategoryImage src={categoryImagePath(catalog, category.id)} />}{category.name}
-    </button>)}
+  const navigation = categoryNavigation(categories, selected)
+  const activePath = new Set(navigation.path.map(category => category.id))
+  const rootCategories = categoryNavigation(categories, '').children
+  return <div className="waiter-demo__filters waiter-demo__folder-browser" data-browser-position={position} role="group" aria-label={t('pos.category')}>
+    <nav className="waiter-demo__category-path" aria-label={t('pos.category')}>
+      <button type="button" aria-current={!selected ? 'page' : undefined} onClick={() => onSelect('')}>{t('pos.allDishes')}</button>
+      {navigation.path.map(category => <span key={category.id}>
+        <span aria-hidden="true">/</span>
+        <button type="button" aria-current={selected === category.id ? 'page' : undefined} onClick={() => onSelect(category.id)}>{category.name}</button>
+      </span>)}
+    </nav>
+    <div className="waiter-demo__folder-options">
+      {rootCategories.map(category => <button key={category.id} className="waiter-demo__folder-entry" type="button" aria-pressed={activePath.has(category.id)} onClick={() => onSelect(category.id)}>
+        {showImages && <CategoryImage src={categoryImagePath(catalog, category.id)} />}
+        <span>{category.name}</span>
+      </button>)}
+    </div>
   </div>
 }

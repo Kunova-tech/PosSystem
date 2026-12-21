@@ -7,8 +7,10 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { fetchItems, itemImagePath } from '../services/itemService'
 import { fetchTables, type DiningTable } from '../services/tableService'
-import { categoryImagePath, fetchCategories } from '../services/categoryService'
+import { fetchCategories } from '../services/categoryService'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
+import { CategoryBrowser } from '../components/CategoryBrowser'
+import { type MenuCategory } from '../services/categoryNavigation'
 import { usePosLayout } from '../services/posLayout'
 import './PosFeDemoPage.css'
 
@@ -47,7 +49,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   const [page, setPage] = useState(0)
   const [tables, setTables] = useState<DiningTable[]>([])
   const [menu, setMenu] = useState<Dish[]>([])
-  const [categories, setCategories] = useState([{ id: '', name: 'All dishes' }])
+  const [categories, setCategories] = useState<MenuCategory[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [reload, setReload] = useState(0)
@@ -63,7 +65,8 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
         setTable(current => activeTables.some(row => String(row.id) === current) ? current : String(activeTables[0]?.id ?? ''))
         const activeGroups = groups.filter(group => group.status === 'ACTIVE').sort((a, b) => a.displayOrder - b.displayOrder)
         const groupIds = new Set(activeGroups.map(group => Number(group.id)))
-        setCategories([{ id: '', name: 'All dishes' }, ...activeGroups.map(group => ({ id: String(group.id), name: group.name }))])
+        setCategories(activeGroups.map(group => ({ id: String(group.id), name: group.name, parentId: group.parentId === null ? null : String(group.parentId) })))
+        setCategory(current => activeGroups.some(group => String(group.id) === current) ? current : '')
         setMenu(items.filter(item => item.status === 'ACTIVE' && (item.categoryId === null || groupIds.has(item.categoryId))).map(item => ({
           id: String(item.id), name: item.name, category: item.categoryId === null ? '' : String(item.categoryId),
           price: Math.round(item.prices.find(price => price.isDefault)!.sellingPrice * 100),
@@ -76,6 +79,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   }, [catalog, reload])
   const [table, setTable] = useState('')
   const [category, setCategory] = useState('')
+
   const [search, setSearch] = useState('')
   const [orders, setOrders] = useState<Partial<Record<string, TableOrder>>>({})
   const [announcement, setAnnouncement] = useState('')
@@ -85,6 +89,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   const count = draftDishes.reduce((sum, dish) => sum + (order.draft.quantities[dish.id] ?? 0), 0)
   const total = draftDishes.reduce((sum, dish) => sum + dish.price * (order.draft.quantities[dish.id] ?? 0), 0)
   const query = search.trim().toLowerCase()
+
   const dishes = menu.filter((dish) =>
     (category === '' || dish.category === category)
     && `${dish.name} ${dish.description}`.toLowerCase().includes(query),
@@ -142,15 +147,8 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
             {/* <div><h1 id="waiter-menu-heading">Menu</h1><p>Taking an order for {tableName}</p></div> */}
             <input type="search" aria-label="Search dishes" placeholder="Search dishes…" value={search} onChange={(event) => setSearch(event.target.value)} />
           </div>
-          <div className="waiter-demo__filters" role="group" aria-label="Menu category">
-            {categories.map((group) => (
-              <button key={group.id} type="button" aria-pressed={category === group.id} onClick={() => setCategory(group.id)}>
-                {group.id && <DishPhoto category src={categoryImagePath(catalog, group.id)} />}
-                {group.name}
-              </button>
-            ))}
-          </div>
-          <div className="waiter-demo__menu-scroll" role="region" aria-label="Dishes">
+          <CategoryBrowser categories={categories} selected={category} position={layout.categoryPosition} showImages={layout.categoryDisplay === 'image'} catalog={catalog} onSelect={setCategory} />
+          <div className="waiter-demo__menu-scroll" data-empty={!loading && !error && dishes.length === 0} role="region" aria-label="Dishes">
             <div className="waiter-demo__dishes">
               {dishes.slice(currentPage * (layout.columns * layout.rows), (currentPage + 1) * (layout.columns * layout.rows)).map((dish) => (
                 <button className="waiter-demo__dish" key={dish.id} type="button" disabled={!table || loading || error} onClick={() => changeQuantity(dish.id, 1)} aria-label={`Add ${dish.name}, ${money(dish.price)}`}>
@@ -166,7 +164,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
             {pageCount > 1 && <nav className="waiter-demo__pagination" aria-label="Item pages"><button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>←</button><span>{currentPage + 1} / {pageCount}</span><button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>→</button></nav>}
             {loading && <p role="status">Loading menu…</p>}
             {error && <p role="alert">Could not load the menu. <button onClick={() => setReload(value => value + 1)}>Retry</button></p>}
-            {!loading && !error && dishes.length === 0 && <p className="waiter-demo__muted">No matching dishes.</p>}
+            {!loading && !error && dishes.length === 0 && <p className="waiter-demo__muted waiter-demo__no-dishes" role="status">No matching dishes.</p>}
           </div>
         </section>
 

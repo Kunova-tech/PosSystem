@@ -1,4 +1,9 @@
 export const common: Record<string, string> = {
+  'common.unsavedTitle': 'Unsaved changes',
+  'common.unsavedDescription': 'Would you like to save your changes before closing?',
+  'common.keepEditing': 'Continue editing',
+  'common.discardAndClose': 'Discard and close',
+  'common.saveChanges': 'Save changes',
   'dateRange.preset.today': 'Today',
   'dateRange.preset.yesterday': 'Yesterday',
   'dateRange.preset.thisWeek': 'This week',

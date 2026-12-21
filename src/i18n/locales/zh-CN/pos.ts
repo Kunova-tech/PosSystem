@@ -1,4 +1,11 @@
 export const pos: Record<string, string> = {
+  'pos.directCategoryItems': '本层商品',
+  'pos.expandCategory': '展开{{name}}',
+  'pos.collapseCategory': '收起{{name}}',
+  'pos.categoryPath': '分类路径',
+  'pos.allCategories': '全部分类',
+  'pos.allInCategory': '全部{{name}}',
+  'pos.allDishes': '全部商品',
   "pos.hideOrder": "收起订单",
   "pos.showOrder": "展开订单",
   "pos.developerMode": "开发者模式",

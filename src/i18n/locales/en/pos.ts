@@ -1,4 +1,11 @@
 export const pos: Record<string, string> = {
+  'pos.directCategoryItems': 'This category only',
+  'pos.expandCategory': 'Expand {{name}}',
+  'pos.collapseCategory': 'Collapse {{name}}',
+  'pos.categoryPath': 'Category path',
+  'pos.allCategories': 'All categories',
+  'pos.allInCategory': 'All {{name}}',
+  'pos.allDishes': 'All dishes',
   "pos.hideOrder": "Hide order",
   "pos.showOrder": "Show order",
   "pos.developerMode": "Developer mode",

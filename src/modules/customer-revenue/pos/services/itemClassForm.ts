@@ -25,6 +25,19 @@ export function classStatusRequest(detail: ClassDetail, status: ClassRequest['st
   return { code, name, classType, description, status, options }
 }
 
+export function newClassOptions(draft: ClassDraft, sources: string[], price: string, firstKey: number): OptionDraft[] {
+  const amount = normalizeSellingPrice(price)
+  if (amount === null) throw new Error('pos.invalidClassPrice')
+  const seen = new Set(draft.options.map(row => row.source.trim().toLowerCase()))
+  return sources.map((value, index) => {
+    const source = value.trim()
+    if (!source || source.length > 150) throw new Error('pos.invalidClassOption')
+    if (seen.has(source.toLowerCase())) throw new Error('pos.duplicateClassOption')
+    seen.add(source.toLowerCase())
+    return { key: 'new-' + (firstKey + index), id: null, source, amount, status: 'ACTIVE' }
+  })
+}
+
 export function buildClassRequest(draft: ClassDraft): ClassRequest {
   const code = draft.code.trim(), name = draft.name.trim()
   if (!code || !name || code.length > 50 || name.length > 150 || draft.description.length > 255) {

@@ -140,7 +140,8 @@ public class ItemService {
     }
 
     private ItemResponse toResponse(Item item, List<ItemClassAssignment> rows) {
-        return ItemResponse.from(item, priceRepository.findAllByItemId(item.catalogId(), item.id()), rows);
+        return ItemResponse.from(item, priceRepository.findAllByItemId(item.catalogId(), item.id()), rows,
+                itemRepository.findImageKey(item.id()) != null);
     }
 
     private void validateName(Long catalogId, String name, Long excludedItemId) {

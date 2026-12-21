@@ -1,8 +1,10 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useSession } from '@/modules/core/auth/hooks/useSession'
+import { useCompanyBootstrap } from '@/stores/useCompanyBootstrap'
 
 export function ProtectedRoute() {
+  useCompanyBootstrap()
   const { t } = useTranslation()
   const { isAuthenticated, isHydrated } = useSession()
   const location = useLocation()

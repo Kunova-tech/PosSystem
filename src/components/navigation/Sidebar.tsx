@@ -24,8 +24,6 @@ import { useNavLabel } from '@/i18n/useNavLabel'
 import { useAuthStore } from '@/stores/authStore'
 import { useCompanyStore, type CompanyGroupOption } from '@/stores/companyStore'
 import { logout } from '@/modules/core/auth/services/authService'
-import { fetchCompanyPickerData } from '@/modules/core/identity/services/companyPickerService'
-import type { CompanyGroupRecord } from '@/mocks/data/identity'
 import './Sidebar.css'
 import { LanguageSwitcher } from '@/components/navigation/LanguageSwitcher'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
@@ -90,17 +88,6 @@ function buildLevel2Items(companies: CompanyOption[], groups: CompanyGroupOption
   return [...groupItems, ...standalone].sort((a, b) =>
     a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true }),
   )
-}
-
-async function loadGroupCompaniesData(signal: AbortSignal, backendSession: boolean): Promise<{
-  companies: CompanyOption[]
-  groups: CompanyGroupRecord[]
-}> {
-  try {
-    return await fetchCompanyPickerData(signal, backendSession)
-  } catch {
-    return { companies: [], groups: [] }
-  }
 }
 
 function GroupCompaniesPanel({
@@ -426,13 +413,9 @@ function SectionBlock({
 export function Sidebar() {
   const location = useLocation()
   const user = useAuthStore((state) => state.user)
-  const isHydrated = useAuthStore((state) => state.isHydrated)
   const companyId = useCompanyStore((state) => state.companyId)
   const companyOptions = useCompanyStore((state) => state.companies)
   const companyGroups = useCompanyStore((state) => state.groups)
-  const sessionUserId = useAuthStore(state => state.user?.id)
-  const sessionToken = useAuthStore(state => state.accessToken)
-  const setCompanyData = useCompanyStore((state) => state.setData)
   const setActiveCompany = useCompanyStore((state) => state.setCompany)
   const setPreviewCompany = useCompanyStore((state) => state.setPreviewCompany)
   const [collapsed, setCollapsed] = useState(false)
@@ -544,29 +527,6 @@ export function Sidebar() {
       document.removeEventListener('keydown', handleKeyDown)
     }
   }, [flyoutSectionId, iconTipLabel, companiesPanelOpen])
-
-  useEffect(() => {
-    if (!isHydrated) {
-      return
-    }
-
-    let cancelled = false
-    const controller = new AbortController()
-    setCompanyData([], [], false)
-    if (!sessionUserId || !sessionToken) return
-    void loadGroupCompaniesData(controller.signal, sessionToken.startsWith('backend_')).then(({ companies, groups }) => {
-      if (cancelled) {
-        return
-      }
-      setCompanyData(companies, groups)
-    }).catch(() => {
-      if (!cancelled) setCompanyData([], [])
-    })
-    return () => {
-      cancelled = true
-      controller.abort()
-    }
-  }, [isHydrated, sessionUserId, sessionToken, setCompanyData])
 
   async function handleLogout() {
     await logout()

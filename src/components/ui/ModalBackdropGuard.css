@@ -1,0 +1,4 @@
+.modal-backdrop-guard.app-modal-template { width: min(440px, calc(100vw - 32px)); padding: 0; }
+.modal-backdrop-guard::backdrop { background: rgb(0 0 0 / .35); backdrop-filter: blur(3px); }
+.modal-backdrop-guard__body { padding: 24px; color: var(--color-text-muted); }
+.modal-backdrop-guard__body p { margin: 0; line-height: 1.6; }

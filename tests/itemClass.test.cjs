@@ -14,7 +14,7 @@ function load(file, dependencies = {}) {
   return exports
 }
 
-const { classToDraft, buildClassRequest, classStatusRequest } = load('itemClassForm', { './itemForm': load('itemForm') })
+const { classToDraft, buildClassRequest, classStatusRequest, newClassOptions } = load('itemClassForm', { './itemForm': load('itemForm') })
 const company = { type: 'company', id: '1', catalogId: 101 }
 const group = { type: 'group', id: '1', catalogId: 202 }
 
@@ -32,6 +32,37 @@ function detail() {
     options: [{ id: 5, catalogId: 101, classId: 4, itemId: 8, remarkText: null, additionalPrice: 2.50,
       displayOrder: 0, status: 'INACTIVE' }] }
 }
+
+test('bulk add keeps existing IDs and assigns the same extra price to each new item', () => {
+  const draft = classToDraft(detail())
+  const options = newClassOptions(draft, ['17', '19'], '0.5', 2)
+  assert.equal(draft.options.length, 1)
+  assert.equal(options[0].key, 'new-2')
+  assert.equal(options[1].key, 'new-3')
+  assert.equal(options[1].amount, '0.50')
+  const body = buildClassRequest({ ...draft, options: [...draft.options, ...options] })
+  assert.deepEqual(JSON.parse(JSON.stringify(body.options)), [
+    { id: 5, status: 'INACTIVE', itemId: 8, remarkText: null, additionalPrice: 2.5, displayOrder: 1 },
+    { id: null, status: 'ACTIVE', itemId: 17, remarkText: null, additionalPrice: 0.5, displayOrder: 2 },
+    { id: null, status: 'ACTIVE', itemId: 19, remarkText: null, additionalPrice: 0.5, displayOrder: 3 },
+  ])
+  assert.throws(() => newClassOptions(draft, ['17', '8'], '2.00', 0), /duplicateClassOption/)
+  assert.throws(() => newClassOptions(draft, ['17', '17'], '2.00', 0), /duplicateClassOption/)
+  assert.equal(draft.options.length, 1)
+})
+
+test('quick remarks trim text, check duplicates and reject invalid prices before adding', () => {
+  const draft = { ...classToDraft(), classType: 'REMARK' }
+  draft.options = newClassOptions(draft, [' Half sugar '], '0.00', 0)
+  assert.equal(draft.options[0].source, 'Half sugar')
+  assert.equal(draft.options[0].amount, '0.00')
+  assert.throws(() => newClassOptions(draft, [' HALF SUGAR '], '0', 1), /duplicateClassOption/)
+  assert.throws(() => newClassOptions(draft, ['   '], '0', 1), /invalidClassOption/)
+  for (const price of ['-1', '0.001', '10000000000', '', 'NaN']) {
+    assert.throws(() => newClassOptions(draft, ['Extra sugar'], price, 1), /invalidClassPrice/)
+  }
+  assert.equal(newClassOptions(draft, ['Extra sugar'], '9999999999.99', 1)[0].amount, '9999999999.99')
+})
 
 test('status update preserves option identity, price, order and independent status', async () => {
   const { service, calls } = fixture(detail())

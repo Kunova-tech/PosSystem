@@ -117,15 +117,21 @@ class CategoryImageStorage implements ApplicationRunner {
     }
 
     SavedImage read(String key) {
+        return read(key, null);
+    }
+
+    // S3 handles the validator without downloading an unchanged image.
+    SavedImage read(String key, String ifNoneMatch) {
         if (s3 == null) throw imageNotFound();
-        try (var image = s3.getObject(request -> request.bucket(bucket).key(key))) {
+        try (var image = s3.getObject(request -> request.bucket(bucket).key(key).ifNoneMatch(ifNoneMatch))) {
             byte[] bytes = image.readNBytes(MAX_BYTES + 1);
             String contentType = image.response().contentType();
             if (bytes.length > MAX_BYTES || !("image/jpeg".equals(contentType) || "image/png".equals(contentType))) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Stored catalog image is invalid.");
             }
-            return new SavedImage(bytes, contentType);
+            return new SavedImage(bytes, contentType, image.response().eTag());
         } catch (S3Exception exception) {
+            if (exception.statusCode() == 304) return null;
             if (exception.statusCode() == 404) throw imageNotFound();
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not read the catalog image.", exception);
         } catch (SdkException | IOException exception) {
@@ -170,5 +176,9 @@ class CategoryImageStorage implements ApplicationRunner {
         throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Use a PNG or JPEG image up to 50 MB.");
     }
 
-    record SavedImage(byte[] bytes, String contentType) {}
+    record SavedImage(byte[] bytes, String contentType, String etag) {
+        SavedImage(byte[] bytes, String contentType) {
+            this(bytes, contentType, null);
+        }
+    }
 }

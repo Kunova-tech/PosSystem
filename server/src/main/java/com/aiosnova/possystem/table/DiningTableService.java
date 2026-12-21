@@ -14,17 +14,17 @@ import java.sql.Statement;
 @Service
 @Profile("database")
 public class DiningTableService {
-    public record DiningTable(Long id, String name, int seats, String status) {}
+    public record DiningTable(Long id, String name, int seats, String status, TableShape shape) {}
     private final JdbcTemplate jdbc;
     public DiningTableService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     public List<DiningTable> list(Long catalogId) {
-        return jdbc.query("SELECT id, name, seats, status FROM dining_tables WHERE catalog_id = ? ORDER BY id",
-                (rs, row) -> new DiningTable(rs.getLong("id"), rs.getString("name"), rs.getInt("seats"), rs.getString("status")), catalogId);
+        return jdbc.query("SELECT id, name, seats, status, shape FROM dining_tables WHERE catalog_id = ? ORDER BY id",
+                (rs, row) -> new DiningTable(rs.getLong("id"), rs.getString("name"), rs.getInt("seats"), rs.getString("status"), TableShape.valueOf(rs.getString("shape"))), catalogId);
     }
     public DiningTable find(Long catalogId, Long id) {
-        return jdbc.query("SELECT id, name, seats, status FROM dining_tables WHERE catalog_id = ? AND id = ?",
-                (rs, row) -> new DiningTable(rs.getLong("id"), rs.getString("name"), rs.getInt("seats"), rs.getString("status")), catalogId, id)
+        return jdbc.query("SELECT id, name, seats, status, shape FROM dining_tables WHERE catalog_id = ? AND id = ?",
+                (rs, row) -> new DiningTable(rs.getLong("id"), rs.getString("name"), rs.getInt("seats"), rs.getString("status"), TableShape.valueOf(rs.getString("shape"))), catalogId, id)
                 .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Table not found."));
     }
     @Transactional
@@ -35,22 +35,23 @@ public class DiningTableService {
             if (id == null) {
                 var key = new GeneratedKeyHolder();
                 jdbc.update(connection -> {
-                    var statement = connection.prepareStatement("INSERT INTO dining_tables (catalog_id, name, seats, status) VALUES (?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS);
+                    var statement = connection.prepareStatement("INSERT INTO dining_tables (catalog_id, name, seats, status, shape) VALUES (?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS);
                     statement.setLong(1, catalogId);
                     statement.setString(2, name);
                     statement.setInt(3, request.seats());
                     statement.setString(4, request.status());
+                    statement.setString(5, request.shape().name());
                     return statement;
                 }, key);
                 id = key.getKey().longValue();
             } else {
                 var current = find(catalogId, id);
                 if ("INACTIVE".equals(current.status())
-                        && (!current.name().equals(name) || current.seats() != request.seats())) {
+                        && (!current.name().equals(name) || current.seats() != request.seats() || current.shape() != request.shape())) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Activate the table before editing its details.");
                 }
-                jdbc.update("UPDATE dining_tables SET name = ?, seats = ?, status = ? WHERE catalog_id = ? AND id = ?",
-                        name, request.seats(), request.status(), catalogId, id);
+                jdbc.update("UPDATE dining_tables SET name = ?, seats = ?, status = ?, shape = ? WHERE catalog_id = ? AND id = ?",
+                        name, request.seats(), request.status(), request.shape().name(), catalogId, id);
             }
         } catch (DuplicateKeyException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Table name is already in use.");

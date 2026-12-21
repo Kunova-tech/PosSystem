@@ -102,6 +102,100 @@ class CategoryImageTest {
         verify(items).findById(40L, 2L);
     }
 
+    @Test
+    void missingPhotoReturnsNoContentAndDeletionClearsPresence() throws Exception {
+        var catalogs = mock(PosCatalogService.class);
+        var categories = mock(CategoryService.class);
+        var storage = mock(CategoryImageStorage.class);
+        var items = mock(ItemService.class);
+        var repository = mock(ItemRepository.class);
+        when(catalogs.findForCompany(4L)).thenReturn(new PosCatalog(40L, 4L, null));
+        when(items.findById(40L, 2L)).thenReturn(mock(ItemResponse.class));
+        when(storage.read("possystem/items/2/image"))
+                .thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));
+        var mvc = MockMvcBuilders.standaloneSetup(
+                new CategoryImageController(categories, items, catalogs, storage, repository)).build();
+        mvc.perform(get("/api/companies/4/items/2/image"))
+                .andExpect(status().isNoContent()).andExpect(content().string(""));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+                "/api/companies/4/items/2/image")).andExpect(status().isNoContent());
+        verify(repository).setImageKey(2L, null);
+    }
+
+    @Test
+    void cachedPhotoRevalidatesWithoutTransferringBytesAndUpdatesStayFresh() throws Exception {
+        var catalogs = mock(PosCatalogService.class);
+        var storage = mock(CategoryImageStorage.class);
+        var items = mock(ItemService.class);
+        var repository = mock(ItemRepository.class);
+        when(catalogs.findForCompany(4L)).thenReturn(new PosCatalog(40L, 4L, null));
+        when(items.findById(40L, 2L)).thenReturn(mock(ItemResponse.class));
+        byte[] png = imageBytes("png");
+        String key = "possystem/items/2/image";
+        String oldTag = "\"photo-v1\"";
+        String newTag = "\"photo-v2\"";
+        when(storage.read(key)).thenReturn(new CategoryImageStorage.SavedImage(png, "image/png", oldTag));
+        when(storage.read(key, oldTag)).thenReturn(null);
+        var mvc = MockMvcBuilders.standaloneSetup(new CategoryImageController(
+                mock(CategoryService.class), items, catalogs, storage, repository)).build();
+        String url = "/api/companies/4/items/2/image";
+        mvc.perform(get(url)).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-cache, private"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("ETag", oldTag))
+                .andExpect(content().bytes(png));
+        mvc.perform(get(url).header("If-None-Match", oldTag))
+                .andExpect(status().isNotModified()).andExpect(content().string(""));
+        verify(storage).read(key, oldTag);
+        when(storage.read(key, oldTag)).thenReturn(new CategoryImageStorage.SavedImage(png, "image/png", newTag));
+        mvc.perform(get(url).header("If-None-Match", oldTag)).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("ETag", newTag))
+                .andExpect(content().bytes(png));
+        when(storage.read(key, oldTag)).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));
+        mvc.perform(get(url).header("If-None-Match", oldTag)).andExpect(status().isNoContent())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Cache-Control", "no-store"));
+    }
+
+    @Test
+    void storagePassesValidatorToS3AndSkipsUnchangedImageBody() throws Exception {
+        byte[] png = imageBytes("png");
+        var receivedValidator = new java.util.concurrent.atomic.AtomicReference<String>();
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            try {
+                String validator = exchange.getRequestHeaders().getFirst("If-None-Match");
+                receivedValidator.set(validator);
+                exchange.getResponseHeaders().set("ETag", "\"photo-v1\"");
+                if (validator != null) {
+                    exchange.sendResponseHeaders(304, -1);
+                } else {
+                    exchange.getResponseHeaders().set("Content-Type", "image/png");
+                    exchange.sendResponseHeaders(200, png.length);
+                    exchange.getResponseBody().write(png);
+                }
+            } finally {
+                exchange.close();
+            }
+        });
+        server.start();
+        var storage = new CategoryImageStorage(new MockEnvironment()
+                .withProperty("POSSYSTEM_S3_BUCKET", "test-images")
+                .withProperty("POSSYSTEM_S3_REGION", "us-east-1")
+                .withProperty("POSSYSTEM_S3_ACCESS_KEY", "test")
+                .withProperty("POSSYSTEM_S3_SECRET_KEY", "test")
+                .withProperty("POSSYSTEM_S3_ENDPOINT", "http://127.0.0.1:" + server.getAddress().getPort()));
+        try {
+            var image = storage.read("possystem/items/2");
+            assertEquals("\"photo-v1\"", image.etag());
+            org.junit.jupiter.api.Assertions.assertArrayEquals(png, image.bytes());
+            org.junit.jupiter.api.Assertions.assertNull(storage.read("possystem/items/2", image.etag()));
+            assertEquals(image.etag(), receivedValidator.get());
+        } finally {
+            storage.close();
+            server.stop(0);
+        }
+    }
+
     private static byte[] imageBytes(String format) throws Exception {
         var output = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), format, output);

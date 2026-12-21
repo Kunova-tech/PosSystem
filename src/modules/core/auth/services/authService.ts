@@ -189,6 +189,12 @@ export async function hydrateSession(): Promise<void> {
     return
   }
 
-  await refreshSession()
-  useAuthStore.getState().setHydrated(true)
+  try {
+    await refreshSession()
+  } catch {
+    // A failed refresh must still let the router display the sign-in page.
+    useAuthStore.getState().clearSession()
+  } finally {
+    useAuthStore.getState().setHydrated(true)
+  }
 }

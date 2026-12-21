@@ -1,4 +1,9 @@
 export const common: Record<string, string> = {
+  'common.unsavedTitle': '未保存的修改',
+  'common.unsavedDescription': '关闭前要保存修改吗？',
+  'common.keepEditing': '继续编辑',
+  'common.discardAndClose': '不保存并关闭',
+  'common.saveChanges': '保存修改',
   'dateRange.preset.today': '今天',
   'dateRange.preset.yesterday': '昨天',
   'dateRange.preset.thisWeek': '本周',

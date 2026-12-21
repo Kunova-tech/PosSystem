@@ -1,0 +1,80 @@
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { fetchItemClass } from '../services/itemClassService'
+import { customizeItem, modifierOptions, type ModifierGroup, type ModifierSelection } from '../services/itemCustomization'
+import { itemImagePath, type ItemResponse } from '../services/itemService'
+import type { PosCatalogContext } from '../services/posCatalogService'
+import './ItemCustomizationDialog.css'
+
+type Result = ReturnType<typeof customizeItem>
+export function ItemCustomizationDialog({ item, items, catalog, onClose, onAdd, initialSelection = {}, initialQuantity = 1, editing = false }: {
+  item: ItemResponse; items: ItemResponse[]; catalog: PosCatalogContext
+  onClose: () => void; onAdd: (result: Result, quantity: number) => void
+  initialSelection?: ModifierSelection; initialQuantity?: number; editing?: boolean
+}) {
+  const { t } = useTranslation()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [groups, setGroups] = useState<ModifierGroup[]>([])
+  const [selection, setSelection] = useState<ModifierSelection>(initialSelection)
+  const [quantity, setQuantity] = useState(initialQuantity)
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null
+    dialog.current?.showModal()
+    return () => { dialog.current?.close(); previous?.focus() }
+  }, [])
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true); setFailed(false)
+    void Promise.all([...item.classAssignments].sort((a, b) => a.displayOrder - b.displayOrder).map(async assignment => ({
+      assignment, detail: await fetchItemClass(catalog, assignment.classId, controller.signal),
+    }))).then(rows => { if (!controller.signal.aborted) setGroups(rows) })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true) })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [item, catalog, retry])
+  const result = customizeItem(item, groups, selection, items)
+  const money = (cents: number) => `RM ${(cents / 100).toFixed(2)}`
+  return <dialog ref={dialog} className="pos-customize" aria-labelledby="pos-customize-title" onCancel={event => { event.preventDefault(); onClose() }}>
+    <header><h2 id="pos-customize-title">{item.name}</h2><button type="button" onClick={onClose} aria-label={t('pos.closeDialog')}>×</button></header>
+    <div className="pos-customize__body">
+      <aside><div className="pos-customize__hero">{item.hasImage && <img src={itemImagePath(catalog, item.id)} alt="" onError={event => { event.currentTarget.style.display = 'none' }} />}</div><strong>{item.name}</strong>
+        <p>{item.shortDescription || item.description}</p>
+        {result.labels.map(label => <p key={label}>{label}</p>)}
+        <strong className="pos-customize__price">{money(result.price)}</strong>
+      </aside>
+      <div className="pos-customize__groups">
+        {loading && <p role="status">{t('pos.loadingClasses')}</p>}
+        {failed && <p role="alert">{t('pos.classLoadFailed')} <button type="button" onClick={() => setRetry(value => value + 1)}>{t('pos.retry')}</button></p>}
+        {!loading && !failed && groups.map(group => {
+          const { detail, assignment } = group
+          const chosen = selection[detail.id] ?? []
+          const options = modifierOptions(group, items)
+          return <fieldset data-kind={detail.classType} key={detail.id} disabled={detail.status !== 'ACTIVE'}>
+            <legend><span>{detail.name}</span><small>{t('pos.modifierRange', { min: assignment.minSelection, max: assignment.maxSelection })}</small></legend>
+            <div className="pos-customize__options">{options.map(option => {
+              const subitem = items.find(row => row.id === option.itemId)
+              const selected = chosen.includes(option.id)
+              const price = assignment.pricingMode === 'INCLUDED' ? 0 : assignment.pricingMode === 'ITEM_PRICE'
+                ? Math.round((subitem?.prices.find(row => row.isDefault)?.sellingPrice ?? 0) * 100) : Math.round(option.additionalPrice * 100)
+              return <label key={option.id} data-selected={selected}>
+                <input type={assignment.maxSelection === 1 ? 'radio' : 'checkbox'} name={'modifier-' + detail.id} checked={selected}
+                  disabled={!selected && assignment.maxSelection > 1 && chosen.length >= assignment.maxSelection}
+                  onClick={() => { if (selected && assignment.maxSelection === 1 && assignment.minSelection === 0) setSelection(current => ({ ...current, [detail.id]: [] })) }}
+                  onChange={() => setSelection(current => ({ ...current, [detail.id]: assignment.maxSelection === 1 ? [option.id] : selected ? chosen.filter(id => id !== option.id) : [...chosen, option.id] }))} />
+                {detail.classType === 'ITEM' && <span className="pos-customize__option-image">{subitem?.hasImage && <img loading="lazy" src={itemImagePath(catalog, subitem.id)} alt="" onError={event => { event.currentTarget.style.display = 'none' }} />}</span>}
+                <span className="pos-customize__option-name">{option.remarkText ?? subitem?.name}</span><small>{price ? `${assignment.pricingMode === 'ADDITIONAL_PRICE' ? '+ ' : ''}${money(price)}` : t('pos.modifierFree')}</small>
+              </label>
+            })}</div>
+            {(!options.length || detail.status !== 'ACTIVE') && <p role="alert">{t('pos.modifierUnavailable')}</p>}
+          </fieldset>
+        })}
+      </div>
+    </div>
+    <footer><span>{money(result.price * quantity)}</span>
+      <div className="pos-customize__quantity"><button type="button" disabled={quantity <= 1} aria-label={t('pos.decreaseQuantity')} onClick={() => setQuantity(value => value - 1)}>−</button><span aria-live="polite">{quantity}</span><button type="button" aria-label={t('pos.increaseQuantity')} onClick={() => setQuantity(value => value + 1)}>+</button></div>
+      <button type="button" disabled={loading || failed || !result.valid} onClick={() => onAdd(result, quantity)}>{t(editing ? 'pos.saveOrderLine' : 'pos.addCustomizedItem')}</button></footer>
+  </dialog>
+}

@@ -111,7 +111,9 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     return () => { if (url) URL.revokeObjectURL(url) }
   }, [dialogOpen, photo, invalidPhoto])
 
-  function photoUrl(id: number) {
+  function photoUrl(item: ItemResponse) {
+    if (!item.hasImage) return undefined
+    const { id } = item
     const version = photoVersions[id]
     return itemImagePath(catalog, id) + (version ? '?v=' + version : '')
   }
@@ -163,6 +165,8 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     const previous = dialogTrigger.current
     dialogRef.current?.querySelector<HTMLElement>('[role="combobox"]:not(:disabled), input:not(:disabled)')?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
+      // A confirmation rendered in a portal owns Escape and Tab until it closes.
+      if (event.target instanceof Element && event.target.closest('.ui-confirm-dialog')) return
       if (event.key === 'Escape' && !writeBusy.current) closeDialog()
       if (event.key !== 'Tab') return
       const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]') ?? []).filter(control => control.getClientRects().length > 0)
@@ -324,15 +328,17 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       }
       const copiedDraft = itemToDraft(item)
       if (mode === 'clone') {
-        const response = await fetch(itemImagePath(catalog, item.id), { credentials: 'include', signal: controller.signal, cache: 'no-store' })
-        if (response.ok) {
-          const blob = await response.blob()
+        if (item.hasImage) {
+          const response = await fetch(itemImagePath(catalog, item.id), { credentials: 'include', signal: controller.signal, cache: 'no-store' })
+          if (response.ok && response.status !== 204) {
+            const blob = await response.blob()
+            if (controller.signal.aborted) return
+            setPhoto(new File([blob], 'item-photo', { type: blob.type }))
+          } else if (!response.ok && response.status !== 404) {
+            throw new Error('Could not copy item photo.')
+          }
           if (controller.signal.aborted) return
-          setPhoto(new File([blob], 'item-photo', { type: blob.type }))
-        } else if (response.status !== 404) {
-          throw new Error('Could not copy item photo.')
         }
-        if (controller.signal.aborted) return
         setEditingItem(null)
         setDraft({
           ...copiedDraft, code: '', name: '', originalItemQuantity: null, status: 'ACTIVE',
@@ -361,6 +367,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       if (file) await saveItemImage(catalog, id, file, signal)
       else await removeItemImage(catalog, id, signal)
       if (signal.aborted) return
+      setItems(current => current.map(row => row.id === id ? { ...row, hasImage: !!file } : row))
       setPhotoVersions(current => ({ ...current, [id]: (current[id] ?? 0) + 1 }))
       setDialogOpen(false)
       setMessage('pos.itemSaved')
@@ -574,7 +581,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
           const defaultPrice = item.prices.find(price => price.isDefault)!
           const category = item.categoryId === null ? undefined : categoryById.get(item.categoryId)
           return <tr key={item.id}>
-            <td><div className="pos-items__item"><ItemPhoto src={photoUrl(item.id)} /><span><strong>{item.name}</strong><small>{item.description || item.shortDescription || item.longDescription || '—'}</small></span></div></td>
+            <td><div className="pos-items__item"><ItemPhoto src={photoUrl(item)} /><span><strong>{item.name}</strong><small>{item.description || item.shortDescription || item.longDescription || '—'}</small></span></div></td>
             <td><span className="pos-items__identifier"><strong>{item.code}</strong><small>{item.barcode || '—'}</small></span></td>
             <td><span className="pos-items__category">{category ? category.name : item.categoryId === null ? '—' : t('pos.unavailableCategory')}{category?.status === 'INACTIVE' ? <span className="pos-items__category-note"> · {t('pos.inactive')}</span> : null}</span></td>
             <td>{item.itemQuantity.toLocaleString(undefined, { maximumFractionDigits: 3 })}</td><td><span className="pos-items__code">{item.uomCode}</span></td>
@@ -591,7 +598,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
 
     {viewingItem ? <PosDetailsDialog className="pos-item-view" intro={
       <section className="pos-item-view__summary" aria-labelledby="pos-item-view-name">
-        <ItemPhoto large src={photoUrl(viewingItem.id)} />
+        <ItemPhoto large src={photoUrl(viewingItem)} />
         <div>
           <span className="pos-item-view__code">{viewingItem.code}</span>
           <h3 id="pos-item-view-name">{viewingItem.name}</h3>
@@ -655,7 +662,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
           <div className="pos-items__sidebar">
             <section className="pos-photo-upload pos-items__upload" aria-labelledby="pos-item-photo-title">
               <h3 id="pos-item-photo-title"><label htmlFor="pos-item-image">{t('pos.itemImage')}</label></h3>
-              <ItemPhoto large src={preview ?? (editingItem && !removePhoto ? photoUrl(editingItem.id) : undefined)} />
+              <ItemPhoto large src={preview ?? (editingItem && !removePhoto ? photoUrl(editingItem) : undefined)} />
               {photoUploadFailed && <span role="alert">{t(removePhoto ? 'pos.imageRemoveFailed' : 'pos.itemImageFailed')}</span>}
               <small id="pos-item-formats">JPEG / PNG · 1 photo · 50 MB</small>
               <input id="pos-item-image" type="file" accept="image/jpeg,image/png" disabled={saving} aria-describedby="pos-item-formats"
@@ -671,7 +678,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
               {editingItem ? <div className="pos-items__field"><label htmlFor="pos-item-form-status">{t('pos.status')}</label><SelectField id="pos-item-form-status" label={t('pos.itemStatus')} disabled={saving} value={draft.status} onChange={value => patchDraft({ status: value as ItemDraft['status'] })} options={[{ value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive') }]} /></div> : null}
             </aside>
           </div>
-          <ItemClassAssignments draft={draft} disabled={saving} onChange={patchDraft} {...lookup} />
+          <ItemClassAssignments catalog={catalog} items={items} draft={draft} disabled={saving} onChange={patchDraft} {...lookup} />
           <section className="pos-items__prices" aria-labelledby="pos-item-prices-title">
             <header><h3 id="pos-item-prices-title">{t('pos.sellingPrices')}</h3><Button variant="secondary" disabled={saving} onClick={addPrice}><IconPlus /> {t('pos.addPrice')}</Button></header>
             <div className="pos-items__price-head" aria-hidden="true"><span>{t('pos.priceName')}</span><span>{t('pos.sellingPrice')}</span><span>{t('pos.default')}</span><span /></div>

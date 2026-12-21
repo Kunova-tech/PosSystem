@@ -71,6 +71,31 @@ test('assignment positions replace duplicate order values and follow the class t
   assert.equal(original.classAssignments[0].displayOrder, 2)
 })
 
+test('switching chooser main updates both roles without reordering or mutating other assignments', () => {
+  const value = draft()
+  value.productMode = 'CHOOSER'
+  const coffee = { ...topping, id: 6, name: 'Coffee' }
+  for (const group of [sugar, coffee, topping]) value.classAssignments = form.addAssignment(value, group)
+  const original = value.classAssignments
+  original[0].pricingMode = 'INCLUDED'
+  original[2].maxSelection = '3'
+  for (const invalid of [sugar, coffee, { ...topping, status: 'INACTIVE' }, { ...topping, id: 20 }]) {
+    assert.equal(form.setChooserMain(value, invalid), original)
+  }
+  assert.equal(form.setChooserMain({ ...value, productMode: 'COMBO' }, topping), original)
+  value.classAssignments = form.setChooserMain(value, topping)
+  assert.equal(original[1].pricingMode, 'ITEM_PRICE')
+  assert.equal(original[2].maxSelection, '3')
+  assert.equal(value.classAssignments[0], original[0])
+  const result = form.buildItemRequest(value, new Map([...groups, [6, coffee]]))
+  assert.deepEqual(JSON.parse(JSON.stringify(result.classAssignments)), [
+    { classId: 5, minSelection: 0, maxSelection: 1, displayOrder: 1, pricingMode: 'INCLUDED' },
+    { classId: 6, minSelection: 0, maxSelection: 1, displayOrder: 2, pricingMode: 'ADDITIONAL_PRICE' },
+    { classId: 4, minSelection: 1, maxSelection: 1, displayOrder: 3, pricingMode: 'ITEM_PRICE' },
+  ])
+  assert.equal(result.prices[0].sellingPrice, 0)
+})
+
 test('chooser uses exactly one item source, zeroes all parent prices and preserves unsaved amounts', () => {
   const value = draft()
   value.prices.push({ ...value.prices[0], priceName: 'Member', amount: '8.50', isDefault: false })

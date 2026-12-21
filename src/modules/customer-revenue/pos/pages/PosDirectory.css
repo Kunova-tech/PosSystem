@@ -1,3 +1,31 @@
+.pos-class-count {
+  display: inline-block;
+  margin-inline-start: .35rem;
+  padding: .15rem .5rem;
+  border-radius: .5rem;
+  background: var(--glass-active);
+  color: var(--glass-active-ink);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+.pos-class-symbol {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: .75rem;
+  font-weight: 600;
+  background: var(--glass-active);
+  color: var(--glass-active-ink);
+}
+.pos-class-symbol[data-type="REMARK"] {
+  background: color-mix(in srgb, #169c95 14%, transparent);
+  color: color-mix(in srgb, #169c95 53%, var(--color-text));
+}
+.pos-class-symbol svg { width: 1.15rem; height: 1.15rem; }
+
 /* Match the Employee directory and EmployeeFormDesign using the shared tokens.
    Keep hierarchy, pricing and other POS-specific layouts in their page styles. */
 :is(.pos-categories__dialog, .pos-items__dialog) {

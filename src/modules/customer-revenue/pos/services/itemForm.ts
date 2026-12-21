@@ -97,7 +97,20 @@ export function addAssignment(draft: ItemDraft, group: ItemClass): AssignmentDra
   }]
 }
 
-function buildAssignments(draft: ItemDraft, classes?: Map<number, ItemClass>): AssignmentRequest[] {
+export function setChooserMain(draft: ItemDraft, group: ItemClass): AssignmentDraft[] {
+  const rows = draft.classAssignments
+  if (draft.productMode !== 'CHOOSER' || group.classType !== 'ITEM' || group.status !== 'ACTIVE'
+    || !rows.some(row => row.classId === group.id && row.pricingMode !== 'ITEM_PRICE')) return rows
+
+  // Update both roles together without removing or reordering either assignment.
+  return rows.map(row => {
+    if (row.classId === group.id) return { ...row, minSelection: '1', maxSelection: '1', pricingMode: 'ITEM_PRICE' }
+    if (row.pricingMode === 'ITEM_PRICE') return { ...row, minSelection: '0', maxSelection: '1', pricingMode: 'ADDITIONAL_PRICE' }
+    return row
+  })
+}
+
+export function buildAssignments(draft: ItemDraft, classes?: Map<number, ItemClass>): AssignmentRequest[] {
   const seen = new Set<number>()
   let itemPrices = 0
   const rows = draft.classAssignments.map((row, index) => {

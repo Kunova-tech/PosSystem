@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconEye, IconPencil, IconPlus, IconTrash } from '@/components/icons/Icons'
+import { IconFolder, IconPlus } from '@/components/icons/Icons'
 import { Button } from '@/components/ui/Button'
 import { ColumnFilter } from '@/components/ui/ColumnFilter'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -9,10 +9,11 @@ import { TablePagination } from '@/components/ui/TablePagination'
 import { TablePanel } from '@/components/ui/TablePanel'
 import { TableToolbar } from '@/components/ui/TableToolbar'
 import { useTablePagination } from '@/components/ui/useTablePagination'
-import { ItemClassDialog } from '../components/ItemClassDialog'
+import { ItemClassEditor } from '../components/ItemClassEditor'
 import { PosDirectoryState } from '../components/PosDirectoryState'
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
+import { fetchItems, type ItemResponse } from '../services/itemService'
 import { classStatusRequest } from '../services/itemClassForm'
 import { deleteItemClass, fetchItemClass, fetchItemClasses, saveItemClass, type ClassDetail, type ItemClass } from '../services/itemClassService'
 import './CategoriesPage.css'
@@ -40,7 +41,14 @@ function ClassDirectory({ catalog }: { catalog: PosCatalogContext }) {
   const [reload, setReload] = useState(0)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [dialog, setDialog] = useState<{ detail?: ClassDetail; viewing: boolean } | null>(null)
+  const [selected, setSelected] = useState<number | 'new' | null>(null)
+  const [detail, setDetail] = useState<ClassDetail>()
+  const [dirty, setDirty] = useState(false)
+  const [discard, setDiscard] = useState<number | 'new' | null>(null)
+  const [revision, setRevision] = useState(0)
+  const [items, setItems] = useState<ItemResponse[] | null>(null)
+  const [usageFailed, setUsageFailed] = useState(false)
+  const [usageRetry, setUsageRetry] = useState(0)
   const [deleting, setDeleting] = useState<ItemClass | null>(null)
   const pending = useRef<AbortController | null>(null)
 
@@ -56,12 +64,35 @@ function ClassDirectory({ catalog }: { catalog: PosCatalogContext }) {
     return () => { controller.abort(); pending.current?.abort() }
   }, [catalog, reload])
 
+  useEffect(() => {
+    const controller = new AbortController()
+    setUsageFailed(false)
+    fetchItems(catalog, controller.signal)
+      .then(data => { if (!controller.signal.aborted) setItems(data) })
+      .catch(() => { if (!controller.signal.aborted) setUsageFailed(true) })
+    return () => controller.abort()
+  }, [catalog, usageRetry])
+
+  function select(id: number | 'new' | null) {
+    setDirty(false)
+    setError('')
+    setSelected(id)
+    setDetail(undefined)
+    setRevision(value => value + 1)
+  }
+
+  function open(id: number | 'new') {
+    if (dirty) setDiscard(id)
+    else select(id)
+  }
+
   function saved(row: ClassDetail) {
-    setDialog(null)
+    select(row.id)
+    setDetail(row)
     setRows(current => [...current.filter(value => value.id !== row.id), row].sort((a, b) => a.code.localeCompare(b.code)))
   }
 
-  async function act(row: ItemClass, action: 'edit' | 'view' | 'toggle' | 'delete') {
+  async function act(row: ItemClass, action: 'toggle' | 'delete') {
     if (pending.current) return
     const controller = new AbortController()
     pending.current = controller
@@ -73,22 +104,19 @@ function ClassDirectory({ catalog }: { catalog: PosCatalogContext }) {
         if (controller.signal.aborted) return
         setRows(current => current.filter(value => value.id !== row.id))
         setDeleting(null)
+        select(null)
         return
       }
       const detail = await fetchItemClass(catalog, row.id, controller.signal)
       if (controller.signal.aborted) return
-      if (action === 'toggle') {
-        // The list omits options. A full PUT must preserve every option ID and price.
-        const status = row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
-        if (detail.status === status) { saved(detail); return }
-        const result = await saveItemClass(catalog, row.id, classStatusRequest(detail, status), controller.signal)
-        if (!controller.signal.aborted) saved(result)
-      } else {
-        setDialog({ viewing: action === 'view', detail })
-      }
+      // A status-only PUT must preserve all option IDs and legacy display orders.
+      const status = row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
+      if (detail.status === status) { saved(detail); return }
+      const result = await saveItemClass(catalog, row.id, classStatusRequest(detail, status), controller.signal)
+      if (!controller.signal.aborted) saved(result)
     } catch {
       if (!controller.signal.aborted) setError(action === 'delete' ? 'pos.classDeleteFailed'
-        : action === 'toggle' ? 'pos.classSaveFailed' : 'pos.classLoadFailed')
+        : 'pos.classSaveFailed')
     } finally {
       pending.current = null
       if (!controller.signal.aborted) setBusy(false)
@@ -99,58 +127,68 @@ function ClassDirectory({ catalog }: { catalog: PosCatalogContext }) {
   const filtered = rows.filter(row => (status === 'all' || row.status === status) && (type === 'all' || row.classType === type)
     && [row.code, row.name, row.description].some(value => value?.toLowerCase().includes(search)))
   const pages = useTablePagination(filtered, loading, JSON.stringify([query, status, type]))
+  const activeId = selected ?? ((busy || dirty || deleting) && detail ? detail.id : pages.rows[0]?.id)
+  const current = detail?.id === activeId ? detail : undefined
+  useEffect(() => {
+    if (typeof activeId !== 'number' || current) return
+    const controller = new AbortController()
+    setError('')
+    fetchItemClass(catalog, activeId, controller.signal)
+      .then(data => { if (!controller.signal.aborted) setDetail(data) })
+      .catch(() => { if (!controller.signal.aborted) setError('pos.classLoadFailed') })
+    return () => controller.abort()
+  }, [catalog, activeId, current, revision])
+
   const refresh = () => setReload(value => value + 1)
   if (loading || failed) return <main className="pos-categories">
     <PosDirectoryState message={t(failed ? 'pos.classLoadFailed' : 'pos.loadingClasses')} error={failed} onRetry={failed ? refresh : undefined} />
   </main>
 
   return <main className="pos-categories pos-classes">
-    <TablePanel className="pos-categories__panel" inert={!!dialog || !!deleting}>
+    <TablePanel className="pos-categories__panel" inert={!!deleting || discard !== null}>
       <TableToolbar search={<SearchField aria-label={t('pos.searchClasses')} placeholder={t('pos.searchClasses')}
         value={query} onChange={event => setQuery(event.target.value)} />}
-        actions={<Button disabled={busy} onClick={() => { setError(''); setDialog({ viewing: false }) }}>
-          <IconPlus />{t('pos.addClass')}</Button>} />
-      {error && !deleting && <div role="alert" className="pos-categories__drag-error">
-        {t(error)} <Button variant="secondary" disabled={busy} onClick={refresh}>{t('pos.retry')}</Button>
-      </div>}
-      <div ref={pages.tableRef} className="pos-categories__table-wrap">
-        <table className="pos-categories__table" aria-busy={busy}>
-          <thead><tr>
-            <th>{t('pos.classCode')}</th><th>{t('pos.className')}</th>
-            <th><span className="ui-column-heading">{t('pos.classType')}
-              <ColumnFilter id="class-type-filter" label={t('pos.classType')} value={type} onChange={setType}
-                options={[{ value: 'all', label: t('pos.allClassTypes') }, { value: 'ITEM', label: t('pos.item') },
-                  { value: 'REMARK', label: t('pos.classRemark') }]} /></span></th>
-            <th>{t('pos.description')}</th>
-            <th><span className="ui-column-heading">{t('pos.status')}
-              <ColumnFilter id="class-status-filter" label={t('pos.status')} value={status} onChange={setStatus}
-                options={[{ value: 'all', label: t('pos.allStatuses') }, { value: 'ACTIVE', label: t('pos.active') },
-                  { value: 'INACTIVE', label: t('pos.inactive') }]} /></span></th>
-            <th><span className="sr-only">{t('pos.actions')}</span></th>
-          </tr></thead>
-          <tbody>{pages.rows.map(row => <tr key={row.id}>
-            <td>{row.code}</td><td><strong>{row.name}</strong></td>
-            <td>{t(row.classType === 'ITEM' ? 'pos.item' : 'pos.classRemark')}</td>
-            <td className="pos-categories__description">{row.description || '—'}</td>
-            <td><button type="button" role="switch" aria-checked={row.status === 'ACTIVE'}
-              aria-label={t('pos.nameActive', { name: row.name })} disabled={busy}
-              className={'pos-categories__status pos-categories__status--' + row.status.toLowerCase()}
-              onClick={() => void act(row, 'toggle')}>{t(row.status === 'ACTIVE' ? 'pos.active' : 'pos.inactive')}</button></td>
-            <td><div className="pos-categories__actions">
-              <button type="button" disabled={busy} aria-label={t('pos.viewName', { name: row.name })}
-                onClick={() => void act(row, 'view')}><IconEye /></button>
-              <button type="button" disabled={busy} aria-label={t('pos.editName', { name: row.name })}
-                onClick={() => void act(row, 'edit')}><IconPencil /></button>
-              {row.status === 'INACTIVE' && <button type="button" disabled={busy} className="pos-categories__action--danger"
-                aria-label={t('pos.deleteName', { name: row.name })} onClick={() => { setError(''); setDeleting(row) }}><IconTrash /></button>}
-            </div></td>
-          </tr>)}</tbody>
-        </table>
-        {!filtered.length && <PosDirectoryState message={t(rows.length ? 'pos.noMatchingClasses' : 'pos.noClasses')} />}
+        filters={<div className="pos-classes__filters">
+          <span className="ui-column-heading">{t('pos.classType')}
+            <ColumnFilter id="class-type-filter" label={t('pos.classType')} value={type} onChange={setType}
+              options={[{ value: 'all', label: t('pos.allClassTypes') }, { value: 'ITEM', label: t('pos.item') },
+                { value: 'REMARK', label: t('pos.classRemark') }]} /></span>
+          <span className="ui-column-heading">{t('pos.status')}
+            <ColumnFilter id="class-status-filter" label={t('pos.status')} value={status} onChange={setStatus}
+              options={[{ value: 'all', label: t('pos.allStatuses') }, { value: 'ACTIVE', label: t('pos.active') },
+                { value: 'INACTIVE', label: t('pos.inactive') }]} /></span>
+        </div>}
+        actions={<Button disabled={busy} onClick={() => open('new')}><IconPlus />{t('pos.addClass')}</Button>} />
+      <div className="pos-classes__workspace">
+        <div ref={pages.tableRef} className="pos-classes__library">
+          <table aria-label={t('pos.itemClasses')}><tbody>{pages.rows.map(row => <tr key={row.id}>
+            <td><button type="button" disabled={busy} aria-pressed={activeId === row.id}
+              onClick={() => { if (row.id !== activeId) open(row.id) }}>
+              <span className="pos-class-symbol" data-type={row.classType} aria-hidden="true">{row.classType === 'ITEM' ? <IconFolder /> : 'Aa'}</span>
+              <span><strong>{row.name}</strong><small>{row.code} · {t(row.classType === 'ITEM' ? 'pos.item' : 'pos.classRemark')}</small></span>
+              {row.status === 'INACTIVE' && <small>{t('pos.inactive')}</small>}
+            </button></td>
+          </tr>)}</tbody></table>
+          {!filtered.length && <p>{t(rows.length ? 'pos.noMatchingClasses' : 'pos.noClasses')}</p>}
+        </div>
+        <div className="pos-classes__workspace-body">
+          {error && !deleting && <div role="alert">{t(error)} <Button variant="secondary" disabled={busy || dirty}
+            onClick={() => select(activeId ?? null)}>{t('pos.retry')}</Button></div>}
+          {activeId === 'new' || current ? <ItemClassEditor key={String(activeId) + ':' + revision}
+            catalog={catalog} detail={current} busy={busy} dirty={dirty} onBusy={setBusy}
+            onDirty={setDirty}
+            onClose={() => select(current?.id ?? null)} onSaved={saved}
+            onToggle={() => { if (current) void act(current, 'toggle') }}
+            onDelete={() => { if (current) { setError(''); setDeleting(current) } }}
+            items={items} usageFailed={usageFailed} retryUsage={() => setUsageRetry(value => value + 1)} />
+            : !error && <p role="status">{t(activeId ? 'pos.loadingClasses' : 'pos.noClassOptions')}</p>}
+        </div>
       </div>
       <div className="pos-pagination"><TablePagination id="class-pages" {...pages.pagination} pagesLabel={t('pos.itemClasses')} menuPortal /></div>
     </TablePanel>
-    {dialog && <ItemClassDialog catalog={catalog} {...dialog} onClose={() => setDialog(null)} onSaved={saved} />}
+    <ConfirmDialog open={discard !== null} title={t('pos.discardClassChanges')} description={t('pos.unsavedClass')}
+      confirmLabel={t('pos.discardClass')} onCancel={() => setDiscard(null)}
+      onConfirm={() => { select(discard); setDiscard(null) }} />
     <ConfirmDialog open={!!deleting} title={t('pos.deleteClass')} description={t('pos.confirmDeleteClass', { name: deleting?.name })}
       busy={busy} error={error ? t(error) : ''} onConfirm={() => { if (deleting) void act(deleting, 'delete') }}
       onCancel={() => { if (!busy) { setError(''); setDeleting(null) } }} />

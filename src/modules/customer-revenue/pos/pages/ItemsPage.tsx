@@ -165,6 +165,8 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     const previous = dialogTrigger.current
     dialogRef.current?.querySelector<HTMLElement>('[role="combobox"]:not(:disabled), input:not(:disabled)')?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
+      // A confirmation rendered in a portal owns Escape and Tab until it closes.
+      if (event.target instanceof Element && event.target.closest('.ui-confirm-dialog')) return
       if (event.key === 'Escape' && !writeBusy.current) closeDialog()
       if (event.key !== 'Tab') return
       const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]') ?? []).filter(control => control.getClientRects().length > 0)
@@ -676,7 +678,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
               {editingItem ? <div className="pos-items__field"><label htmlFor="pos-item-form-status">{t('pos.status')}</label><SelectField id="pos-item-form-status" label={t('pos.itemStatus')} disabled={saving} value={draft.status} onChange={value => patchDraft({ status: value as ItemDraft['status'] })} options={[{ value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive') }]} /></div> : null}
             </aside>
           </div>
-          <ItemClassAssignments draft={draft} disabled={saving} onChange={patchDraft} {...lookup} />
+          <ItemClassAssignments catalog={catalog} items={items} draft={draft} disabled={saving} onChange={patchDraft} {...lookup} />
           <section className="pos-items__prices" aria-labelledby="pos-item-prices-title">
             <header><h3 id="pos-item-prices-title">{t('pos.sellingPrices')}</h3><Button variant="secondary" disabled={saving} onClick={addPrice}><IconPlus /> {t('pos.addPrice')}</Button></header>
             <div className="pos-items__price-head" aria-hidden="true"><span>{t('pos.priceName')}</span><span>{t('pos.sellingPrice')}</span><span>{t('pos.default')}</span><span /></div>

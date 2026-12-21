@@ -13,7 +13,11 @@ import org.springframework.http.ResponseEntity;
 @RequestMapping("/api/{ownerType:companies|groups}/{ownerId}/tables")
 public class DiningTableController {
     public record TableRequest(@NotBlank @Size(max=80) String name, @Min(1) @Max(100) int seats,
-                               @NotNull @Pattern(regexp="ACTIVE|INACTIVE") String status) {}
+                               @NotNull @Pattern(regexp="ACTIVE|INACTIVE") String status, TableShape shape) {
+        public TableRequest {
+            if (shape == null) shape = TableShape.SQUARE;
+        }
+    }
     private final DiningTableService service;
     private final PosCatalogService catalogs;
     public DiningTableController(DiningTableService service, PosCatalogService catalogs) {

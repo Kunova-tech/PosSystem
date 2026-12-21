@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { SidebarSelect } from '@/components/navigation/SidebarSelect'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
@@ -11,6 +12,7 @@ import { categoryImagePath, fetchCategories } from '../services/categoryService'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import { CategoryBrowser } from '../components/CategoryBrowser'
 import { type MenuCategory } from '../services/categoryNavigation'
+import { tableSeats } from '../services/tableSeats'
 import { usePosLayout } from '../services/posLayout'
 import './PosFeDemoPage.css'
 
@@ -44,6 +46,8 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
     ? state.companies.find(company => company.value === catalog.id)?.label
     : state.groups.find(group => group.id.replace(/^group-/, '') === catalog.id)?.name)
   const { t } = useTranslation()
+  const [tableParams, setTableParams] = useSearchParams()
+  const [tableSearch, setTableSearch] = useState('')
   const [orderOpen, setOrderOpen] = useState(true)
   const layout = usePosLayout(catalog)
   const [page, setPage] = useState(0)
@@ -62,7 +66,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
         if (controller.signal.aborted) return
         const activeTables = tableRows.filter(row => row.status === 'ACTIVE')
         setTables(activeTables)
-        setTable(current => activeTables.some(row => String(row.id) === current) ? current : String(activeTables[0]?.id ?? ''))
+        setTable(current => activeTables.some(row => String(row.id) === current) ? current : '')
         const activeGroups = groups.filter(group => group.status === 'ACTIVE').sort((a, b) => a.displayOrder - b.displayOrder)
         const groupIds = new Set(activeGroups.map(group => Number(group.id)))
         setCategories(activeGroups.map(group => ({ id: String(group.id), name: group.name, parentId: group.parentId === null ? null : String(group.parentId) })))
@@ -77,7 +81,18 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [catalog, reload])
-  const [table, setTable] = useState('')
+  const [table, setTable] = useState(() => tableParams.get('table') ?? '')
+  useEffect(() => { setTable(tableParams.get('table') ?? '') }, [tableParams])
+  function chooseTable(id: string) {
+    setTable(id)
+    setAnnouncement('')
+    setTableParams(current => {
+      const next = new URLSearchParams(current)
+      if (id) next.set('table', id)
+      else next.delete('table')
+      return next
+    }, { replace: true })
+  }
   const [category, setCategory] = useState('')
 
   const [search, setSearch] = useState('')
@@ -133,11 +148,46 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
     setAnnouncement(`${tableName} · ${count} ${count === 1 ? 'portion' : 'portions'} sent to demo kitchen.`)
   }
 
+  if (!table) return (
+    <div className="waiter-demo waiter-demo--tables">
+      <header className="waiter-demo__header">
+        <div className="waiter-demo__identity">{back}<div><strong>{restaurantName || '—'}</strong><span>{t('pos.chooseTable', { defaultValue: 'Select a table' })}</span></div></div>
+        <ThemeToggle />
+      </header>
+      <main className="waiter-tables">
+        <div className="waiter-tables__toolbar"><div><h1>{t('pos.tables', { defaultValue: 'Tables' })}</h1><p>{t('pos.chooseTableHint', { defaultValue: 'Choose a table to start or continue an order.' })}</p></div>
+          <input type="search" value={tableSearch} onChange={event => setTableSearch(event.target.value)} placeholder={t('pos.searchTables', { defaultValue: 'Search tables…' })} aria-label={t('pos.searchTables', { defaultValue: 'Search tables…' })} />
+        </div>
+        {loading ? <p role="status">{t('pos.loadingTables', { defaultValue: 'Loading tables…' })}</p>
+          : error ? <p role="alert">{t('pos.tablesLoadFailed')} <button onClick={() => setReload(value => value + 1)}>{t('pos.retry')}</button></p>
+          : <div className="waiter-tables__grid">
+            {tables.filter(row => row.name.toLowerCase().includes(tableSearch.trim().toLowerCase())).map(row => {
+              const ticket = orders[String(row.id)]
+              const portions = Object.values(ticket?.draft.quantities ?? {}).reduce<number>((sum, n) => sum + (n ?? 0), 0)
+              const state = portions ? 'draft' : ticket?.sent.length ? 'ordered' : 'open'
+              return <button className="waiter-tables__card" data-state={state} key={row.id} onClick={() => chooseTable(String(row.id))}>
+                <span className="waiter-tables__status"><i aria-hidden="true" />{t('pos.tableState.' + state, { defaultValue: state === 'draft' ? 'Draft' : state === 'ordered' ? 'Ordered' : 'Open' })}</span>
+                <span className="waiter-tables__plan" data-shape={row.shape === 'ROUND' ? 'round' : 'square'}>
+                  <svg className="waiter-tables__chairs" viewBox="0 0 136 136" aria-hidden="true">
+                    {tableSeats(row.seats, row.shape ?? 'SQUARE').map((seat, index) => <rect key={index} x={-seat.width / 2} y="-3" width={seat.width} height="6" rx="2" transform={`translate(${seat.x} ${seat.y}) rotate(${seat.rotation})`} />)}
+                  </svg>
+                  <span className="waiter-tables__desk"><strong>{row.name}</strong></span>
+                </span>
+                <span className="waiter-tables__seats">{t('pos.tableSeatCount', { count: row.seats, defaultValue: '{{count}} seats' })} · {t(row.shape === 'ROUND' ? 'pos.roundTable' : 'pos.squareTable')}</span>
+                {portions > 0 && <span className="waiter-tables__draft">{t('pos.tableDraftCount', { count: portions, defaultValue: '{{count}} items in draft' })}</span>}
+              </button>
+            })}
+          </div>}
+        {!loading && !error && !tables.some(row => row.name.toLowerCase().includes(tableSearch.trim().toLowerCase())) && <p className="waiter-tables__empty">{t('pos.noTablesFound', { defaultValue: 'No tables found.' })}</p>}
+      </main>
+    </div>
+  )
+
   return (
     <div className="waiter-demo">
       <header className="waiter-demo__header">
         <div className="waiter-demo__identity">
-          {back}
+          <button className="waiter-demo__back" onClick={() => chooseTable('')}>← {t('pos.tables', { defaultValue: 'Tables' })}</button>
           <span className="waiter-demo__logo" aria-hidden="true">♨</span>
           <div><strong>{restaurantName || '—'}</strong><span>Waiter ordering</span></div>
         </div>
@@ -196,7 +246,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
             <div className="waiter-demo__table-heading"><div id="waiter-order-heading">
               <SidebarSelect id="waiter-table-select" className="waiter-demo__table-picker" label="Select table" hideLabel menuPortal scrollSelectedIntoView
                 disabled={!tables.length || loading || error} value={table}
-                onChange={value => { setTable(value); setAnnouncement('') }}
+                onChange={chooseTable}
                 options={tables.length ? tables.map(row => {
                   const number = String(row.id)
                   const tableOrder = orders[number]

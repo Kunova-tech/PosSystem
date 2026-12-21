@@ -1,7 +1,7 @@
 import { apiRequest } from '@/services/httpClient'
 import { posOwnerPath, type PosCatalogContext } from './posCatalogService'
 
-export type DiningTable = { id: number; name: string; seats: number; status: 'ACTIVE' | 'INACTIVE' }
+export type DiningTable = { id: number; name: string; seats: number; shape: 'ROUND' | 'SQUARE'; status: 'ACTIVE' | 'INACTIVE' }
 export type TableDraft = Omit<DiningTable, 'id'>
 const tablePath = (catalog: PosCatalogContext) => posOwnerPath(catalog) + '/tables'
 export const fetchTables = (catalog: PosCatalogContext, signal?: AbortSignal) =>

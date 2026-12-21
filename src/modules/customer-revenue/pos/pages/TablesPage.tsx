@@ -46,7 +46,7 @@ function TableDirectory({ catalog }: { catalog: PosCatalogContext }) {
   const [updatingId, setUpdatingId] = useState<number | null>(null)
   const [statusError, setStatusError] = useState('')
   const [formError, setFormError] = useState('')
-  const [draft, setDraft] = useState<TableDraft>({ name: '', seats: 4, status: 'ACTIVE' })
+  const [draft, setDraft] = useState<TableDraft>({ name: '', seats: 4, shape: 'SQUARE', status: 'ACTIVE' })
   const mounted = useRef(true)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   useEffect(() => {
@@ -61,7 +61,7 @@ function TableDirectory({ catalog }: { catalog: PosCatalogContext }) {
   function edit(row?: DiningTable) {
     if (row && row.status !== 'ACTIVE') return
     setEditing(row ?? null)
-    setDraft(row ? { name: row.name, seats: row.seats, status: row.status } : { name: '', seats: 4, status: 'ACTIVE' })
+    setDraft(row ? { name: row.name, seats: row.seats, shape: row.shape ?? 'SQUARE', status: row.status } : { name: '', seats: 4, shape: 'SQUARE', status: 'ACTIVE' })
     setFormError('')
     setOpen(true)
   }
@@ -86,6 +86,7 @@ function TableDirectory({ catalog }: { catalog: PosCatalogContext }) {
     try {
       const saved = await saveTable(catalog, {
         name: row.name, seats: row.seats,
+        shape: row.shape ?? 'SQUARE',
         status: row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
       }, row.id)
       if (mounted.current) setRows(current => current.map(item => item.id === saved.id ? saved : item))
@@ -118,8 +119,8 @@ function TableDirectory({ catalog }: { catalog: PosCatalogContext }) {
       <TableToolbar search={<SearchField aria-label={t('pos.searchTables')} placeholder={t('pos.searchTables')} value={query} onChange={event => setQuery(event.target.value)} />}
         actions={<Button disabled={loading || !!error || updatingId !== null} onClick={() => edit()}><IconPlus />{t('pos.addTable')}</Button>} />
       {statusError && <div className="pos-categories__drag-error" role="alert">{statusError}</div>}
-      <div ref={pages.tableRef} className="pos-categories__table-wrap"><table className="pos-categories__table pos-tables__table"><thead><tr><th>{t('pos.tableName')}</th><th>{t('pos.seats')}</th><th scope="col"><span className="ui-column-heading">{t('pos.status')}<ColumnFilter id="pos-table-status-filter" label={t('pos.status')} value={statusFilter} onChange={setStatusFilter} options={[{ value: 'all', label: t('pos.allStatuses') }, { value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive') }]} /></span></th><th scope="col"><span className="sr-only">{t('pos.actions')}</span></th></tr></thead>
-        <tbody>{pages.rows.map(row => <tr key={row.id}><td><strong>{row.name}</strong></td><td>{row.seats}</td><td><button type="button" role="switch" aria-label={t('pos.nameActive', { name: row.name })} aria-checked={row.status === 'ACTIVE'} aria-busy={updatingId === row.id} disabled={updatingId !== null || busy} className={`pos-categories__status pos-categories__status--${row.status === 'ACTIVE' ? 'active' : 'inactive'}`} onClick={() => void toggleStatus(row)}>
+      <div ref={pages.tableRef} className="pos-categories__table-wrap"><table className="pos-categories__table pos-tables__table"><thead><tr><th>{t('pos.tableName')}</th><th>{t('pos.seats')}</th><th>{t('pos.tableShape')}</th><th scope="col"><span className="ui-column-heading">{t('pos.status')}<ColumnFilter id="pos-table-status-filter" label={t('pos.status')} value={statusFilter} onChange={setStatusFilter} options={[{ value: 'all', label: t('pos.allStatuses') }, { value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive') }]} /></span></th><th scope="col"><span className="sr-only">{t('pos.actions')}</span></th></tr></thead>
+        <tbody>{pages.rows.map(row => <tr key={row.id}><td><strong>{row.name}</strong></td><td>{row.seats}</td><td>{t(row.shape === 'ROUND' ? 'pos.roundTable' : 'pos.squareTable')}</td><td><button type="button" role="switch" aria-label={t('pos.nameActive', { name: row.name })} aria-checked={row.status === 'ACTIVE'} aria-busy={updatingId === row.id} disabled={updatingId !== null || busy} className={`pos-categories__status pos-categories__status--${row.status === 'ACTIVE' ? 'active' : 'inactive'}`} onClick={() => void toggleStatus(row)}>
               {updatingId === row.id && <span className="pos-categories__status-progress" aria-hidden="true" />}
               {t(row.status === 'ACTIVE' ? 'pos.active' : 'pos.inactive')}
             </button></td><td><div className="pos-categories__actions">
@@ -130,7 +131,7 @@ function TableDirectory({ catalog }: { catalog: PosCatalogContext }) {
             </div></td></tr>)}</tbody></table>{!visible.length && <div className="pos-categories__empty"><strong>{t(rows.length ? 'pos.noTablesFound' : 'pos.noTablesYet')}</strong><p>{t(rows.length ? 'pos.tryAnotherSearchOrChangeTheStatusFilter' : 'pos.addFirstTable')}</p></div>}</div>
       <div className="pos-pagination"><TablePagination id="pos-tables-pagination" {...pages.pagination} pagesLabel={t('pos.tables')} menuPortal /></div>
     </TablePanel>
-    {viewing && <PosDetailsDialog title={t('pos.viewTable')} onClose={() => setViewing(null)} fields={[{ label: t('pos.tableName'), value: viewing.name }, { label: t('pos.seats'), value: viewing.seats }, { label: t('pos.status'), value: t(viewing.status === 'ACTIVE' ? 'pos.active' : 'pos.inactive') }]} />}
+    {viewing && <PosDetailsDialog title={t('pos.viewTable')} onClose={() => setViewing(null)} fields={[{ label: t('pos.tableName'), value: viewing.name }, { label: t('pos.seats'), value: viewing.seats }, { label: t('pos.tableShape'), value: t(viewing.shape === 'ROUND' ? 'pos.roundTable' : 'pos.squareTable') }, { label: t('pos.status'), value: t(viewing.status === 'ACTIVE' ? 'pos.active' : 'pos.inactive') }]} />}
     {open && <PosDetailsDialog title={t(editing ? 'pos.editTable' : 'pos.addTable')} onClose={() => { if (!busy) setOpen(false) }} fields={[]}
       footer={<>
         <Button variant="secondary" disabled={busy} onClick={() => setOpen(false)}>{t('pos.cancel')}</Button>
@@ -139,6 +140,7 @@ function TableDirectory({ catalog }: { catalog: PosCatalogContext }) {
       <form id="pos-table-form" className="pos-tables__form" onSubmit={save}>
         <label>{t('pos.tableName')}<TextField autoFocus required maxLength={80} disabled={busy} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
         <label>{t('pos.seats')}<TextField required type="number" min={1} max={100} disabled={busy} value={draft.seats} onChange={event => setDraft({ ...draft, seats: Number(event.target.value) })} /></label>
+        <div><SelectField id="pos-table-shape" label={t('pos.tableShape')} disabled={busy} value={draft.shape} onChange={value => setDraft({ ...draft, shape: value as TableDraft['shape'] })} options={[{ value: 'SQUARE', label: t('pos.squareTable') }, { value: 'ROUND', label: t('pos.roundTable') }]} /></div>
         <div><SelectField id="pos-table-status" label={t('pos.status')} disabled={busy} value={draft.status} onChange={value => setDraft({ ...draft, status: value as TableDraft['status'] })} options={[{ value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive') }]} /></div>
         {formError && <p role="alert">{formError}</p>}
       </form>

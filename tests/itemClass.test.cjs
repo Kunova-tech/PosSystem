@@ -14,7 +14,17 @@ function load(file, dependencies = {}) {
   return exports
 }
 
-const { classToDraft, buildClassRequest, classStatusRequest, newClassOptions } = load('itemClassForm', { './itemForm': load('itemForm') })
+const { classToDraft, buildClassRequest, classStatusRequest, newClassOptions, itemsRequiringClass } = load('itemClassForm', { './itemForm': load('itemForm') })
+
+test('deactivation warning lists only active items requiring the selected class', () => {
+  const item = (code, status, minSelection) => ({ code, status, classAssignments: [
+    { classId: 8, minSelection: 1 }, { classId: 7, minSelection },
+  ] })
+  const items = [item('SET-001', 'ACTIVE', 1), item('SET-002', 'INACTIVE', 1),
+    item('SET-003', 'ACTIVE', 0), item('SET-004', 'ACTIVE', 2)]
+  assert.deepEqual(itemsRequiringClass(items, 7), [items[0], items[3]])
+  assert.deepEqual(itemsRequiringClass(items, 9), [])
+})
 const company = { type: 'company', id: '1', catalogId: 101 }
 const group = { type: 'group', id: '1', catalogId: 202 }
 
@@ -32,6 +42,14 @@ function detail() {
     options: [{ id: 5, catalogId: 101, classId: 4, itemId: 8, remarkText: null, additionalPrice: 2.50,
       displayOrder: 0, status: 'INACTIVE' }] }
 }
+
+test('class list keeps zero and nonzero counts with one request and accepts older responses', async () => {
+  const { options, ...row } = detail()
+  const { service, calls } = fixture([{ ...row, optionCount: 0 }, { ...row, id: 5, optionCount: 3 }, { ...row, id: 6 }])
+  const rows = await service.fetchItemClasses(company, new AbortController().signal)
+  assert.deepEqual(rows.map(item => item.optionCount), [0, 3, undefined])
+  assert.equal(calls.length, 1)
+})
 
 test('bulk add keeps existing IDs and assigns the same extra price to each new item', () => {
   const draft = classToDraft(detail())

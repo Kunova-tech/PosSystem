@@ -147,7 +147,7 @@ export function ItemClassAssignments({ draft, catalog, items, disabled, onChange
           </button>
           {!main && <label className="pos-assignments__required">
             {t(min > 0 ? 'pos.assignmentRequired' : 'pos.assignmentOptional')}
-            <button type="button" role="switch" className="pos-assignments__switch"
+            <button type="button" role="switch" className="pos-class-switch"
               aria-label={name + ' · ' + t('pos.assignmentRequired')} aria-checked={min > 0} disabled={locked}
               onClick={() => change({ minSelection: min > 0 ? '0' : '1' })} />
           </label>}

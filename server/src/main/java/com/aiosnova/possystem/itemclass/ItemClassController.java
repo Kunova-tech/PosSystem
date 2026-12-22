@@ -30,7 +30,7 @@ public class ItemClassController {
     }
 
     @GetMapping
-    public List<ItemClass> findAll(@PathVariable Long companyId) {
+    public List<ItemClassSummary> findAll(@PathVariable Long companyId) {
         return service.findAll(catalogId(companyId));
     }
 

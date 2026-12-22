@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconChevronDown, IconEye, IconPencil, IconPlus, IconTrash } from '@/components/icons/Icons'
+import { IconAlertTriangle, IconChevronDown, IconEye, IconFolder, IconPencil, IconPlus, IconTrash } from '@/components/icons/Icons'
 import { Button } from '@/components/ui/Button'
+import { IconButton } from '@/components/ui/IconButton'
+import { ItemClassNotice } from './ItemClassNotice'
 import { SearchField } from '@/components/ui/SearchField'
 import { SelectField } from '@/components/ui/SelectField'
 import { TextField } from '@/components/ui/TextField'
@@ -21,6 +23,8 @@ type Props = {
   onToggle: () => void
   onDelete: () => void
   busy: boolean
+  checkingUsage: boolean
+  requiredBy: ItemResponse[]
   onBusy: (busy: boolean) => void
   dirty: boolean
   onDirty: (dirty: boolean) => void
@@ -28,8 +32,8 @@ type Props = {
   onSaved: (row: ClassDetail) => void
 }
 
-export function ItemClassEditor({ catalog, detail, items: products, usageFailed, retryUsage,
-  onToggle, onDelete, busy: saving, onBusy, dirty, onDirty, onClose, onSaved }: Props) {
+export function ItemClassEditor({ catalog, detail, items: products, usageFailed, retryUsage, requiredBy,
+  onToggle, onDelete, busy: saving, checkingUsage, onBusy, dirty, onDirty, onClose, onSaved }: Props) {
   const { t } = useTranslation()
   const [draft, setDraft] = useState(() => classToDraft(detail))
   const [items, setItems] = useState<SelectableItem[]>([])
@@ -128,6 +132,12 @@ export function ItemClassEditor({ catalog, detail, items: products, usageFailed,
   const matching = choices.filter(choice => !existing.has(choice.value)
     && choice.label.toLowerCase().includes(query.trim().toLowerCase()))
   const linked = detail ? products?.filter(item => item.classAssignments.some(row => row.classId === detail.id)) : []
+  const requiredIds = new Set(requiredBy.map(item => item.id))
+  const blocked = requiredIds.size > 0
+  const usage = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (blocked && usage.current) usage.current.open = true
+  }, [blocked])
   const priceInput = <label className="pos-classes__price">{t('pos.classPrice')}
     <TextField inputMode="decimal" value={price} disabled={saving} onFocus={event => event.target.select()}
       onChange={event => setPrice(event.target.value)} /></label>
@@ -142,19 +152,29 @@ export function ItemClassEditor({ catalog, detail, items: products, usageFailed,
     <div className="pos-classes__scroll">
       <div className="pos-classes__heading">
         <div><h2>{detail ? draft.name || detail.name : t('pos.addClass')}
-          {detail && !viewing && <Button size="icon" variant="ghost" aria-label={t('pos.editClass')}
-            aria-expanded={showInfo} onClick={() => setShowInfo(!showInfo)}><IconPencil /></Button>}
+          {detail && !viewing && <IconButton variant="ghost" label={t(showInfo ? 'pos.collapse' : 'pos.editClass')}
+            aria-expanded={showInfo} onClick={() => setShowInfo(!showInfo)}>
+            {showInfo ? <IconChevronDown /> : <IconPencil />}
+          </IconButton>}
         </h2>
           {detail && <small>{draft.code || detail.code} · {typeLabel}</small>}</div>
         {detail && <div className="pos-classes__actions">
-          <button type="button" role="switch" aria-checked={detail.status === 'ACTIVE'}
-            aria-label={t('pos.nameActive', { name: detail.name })} disabled={saving || dirty || viewing}
-            className={'pos-categories__status pos-categories__status--' + detail.status.toLowerCase()}
-            onClick={onToggle}>{statusLabel(detail.status)}</button>
-          <Button variant="secondary" disabled={saving || dirty} onClick={() => { setViewing(!viewing); setError('') }}>
-            {viewing ? <IconPencil /> : <IconEye />}{t(viewing ? 'pos.editClass' : 'pos.viewClass')}
-          </Button>
+          <label className="pos-classes__status">
+            <span role="status">{saving && !write.current ? t('pos.saving')
+              : checkingUsage ? t('pos.checkingClassUsage') : statusLabel(detail.status)}</span>
+            <button type="button" role="switch" className="pos-class-switch" aria-checked={detail.status === 'ACTIVE'}
+              aria-label={t('pos.nameActive', { name: detail.name })} disabled={saving || checkingUsage || dirty || viewing}
+              onClick={() => {
+                if (blocked && usage.current) usage.current.open = true
+                onToggle()
+              }} />
+          </label>
+          <IconButton label={t(viewing ? 'pos.editClass' : 'pos.viewClass')} disabled={saving || dirty}
+            onClick={() => { setViewing(!viewing); setError('') }}>
+            {viewing ? <IconPencil /> : <IconEye />}
+          </IconButton>
           {!viewing && detail.status === 'INACTIVE' && <Button size="icon" variant="ghost" disabled={saving || dirty}
+            className="pos-classes__delete" title={t('pos.deleteName', { name: detail.name })}
             aria-label={t('pos.deleteName', { name: detail.name })} onClick={onDelete}><IconTrash /></Button>}
         </div>}
       </div>
@@ -163,24 +183,45 @@ export function ItemClassEditor({ catalog, detail, items: products, usageFailed,
           onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
         <label>{t('pos.classCode')}<TextField required maxLength={50} disabled={saving} value={draft.code}
           onChange={event => setDraft({ ...draft, code: event.target.value })} /></label>
-        <label>{t('pos.description')}<TextField maxLength={255} disabled={saving} value={draft.description}
-          onChange={event => setDraft({ ...draft, description: event.target.value })} /></label>
         <div><span>{t('pos.classType')}</span>
-          <div className="pos-classes__types">{(['ITEM', 'REMARK'] as const).map(type =>
+          <div className="pos-classes__types" role="group" aria-label={t('pos.classType')}>{(['ITEM', 'REMARK'] as const).map(type =>
             <button type="button" key={type} aria-pressed={type === draft.classType}
               disabled={saving || !!detail?.options.length || !!draft.options.length || pending}
               onClick={() => { resetEntry(); setDraft({ ...draft, classType: type }) }}>
+              {type === 'ITEM' ? <IconFolder /> : <span aria-hidden="true">Aa</span>}
               {t(type === 'ITEM' ? 'pos.item' : 'pos.classRemark')}
             </button>)}</div>
         </div>
+        <label className="pos-classes__description">
+          <span>{t('pos.description')} <small>({t('pos.optional')})</small></span>
+          <TextField maxLength={255} disabled={saving} value={draft.description}
+            onChange={event => setDraft({ ...draft, description: event.target.value })} />
+        </label>
       </div>}
-      {detail && (linked ? <details className="pos-classes__usage">
-        <summary>{t('pos.classUsage', { count: linked.length })}<IconChevronDown /></summary>
-        {linked.map(item => <div key={item.id}><small>{item.code}</small> {item.name}</div>)}
-      </details> : usageFailed ? <p role="alert">{t('pos.classUsageFailed')}
-        <Button variant="ghost" onClick={retryUsage}>{t('pos.retry')}</Button></p> : <p>{t('pos.loadingItems')}</p>)}
+      {detail && (linked ? <details ref={usage} className="pos-classes__usage">
+        <summary>
+          {blocked && <IconAlertTriangle className="pos-classes__warning" />}
+          <strong>{t('pos.classUsage')} <span className="pos-class-count">{linked.length}</span></strong>
+          {blocked ? <span role="alert">{t('pos.classDeactivateBlocked')}</span>
+            : <span className="pos-classes__usage-preview" aria-hidden="true">
+              {linked.length ? linked.slice(0, 2).map(item => item.name).join(' · ') : t('pos.classUsageEmpty')}
+              {linked.length > 2 && ' +' + (linked.length - 2)}
+            </span>}
+          <IconChevronDown />
+        </summary>
+        {linked.length ? <ul className="pos-classes__linked-list">
+          {linked.map(item => <li key={item.id} className="pos-classes__linked-item">
+            <span>{item.name}</span>
+            <small>{item.code}</small>
+            {requiredIds.has(item.id) && <span className="pos-classes__required">{t('pos.assignmentRequired')}</span>}
+          </li>)}
+        </ul> : <div className="pos-classes__usage-help">{t('pos.classUsageEmpty')}</div>}
+        {blocked && <div className="pos-classes__usage-help">{t('pos.classRemoveRequirement')}</div>}
+      </details> : usageFailed ? <ItemClassNotice>{t('pos.classUsageFailed')}
+        <Button variant="ghost" onClick={retryUsage}>{t('pos.retry')}</Button></ItemClassNotice>
+        : <span className="pos-class-loading__bar" role="status" aria-label={t('pos.loadingItems')} />)}
       <div className="pos-classes__heading">
-        <h3>{t('pos.classOptions')} <span className="pos-class-count">{draft.options.length}</span></h3>
+        <h3 aria-busy={isItem && loading}>{t('pos.classOptions')} <span className="pos-class-count">{draft.options.length}</span></h3>
         {!viewing && isItem && <Button variant="secondary" disabled={saving || loading || failed || !items.length}
           onClick={() => picking ? resetEntry() : setPicking(true)}>
           {!picking && <IconPlus />}{t(picking ? 'pos.cancel' : 'pos.addClassOption')}</Button>}
@@ -202,10 +243,12 @@ export function ItemClassEditor({ catalog, detail, items: products, usageFailed,
         <Button variant="secondary" disabled={saving || (isItem && !selected.length)} onClick={add}>
           <IconPlus />{t('pos.addClassOption')}{isItem && ' (' + selected.length + ')'}</Button>
       </div>}
-      {isItem && (loading ? <p role="status">{t('pos.loadingItems')}</p> : failed
-        ? <p role="alert">{t('pos.classItemsFailed')} <Button variant="secondary" onClick={() => setRetry(retry + 1)}>{t('pos.retry')}</Button></p>
+      {isItem && loading && !draft.options.length && !items.length &&
+        <span className="pos-class-loading__bar" role="status" aria-label={t('pos.loadingItems')} />}
+      {isItem && !loading && (failed
+        ? <ItemClassNotice>{t('pos.classItemsFailed')} <Button variant="secondary" onClick={() => setRetry(retry + 1)}>{t('pos.retry')}</Button></ItemClassNotice>
         : !items.length && !viewing && <p>{t('pos.noSelectableItems')}</p>)}
-      {!draft.options.length && (!isItem || items.length > 0 || viewing) && <p>{t('pos.noClassOptions')}</p>}
+      {!draft.options.length && (!isItem || (!loading && (items.length > 0 || viewing))) && <p>{t('pos.noClassOptions')}</p>}
       {!viewing && !!draft.options.length && <div className="pos-classes__columns" aria-hidden="true">
         <span>{typeLabel}</span><span>{t('pos.classPrice')}</span><span>{t('pos.status')}</span>
       </div>}
@@ -216,7 +259,8 @@ export function ItemClassEditor({ catalog, detail, items: products, usageFailed,
         return <div className="pos-classes__option" key={row.key} {...(viewing ? {} : reorder.rowProps(index))}>
           {!viewing && reorder.handle(index, isItem ? source?.label ?? label : row.source.trim() || label)}
           <div><span className="pos-classes__label">{typeLabel}</span>
-            {viewing ? <strong>{isItem ? source?.label ?? fallback : row.source}</strong>
+            {isItem && loading && !source ? <span className="pos-class-loading__bar" aria-hidden="true" />
+              : viewing ? <strong>{isItem ? source?.label ?? fallback : row.source}</strong>
               : isItem ? <SelectField id={'class-source-' + row.key} label={label} disabled={saving || loading || failed}
                 value={row.source} onChange={value => change(row.key, { source: value })}
                 options={source ? choices : [{ value: row.source, label: fallback, disabled: true }, ...choices]}
@@ -230,18 +274,21 @@ export function ItemClassEditor({ catalog, detail, items: products, usageFailed,
               onChange={event => change(row.key, { amount: event.target.value })} />}</label>
           {viewing && <div><span>{t('pos.classOrder')}</span><strong>{detail?.options[index].displayOrder}</strong></div>}
           <div><span className="pos-classes__label">{t('pos.status')}</span>{viewing ? <strong>{statusLabel(row.status)}</strong>
-            : <button type="button" role="switch" aria-label={t('pos.nameActive', { name: label })} aria-checked={row.status === 'ACTIVE'}
-              className={'pos-categories__status pos-categories__status--' + row.status.toLowerCase()} disabled={saving}
-              onClick={() => change(row.key, { status: row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })}>
-              {statusLabel(row.status)}</button>}</div>
+            : <label className="pos-classes__status">
+              <span>{statusLabel(row.status)}</span>
+              <button type="button" role="switch" aria-label={t('pos.nameActive', { name: label })} aria-checked={row.status === 'ACTIVE'}
+                className="pos-class-switch" disabled={saving}
+                onClick={() => change(row.key, { status: row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })} />
+            </label>}</div>
           {!viewing && <Button size="icon" variant="ghost" aria-label={t('pos.removeClassOption', { number: index + 1 })}
+            className="pos-classes__delete" title={t('pos.removeClassOption', { number: index + 1 })}
             disabled={saving} onClick={() => setDraft({ ...draft, options: draft.options.filter(other => other.key !== row.key) })}>
             <IconTrash /></Button>}
         </div>
       })}
     </div>
     {!viewing && <footer>
-      {error ? <span role="alert">{t(error)}</span> : dirty && <small>{t('pos.unsavedClass')}</small>}
+      {error ? <ItemClassNotice>{t(error)}</ItemClassNotice> : dirty && <small>{t('pos.unsavedClass')}</small>}
       <Button variant="secondary" disabled={saving} onClick={onClose}>{t('pos.cancel')}</Button>
       <Button type="submit" disabled={saving}>{t(write.current ? 'pos.saving' : 'pos.saveClass')}</Button>
     </footer>}

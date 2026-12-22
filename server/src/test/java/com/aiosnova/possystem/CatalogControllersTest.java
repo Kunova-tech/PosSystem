@@ -12,6 +12,7 @@ import com.aiosnova.possystem.item.ProductMode;
 import com.aiosnova.possystem.itemclass.ItemClassAssignment;
 import com.aiosnova.possystem.itemclass.PricingMode;
 import com.aiosnova.possystem.item.ItemController;
+import com.aiosnova.possystem.item.ItemListService;
 import com.aiosnova.possystem.item.ItemPrice;
 import com.aiosnova.possystem.item.ItemResponse;
 import com.aiosnova.possystem.item.ItemService;
@@ -56,9 +57,10 @@ class CatalogControllersTest {
         // Owner and catalog IDs deliberately differ; company/group IDs deliberately match.
         when(catalogs.findForCompany(1L)).thenReturn(new PosCatalog(101L, 1L, null));
         when(catalogs.findForGroup(1L)).thenReturn(new PosCatalog(202L, null, 1L));
+        var lists = new ItemListService(catalogs, items);
         mvc = MockMvcBuilders.standaloneSetup(
                 new CategoryController(categories, catalogs), new GroupCategoryController(categories, catalogs),
-                new ItemController(items, catalogs), new GroupItemController(items, catalogs)).build();
+                new ItemController(items, catalogs, lists), new GroupItemController(items, catalogs, lists)).build();
     }
 
     private String base(boolean group) {

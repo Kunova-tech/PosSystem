@@ -1,5 +1,11 @@
 import { normalizeSellingPrice } from './itemForm'
 import type { ClassDetail, ClassRequest, OptionRequest } from './itemClassService'
+import type { ItemResponse } from './itemService'
+
+export function itemsRequiringClass(items: ItemResponse[], classId: number) {
+  return items.filter(item => item.status === 'ACTIVE'
+    && item.classAssignments.some(row => row.classId === classId && row.minSelection > 0))
+}
 
 export type OptionDraft = Omit<OptionRequest, 'itemId' | 'remarkText' | 'additionalPrice' | 'displayOrder'> & {
   key: string; source: string; amount: string

@@ -50,8 +50,7 @@
 .pos-assignments__summary:has(.pos-assignments__required) {
   grid-template-columns: 1.5rem minmax(0, 1fr) auto 2.5rem;
 }
-.pos-assignments__expand, .pos-assignments__segments button, .pos-assignments__step button,
-.pos-assignments__switch {
+.pos-assignments__expand, .pos-assignments__segments button, .pos-assignments__step button {
   color: var(--color-text);
   font: inherit;
   background: transparent;
@@ -186,24 +185,6 @@
   font-variant-numeric: tabular-nums;
 }
 .pos-assignments__step:focus-within { outline: 2px solid var(--color-brand); }
-.pos-assignments__switch {
-  box-sizing: border-box;
-  width: 2.55rem;
-  padding: .2rem;
-  border: 0;
-  border-radius: 2rem;
-  background: color-mix(in srgb, var(--glass-muted) 60%, transparent);
-}
-.pos-assignments__switch::before {
-  content: '';
-  display: block;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
-  background: white;
-}
-.pos-assignments__switch[aria-checked="true"] { background: var(--color-brand); }
-.pos-assignments__switch[aria-checked="true"]::before { margin-inline-start: auto; }
 .pos-assignments__segments button[aria-pressed="true"], .pos-assignments__badge[data-required="true"] {
   background: var(--glass-active);
   color: var(--glass-active-ink);

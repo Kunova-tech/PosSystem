@@ -4,7 +4,12 @@ import com.aiosnova.possystem.category.CategoryRepository;
 import com.aiosnova.possystem.category.Category;
 import com.aiosnova.possystem.item.CreateItemRequest;
 import com.aiosnova.possystem.item.Item;
+import com.aiosnova.possystem.item.ItemPrice;
+import com.aiosnova.possystem.item.ItemRepository.ItemListRow;
+import com.aiosnova.possystem.item.ItemResponse;
 import com.aiosnova.possystem.item.ProductMode;
+import com.aiosnova.possystem.itemclass.ItemClassAssignment;
+import com.aiosnova.possystem.itemclass.PricingMode;
 import com.aiosnova.possystem.itemclass.ItemClassAssignmentService;
 import com.aiosnova.possystem.item.ItemNameConflictException;
 import com.aiosnova.possystem.item.ItemCodeConflictException;
@@ -32,6 +37,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class ItemFieldsTest {
@@ -75,13 +81,47 @@ class ItemFieldsTest {
     @Test
     void itemResponsesReportPhotoPresenceForListsAndDetails() {
         when(items.findById(1L, 7L)).thenReturn(Optional.of(current(BigDecimal.ONE)));
-        when(items.findAllByCatalogId(1L)).thenReturn(List.of(current(BigDecimal.ONE)));
+        when(items.findAllByCatalogId(1L))
+                .thenReturn(List.of(new ItemListRow(current(BigDecimal.ONE), false)))
+                .thenReturn(List.of(new ItemListRow(current(BigDecimal.ONE), true)));
         when(assignments.byItem(1L)).thenReturn(java.util.Map.of());
         assertEquals(false, service.findById(1L, 7L).hasImage());
         assertEquals(false, service.findAll(1L).get(0).hasImage());
         when(items.findImageKey(7L)).thenReturn("possystem/items/7");
         assertEquals(true, service.findById(1L, 7L).hasImage());
         assertEquals(true, service.findAll(1L).get(0).hasImage());
+    }
+
+    @Test
+    void listPreservesPricesAssignmentsAndImagesWithOneReadPerRepository() {
+        var coffee = current(2L, BigDecimal.ONE);
+        var tea = new Item(9L, 2L, null, "TEA", "Tea", null, null, null, null,
+                null, "CUP", BigDecimal.ZERO, null, false, false, false, ProductMode.ITEM, "INACTIVE", null, null);
+        var regular = new ItemPrice(1L, 2L, 7L, "Regular", new BigDecimal("9.90"), true, null, null);
+        var promo = new ItemPrice(2L, 2L, 7L, "Promo", new BigDecimal("7.50"), false, null, null);
+        var teaPrice = new ItemPrice(3L, 2L, 9L, "Regular", BigDecimal.ZERO, true, null, null);
+        var sugar = new ItemClassAssignment(1L, 2L, 7L, 8L, 1, 1, 1, PricingMode.INCLUDED, null, null);
+        var ice = new ItemClassAssignment(2L, 2L, 7L, 6L, 0, 1, 2, PricingMode.INCLUDED, null, null);
+        when(items.findAllByCatalogId(2L)).thenReturn(List.of(
+                new ItemListRow(coffee, true), new ItemListRow(tea, false)));
+        when(prices.findAllByCatalogId(2L)).thenReturn(List.of(regular, promo, teaPrice));
+        when(assignments.byItem(2L)).thenReturn(java.util.Map.of(7L, List.of(sugar, ice)));
+
+        assertEquals(List.of(
+                ItemResponse.from(coffee, List.of(regular, promo), List.of(sugar, ice), true),
+                ItemResponse.from(tea, List.of(teaPrice), List.of(), false)), service.findAll(2L));
+        verify(items).findAllByCatalogId(2L);
+        verify(prices).findAllByCatalogId(2L);
+        verify(assignments).byItem(2L);
+        verifyNoMoreInteractions(items, prices, assignments);
+    }
+
+    @Test
+    void emptyCatalogSkipsPriceAndAssignmentReads() {
+        when(items.findAllByCatalogId(2L)).thenReturn(List.of());
+        assertEquals(List.of(), service.findAll(2L));
+        verify(items).findAllByCatalogId(2L);
+        verifyNoMoreInteractions(items, prices, assignments);
     }
 
     @BeforeEach

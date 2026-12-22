@@ -40,7 +40,7 @@ public class ItemClassService {
     }
 
     @Transactional(readOnly = true)
-    public List<ItemClass> findAll(Long catalogId) {
+    public List<ItemClassSummary> findAll(Long catalogId) {
         return classes.findAllByCatalogId(catalogId);
     }
 

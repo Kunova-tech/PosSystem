@@ -1,6 +1,7 @@
 package com.aiosnova.possystem;
 
 import com.aiosnova.possystem.item.ItemController;
+import com.aiosnova.possystem.item.ItemListService;
 import com.aiosnova.possystem.item.ItemCodeConflictException;
 import com.aiosnova.possystem.item.CreateItemRequest;
 import com.aiosnova.possystem.item.ItemNameConflictException;
@@ -45,7 +46,8 @@ class ItemFieldsControllerTest {
         service = mock(ItemService.class);
         var catalogs = mock(PosCatalogService.class);
         when(catalogs.findForCompany(1L)).thenReturn(new PosCatalog(101L, 1L, null));
-        mvc = MockMvcBuilders.standaloneSetup(new ItemController(service, catalogs)).build();
+        mvc = MockMvcBuilders.standaloneSetup(
+                new ItemController(service, catalogs, new ItemListService(catalogs, service))).build();
     }
 
     @Test

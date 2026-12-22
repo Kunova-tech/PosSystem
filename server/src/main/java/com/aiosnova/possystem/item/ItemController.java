@@ -28,12 +28,15 @@ public class ItemController {
 
     private final ItemService service;
     private final PosCatalogService catalogService;
+    private final ItemListService itemListService;
 
     public ItemController(
             ItemService service,
-            PosCatalogService catalogService) {
+            PosCatalogService catalogService,
+            ItemListService itemListService) {
         this.service = service;
         this.catalogService = catalogService;
+        this.itemListService = itemListService;
     }
 
     @ExceptionHandler({ ItemCodeConflictException.class, ItemNameConflictException.class,
@@ -44,7 +47,7 @@ public class ItemController {
 
     @GetMapping
     public List<ItemResponse> findAll(@PathVariable("companyId") Long companyId) {
-        return service.findAll(catalogIdForCompany(companyId));
+        return itemListService.findAllForCompany(companyId);
     }
 
     @GetMapping("/{id}")

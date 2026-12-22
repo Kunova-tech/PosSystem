@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { SidebarSelect } from '@/components/navigation/SidebarSelect'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
+import { LanguageToggle } from '@/components/ui/LanguageToggle'
 import { useCompanyStore } from '@/stores/companyStore'
 import { ScrollArea } from '@/components/ui/ScrollArea'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
@@ -38,10 +39,11 @@ function DishPhoto({ src, category = false }: { src: string | undefined; categor
 }
 
 export function PosFeDemoPage({ back }: { back?: ReactNode }) {
+  const { t } = useTranslation()
   const { catalog, loading, error, retry } = usePosCatalog()
-  if (loading) return <div className="waiter-demo">{back}<p role="status">Loading menu…</p></div>
-  if (error) return <div className="waiter-demo">{back}<p role="alert">Could not load the menu.</p><button onClick={retry}>Retry</button></div>
-  if (!catalog) return <div className="waiter-demo">{back}<p>Select a company or group to view its menu.</p></div>
+  if (loading) return <div className="waiter-demo">{back}<p role="status">{t('pos.loadingMenu')}</p></div>
+  if (error) return <div className="waiter-demo">{back}<p role="alert">{t('pos.menuLoadFailed')}</p><button onClick={retry}>{t('pos.retry')}</button></div>
+  if (!catalog) return <div className="waiter-demo">{back}<p>{t('pos.selectMenuOwner')}</p></div>
   return <CatalogOrdering key={posOwnerKey(catalog) + ':' + catalog.catalogId} catalog={catalog} back={back} />
 }
 
@@ -155,14 +157,14 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
         sent: [...current.sent, { ...current.draft, note: current.draft.note.trim() }],
       }
     })
-    setAnnouncement(`${tableName} · ${count} ${count === 1 ? 'portion' : 'portions'} sent to demo kitchen.`)
+    setAnnouncement(t('pos.demoKitchenSent', { table: tableName, count }))
   }
 
   if (!table) return (
     <div className="waiter-demo waiter-demo--tables">
       <header className="waiter-demo__header">
         <div className="waiter-demo__identity">{back}<div><strong>{restaurantName || '—'}</strong><span>{t('pos.chooseTable', { defaultValue: 'Select a table' })}</span></div></div>
-        <ThemeToggle />
+        <div className="waiter-demo__header-actions"><LanguageToggle /><ThemeToggle /></div>
       </header>
       <main className="waiter-tables">
         <div className="waiter-tables__toolbar"><div><h1>{t('pos.tables', { defaultValue: 'Tables' })}</h1><p>{t('pos.chooseTableHint', { defaultValue: 'Choose a table to start or continue an order.' })}</p></div>
@@ -208,23 +210,24 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
         <div className="waiter-demo__identity">
           <button className="waiter-demo__back" onClick={() => chooseTable('')}>← {t('pos.tables', { defaultValue: 'Tables' })}</button>
           <span className="waiter-demo__logo" aria-hidden="true">♨</span>
-          <div><strong>{restaurantName || '—'}</strong><span>Waiter ordering</span></div>
+          <div><strong>{restaurantName || '—'}</strong><span>{t('pos.waiterOrdering')}</span></div>
         </div>
 
         <div className="waiter-demo__header-actions">
 
+          <LanguageToggle />
           <ThemeToggle />
         </div>
       </header>
 
       <main className="waiter-demo__workspace" data-order-open={orderOpen} data-category-position={layout.categoryPosition} data-category-display={layout.categoryDisplay} data-total-side={layout.side} data-display={layout.display} data-descriptions={layout.descriptions} style={{ '--pos-font-size': layout.fontSize + 'px', '--pos-columns': layout.columns, '--pos-rows': layout.rows } as CSSProperties}>
-        <section className="waiter-demo__menu" aria-label="Menu">
+        <section className="waiter-demo__menu" aria-label={t('pos.menu')}>
           <div className="waiter-demo__menu-head">
-            {/* <div><h1 id="waiter-menu-heading">Menu</h1><p>Taking an order for {tableName}</p></div> */}
-            <input type="search" aria-label="Search dishes" placeholder="Search dishes…" value={search} onChange={(event) => setSearch(event.target.value)} />
+            {/* <div><h1 id="waiter-menu-heading">{t('pos.menu')}</h1><p>Taking an order for {tableName}</p></div> */}
+            <input type="search" aria-label={t('pos.searchDishes')} placeholder={t('pos.searchDishesPlaceholder')} value={search} onChange={(event) => setSearch(event.target.value)} />
           </div>
           <CategoryBrowser categories={categories} selected={category} position={layout.categoryPosition} showImages={layout.categoryDisplay === 'image'} catalog={catalog} onSelect={setCategory} />
-          <div className="waiter-demo__menu-scroll" data-empty={!loading && !error && entries.length === 0} role="region" aria-label="Dishes">
+          <div className="waiter-demo__menu-scroll" data-empty={!loading && !error && entries.length === 0} role="region" aria-label={t('pos.dishes')}>
             <div className="waiter-demo__dishes">
               {entries.slice(currentPage * (layout.columns * layout.rows), (currentPage + 1) * (layout.columns * layout.rows)).map((entry) => {
                 if (entry.kind === 'category') return (
@@ -240,7 +243,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                 )
                 const dish = entry.value
                 return (
-                <button className="waiter-demo__dish" key={'item-' + dish.id} type="button" disabled={!table || loading || error} onClick={() => { if (dish.source.classAssignments.length) { setEditingLine(null); setCustomizing(dish) } else changeQuantity(dish.id, 1) }} aria-label={`Add ${dish.name}, ${money(dish.price)}`}>
+                <button className="waiter-demo__dish" key={'item-' + dish.id} type="button" disabled={!table || loading || error} onClick={() => { if (dish.source.classAssignments.length) { setEditingLine(null); setCustomizing(dish) } else changeQuantity(dish.id, 1) }} aria-label={t('pos.addDish', { name: dish.name, price: money(dish.price) })}>
                   <DishPhoto src={dish.photo} />
                   <span className="waiter-demo__dish-info">
                     <strong>{dish.name}</strong>
@@ -250,36 +253,36 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                 </button>
               )})}
             </div>
-            {pageCount > 1 && <nav className="waiter-demo__pagination" aria-label="Item pages"><button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>←</button><span>{currentPage + 1} / {pageCount}</span><button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>→</button></nav>}
-            {loading && <p role="status">Loading menu…</p>}
-            {error && <p role="alert">Could not load the menu. <button onClick={() => setReload(value => value + 1)}>Retry</button></p>}
-            {!loading && !error && entries.length === 0 && <p className="waiter-demo__muted waiter-demo__no-dishes" role="status">No matching dishes.</p>}
+            {pageCount > 1 && <nav className="waiter-demo__pagination" aria-label={t('pos.itemPages')}><button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>←</button><span>{currentPage + 1} / {pageCount}</span><button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>→</button></nav>}
+            {loading && <p role="status">{t('pos.loadingMenu')}</p>}
+            {error && <p role="alert">{t('pos.menuLoadFailed')} <button onClick={() => setReload(value => value + 1)}>{t('pos.retry')}</button></p>}
+            {!loading && !error && entries.length === 0 && <p className="waiter-demo__muted waiter-demo__no-dishes" role="status">{t('pos.noMatchingDishes')}</p>}
           </div>
         </section>
 
-        <aside id="waiter-order-panel" className="waiter-demo__order" aria-label="Order">
+        <aside id="waiter-order-panel" className="waiter-demo__order" aria-label={t('pos.order')}>
           <button type="button" className="waiter-demo__order-toggle" aria-label={orderOpen ? t('pos.hideOrder', { defaultValue: 'Hide order' }) : t('pos.showOrder', { defaultValue: 'Show order' })} title={orderOpen ? t('pos.hideOrder', { defaultValue: 'Hide order' }) : t('pos.showOrder', { defaultValue: 'Show order' })} aria-expanded={orderOpen} aria-controls="waiter-order-panel" onClick={() => setOrderOpen(open => !open)}>
             <span aria-hidden="true">{(layout.side === 'left') === orderOpen ? '‹' : '›'}</span>
           </button>
           <div className="waiter-demo__order-head">
             <div className="waiter-demo__table-heading"><div id="waiter-order-heading">
-              <SidebarSelect id="waiter-table-select" className="waiter-demo__table-picker" label="Select table" hideLabel menuPortal scrollSelectedIntoView
+              <SidebarSelect id="waiter-table-select" className="waiter-demo__table-picker" label={t('pos.chooseTable')} hideLabel menuPortal scrollSelectedIntoView
                 disabled={!tables.length || loading || error} value={table}
                 onChange={chooseTable}
                 options={tables.length ? tables.map(row => {
                   const number = String(row.id)
                   const tableOrder = orders[number]
                   const hasDraft = Boolean(tableOrder && Object.keys(tableOrder.draft.quantities).length > 0)
-                  const status = hasDraft ? 'Draft' : tableOrder?.sent.length ? 'Ordered' : 'Open'
+                  const status = t('pos.tableState.' + (hasDraft ? 'draft' : tableOrder?.sent.length ? 'ordered' : 'open'))
                   return { value: number, label: row.name + ' · ' + status }
-                }) : [{ value: '', label: 'No active tables' }]}
+                }) : [{ value: '', label: t('pos.noActiveTables') }]}
               />
-            </div><p>Current order</p></div>
-            <span className="waiter-demo__count">{count} {count === 1 ? 'portion' : 'portions'}</span>
+            </div><p>{t('pos.currentOrder')}</p></div>
+            <span className="waiter-demo__count">{t('pos.portionCount', { count })}</span>
           </div>
-          <ScrollArea className="waiter-demo__order-content" role="region" aria-label="Order details" tabIndex={0}>
+          <ScrollArea className="waiter-demo__order-content" role="region" aria-label={t('pos.orderDetails')} tabIndex={0}>
             {draftDishes.length === 0 ? (
-              <div className="waiter-demo__empty"><strong>No dishes queued</strong><span>Tap a dish to add it to this table.</span></div>
+              <div className="waiter-demo__empty"><strong>{t('pos.noDishesQueued')}</strong><span>{t('pos.addDishHint')}</span></div>
             ) : (
               <ul className="waiter-demo__lines">
                 {draftDishes.map((dish) => {
@@ -289,9 +292,9 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                       <strong>{dish.name}{dish.customization && <small className="waiter-demo__modifiers">{dish.customization}</small>}</strong>
                       <span>{money(dish.price * quantity)}</span>
                       <div className="waiter-demo__stepper">
-                        <button type="button" aria-label={`Remove one ${dish.name}`} onClick={() => changeQuantity(dish.id, -1)}>−</button>
+                        <button type="button" aria-label={t('pos.removeOneDish', { name: dish.name })} onClick={() => changeQuantity(dish.id, -1)}>−</button>
                         <span>{quantity}</span>
-                        <button type="button" aria-label={`Add one ${dish.name}`} onClick={() => changeQuantity(dish.id, 1)}>+</button>
+                        <button type="button" aria-label={t('pos.addOneDish', { name: dish.name })} onClick={() => changeQuantity(dish.id, 1)}>+</button>
                       </div>
                       <div className="waiter-demo__line-actions">
                         <button type="button" aria-label={t('pos.editOrderLine', { name: dish.name })} title={t('pos.editOrderLine', { name: dish.name })} onClick={() => { setEditingLine(dish.id); setCustomizing(dish) }}><IconPencil /></button>
@@ -304,11 +307,11 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
             )}
 
             {order.sent.length > 0 && (
-              <section className="waiter-demo__sent" aria-label="Sent orders">
-                <h3>Sent to kitchen</h3>
+              <section className="waiter-demo__sent" aria-label={t('pos.sentOrders')}>
+                <h3>{t('pos.sentToKitchen')}</h3>
                 {order.sent.map((ticket, index) => (
                   <details key={index} open={index === order.sent.length - 1 ? true : undefined}>
-                    <summary>Round {index + 1}</summary>
+                    <summary>{t('pos.roundNumber', { number: index + 1 })}</summary>
                     <ul>{orderDishes.filter((dish) => ticket.quantities[dish.id]).map((dish) => (
                       <li key={dish.id}>{ticket.quantities[dish.id]} × {dish.name}{dish.customization && <small className="waiter-demo__modifiers">{dish.customization}</small>}</li>
                     ))}</ul>
@@ -320,15 +323,15 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
           </ScrollArea>
           <div className="waiter-demo__order-footer">
             <label className="waiter-demo__note">
-              Kitchen note
-              <textarea rows={2} maxLength={250} value={order.draft.note} placeholder="e.g. Serve the broth first" onChange={(event) => {
+              {t('pos.kitchenNote')}
+              <textarea rows={2} maxLength={250} value={order.draft.note} placeholder={t('pos.kitchenNotePlaceholder')} onChange={(event) => {
                 const note = event.target.value
                 updateOrder((current) => ({ ...current, draft: { ...current.draft, note } }))
               }} />
             </label>
             <p className="waiter-demo__notice" role="status">{announcement}</p>
-            <div><span>Draft subtotal</span><strong>{money(total)}</strong></div>
-            <button type="button" disabled={count === 0 || !table || loading || error} onClick={sendOrder}>Send to kitchen <span aria-hidden="true">→</span></button>
+            <div><span>{t('pos.draftSubtotal')}</span><strong>{money(total)}</strong></div>
+            <button type="button" disabled={count === 0 || !table || loading || error} onClick={sendOrder}>{t('pos.sendToKitchen')} <span aria-hidden="true">→</span></button>
           </div>
         </aside>
       </main>

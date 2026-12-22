@@ -111,3 +111,21 @@
   background: var(--color-brand);
   flex-shrink: 0;
 }
+
+.language-switcher--icon .language-switcher__globe {
+  color: inherit;
+}
+
+.language-switcher--icon .language-switcher__globe svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.language-switcher--icon .language-switcher__chevron {
+  display: none;
+}
+
+.language-switcher__trigger:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 3px;
+}

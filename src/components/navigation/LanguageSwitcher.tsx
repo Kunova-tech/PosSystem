@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Button } from '@/components/ui/Button'
 import { useTranslation } from 'react-i18next'
 import { APP_LOCALE_OPTIONS, type AppLocale, useLocaleStore } from '@/stores/localeStore'
 import './LanguageSwitcher.css'
@@ -26,7 +27,8 @@ function IconChevron() {
   )
 }
 
-export function LanguageSwitcher() {
+export function LanguageSwitcher({ iconOnly = false }: { iconOnly?: boolean }) {
+  const Trigger = iconOnly ? Button : 'button'
   const { t } = useTranslation()
   const locale = useLocaleStore((state) => state.locale)
   const setLocale = useLocaleStore((state) => state.setLocale)
@@ -86,10 +88,11 @@ export function LanguageSwitcher() {
   }, [open])
 
   return (
-    <div className="language-switcher" ref={rootRef}>
-      <button
+    <div className={iconOnly ? 'language-switcher language-switcher--icon' : 'language-switcher'} ref={rootRef}>
+      <Trigger
+        {...(iconOnly ? { variant: 'secondary' as const, size: 'icon' as const } : {})}
         type="button"
-        className={['language-switcher__trigger', open ? 'is-open' : ''].filter(Boolean).join(' ')}
+        className={[iconOnly ? 'language-switcher__icon-trigger' : 'language-switcher__trigger', open ? 'is-open' : ''].filter(Boolean).join(' ')}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
@@ -99,11 +102,11 @@ export function LanguageSwitcher() {
         <span className="language-switcher__globe">
           <IconGlobe />
         </span>
-        <span className="language-switcher__label">{selected.label}</span>
+        {!iconOnly && <span className="language-switcher__label">{selected.label}</span>}
         <span className="language-switcher__chevron" aria-hidden>
           <IconChevron />
         </span>
-      </button>
+      </Trigger>
 
       {open && menuPosition ? createPortal(
         <ul

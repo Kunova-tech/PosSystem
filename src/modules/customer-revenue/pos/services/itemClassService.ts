@@ -10,6 +10,7 @@ export type ItemClass = CatalogRow & {
   description: string | null
   status: ItemStatus
 }
+export type ItemClassSummary = ItemClass & { optionCount?: number }
 export type OptionRequest = {
   id: number | null
   itemId: number | null
@@ -65,7 +66,7 @@ function checkedDetail(row: ClassDetail, catalog: PosCatalogContext, id?: number
 }
 
 export async function fetchItemClasses(catalog: PosCatalogContext, signal: AbortSignal) {
-  const rows = await apiRequest<ItemClass[]>(path(catalog), { cache: 'no-store', signal })
+  const rows = await apiRequest<ItemClassSummary[]>(path(catalog), { cache: 'no-store', signal })
   if (!Array.isArray(rows) || !rows.every(row => validClass(row, catalog))) throw new Error('Invalid classes.')
   return rows
 }

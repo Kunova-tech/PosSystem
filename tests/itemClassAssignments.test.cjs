@@ -231,6 +231,19 @@ test('dropping above or below a row uses the correct gap in both directions', ()
   }
 })
 
+test('touch cancellation clears the drag before a subsequent drop', () => {
+  const { changes, handle, drop } = dragFixture()
+  const grip = handle(1)
+  grip.onPointerDown({ pointerType: 'touch', isPrimary: true, pointerId: 1,
+    currentTarget: { setPointerCapture() {} } })
+  grip.onPointerCancel({ pointerType: 'touch' })
+  drop(2, 139)
+  assert.equal(changes.length, 0)
+  grip.onDragStart({ dataTransfer: { setData() {} } })
+  drop(2, 139)
+  assert.equal(changes[0].map(row => row.id).join(''), '132')
+})
+
 test('cancelled, external and no-op drops do not modify a form, arrow keys move one row', () => {
   const { changes, handle, drop } = dragFixture()
   drop(1, 101)

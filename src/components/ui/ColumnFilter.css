@@ -1,6 +1,6 @@
 .ui-column-heading { display: inline-flex; align-items: center; gap: .4rem; }
 .ui-column-filter-wrap { display: inline-flex; vertical-align: middle; }
-.ui-column-filter .sidebar-select__trigger { position: relative; display: grid; place-items: center; width: 1.35rem; min-height: 1.35rem; height: 1.35rem; padding: 0; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--glass-muted); background: transparent; box-shadow: none; }
+.ui-column-filter .sidebar-select__trigger { position: relative; display: grid; place-content: center; width: 1.35rem; min-height: 1.35rem; height: 1.35rem; padding: 0; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--glass-muted); background: transparent; box-shadow: none; }
 .ui-column-filter .sidebar-select__value { display: flex; overflow: visible; }
 .ui-column-filter .sidebar-select__value svg { width: .9rem; height: .9rem; }
 .ui-column-filter .sidebar-select__chevron { display: none; }

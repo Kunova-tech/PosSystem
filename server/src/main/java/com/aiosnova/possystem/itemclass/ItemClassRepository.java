@@ -20,12 +20,20 @@ public class ItemClassRepository {
         this.jdbc = jdbc;
     }
 
-    public List<ItemClass> findAllByCatalogId(Long catalogId) {
+    public List<ItemClassSummary> findAllByCatalogId(Long catalogId) {
         return jdbc.query("""
-                SELECT * FROM item_classes
-                WHERE catalog_id = ? AND deleted_at IS NULL
-                ORDER BY code, id
-                """, mapper, catalogId);
+                SELECT c.*, COALESCE(counts.option_count, 0) AS option_count
+                FROM item_classes c
+                LEFT JOIN (
+                    SELECT catalog_id, class_id, COUNT(*) AS option_count
+                    FROM item_class_options
+                    WHERE catalog_id = ?
+                    GROUP BY catalog_id, class_id
+                ) counts ON counts.catalog_id = c.catalog_id AND counts.class_id = c.id
+                WHERE c.catalog_id = ? AND c.deleted_at IS NULL
+                ORDER BY c.code, c.id
+                """, (rs, index) -> new ItemClassSummary(mapper.mapRow(rs, index), rs.getLong("option_count")),
+                catalogId, catalogId);
     }
 
     public Optional<ItemClass> findById(Long catalogId, Long id) {

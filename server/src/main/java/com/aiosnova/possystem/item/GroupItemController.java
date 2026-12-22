@@ -26,12 +26,15 @@ public class GroupItemController {
 
     private final ItemService service;
     private final PosCatalogService catalogService;
+    private final ItemListService itemListService;
 
     public GroupItemController(
             ItemService service,
-            PosCatalogService catalogService) {
+            PosCatalogService catalogService,
+            ItemListService itemListService) {
         this.service = service;
         this.catalogService = catalogService;
+        this.itemListService = itemListService;
     }
 
     @ExceptionHandler({
@@ -48,7 +51,7 @@ public class GroupItemController {
     @GetMapping
     public List<ItemResponse> findAll(
             @PathVariable("groupId") Long groupId) {
-        return service.findAll(catalogIdForGroup(groupId));
+        return itemListService.findAllForGroup(groupId);
     }
 
     @GetMapping("/{id}")

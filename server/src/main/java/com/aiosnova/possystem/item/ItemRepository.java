@@ -58,7 +58,9 @@ public class ItemRepository {
                 """, BigDecimal.class, prefix, catalogId, prefix, prefix, prefix);
     }
 
-    public List<Item> findAllByCatalogId(Long catalogId) {
+    public record ItemListRow(Item item, boolean hasImage) {}
+
+    public List<ItemListRow> findAllByCatalogId(Long catalogId) {
         return jdbc.query("""
                 SELECT *
                 FROM items
@@ -66,7 +68,7 @@ public class ItemRepository {
                     AND deleted_at IS NULL
                 ORDER BY code, id
                 """,
-                this::mapItem,
+                (rs, rowNum) -> new ItemListRow(mapItem(rs, rowNum), rs.getString("image_key") != null),
                 catalogId);
     }
 

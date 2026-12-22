@@ -1,3 +1,23 @@
+.pos-class-switch {
+  box-sizing: border-box;
+  width: 2.55rem;
+  padding: .2rem;
+  border: 0;
+  border-radius: 2rem;
+  background: color-mix(in srgb, var(--glass-muted) 60%, transparent);
+}
+.pos-class-switch::before {
+  content: '';
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: white;
+}
+.pos-class-switch[aria-checked="true"] { background: var(--color-brand); }
+.pos-class-switch[aria-checked="true"]::before { margin-inline-start: auto; }
+.pos-class-switch:enabled { cursor: pointer; }
+
 .pos-class-count {
   display: inline-block;
   margin-inline-start: .35rem;

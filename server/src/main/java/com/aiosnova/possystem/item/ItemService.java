@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
@@ -44,10 +45,17 @@ public class ItemService {
     public List<ItemResponse> findAll(Long catalogId) {
         validateId(catalogId, "Catalog ID");
 
-        var byItem = assignments.byItem(catalogId);
-        return itemRepository.findAllByCatalogId(catalogId)
-                .stream()
-                .map(item -> toResponse(item, byItem.getOrDefault(item.id(), List.of())))
+        var rows = itemRepository.findAllByCatalogId(catalogId);
+        if (rows.isEmpty()) return List.of();
+
+        // Keep the two one-to-many collections separate to avoid multiplying prices by assignments.
+        var assignmentsByItem = assignments.byItem(catalogId);
+        var pricesByItem = priceRepository.findAllByCatalogId(catalogId).stream()
+                .collect(Collectors.groupingBy(ItemPrice::itemId));
+        return rows.stream()
+                .map(row -> ItemResponse.from(row.item(),
+                        pricesByItem.getOrDefault(row.item().id(), List.of()),
+                        assignmentsByItem.getOrDefault(row.item().id(), List.of()), row.hasImage()))
                 .toList();
     }
 

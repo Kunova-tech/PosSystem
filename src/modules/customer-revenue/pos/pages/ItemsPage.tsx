@@ -382,9 +382,14 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
 
   async function saveItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const submitter = (event.nativeEvent as SubmitEvent).submitter
+    const removeAndSave = submitter instanceof HTMLButtonElement && submitter.name === 'imageAction' && submitter.value === 'remove'
+    const removingImage = removePhoto || removeAndSave
+    const selectedPhoto = removingImage ? null : photo
     const controller = requests.current
     if (writeBusy.current || requiresRefresh || codeGeneration.generating || !controller || controller.signal.aborted) return
-    if (invalidPhoto || waitingForClasses) return
+    if ((selectedPhoto && invalidPhoto) || waitingForClasses) return
+    if (removeAndSave) { setPhoto(null); setRemovePhoto(true); setPhotoUploadFailed(false) }
     codeGeneration.clearError()
     setValidationAttempted(true)
     const errors = getFieldErrors()
@@ -426,8 +431,8 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       setQuery('')
       setStatusFilter('all')
       itemPages.pagination.onPageChange(1)
-      if (photo || removePhoto) {
-        await savePhoto(saved, photo, controller.signal)
+      if (selectedPhoto || removingImage) {
+        await savePhoto(saved, selectedPhoto, controller.signal)
         return
       }
       setDialogOpen(false)
@@ -669,7 +674,9 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
                 onChange={event => { if (event.target.files?.[0]) { setPhoto(event.target.files[0]); setRemovePhoto(false); setPhotoUploadFailed(false) } event.target.value = '' }} />
               {photo && <small>{photo.name}</small>}
               {photo && <Button variant="secondary" disabled={saving} onClick={() => { setPhoto(null); setPhotoUploadFailed(false) }}>{t('pos.clearItemImage')}</Button>}
-              {editingItem && !photo && <Button variant="secondary" disabled={saving} onClick={() => { setRemovePhoto(!removePhoto); setPhotoUploadFailed(false) }}>{t(removePhoto ? 'pos.undoImageRemoval' : 'pos.removeImage')}</Button>}
+              {editingItem && (editingItem.hasImage || removePhoto) && (removePhoto
+                ? <Button variant="secondary" disabled={saving} onClick={() => { setRemovePhoto(false); setPhotoUploadFailed(false) }}>{t('pos.undoImageRemoval')}</Button>
+                : <Button type="submit" form="pos-item-form" name="imageAction" value="remove" variant="secondary" disabled={saving || waitingForClasses || requiresRefresh || codeGeneration.generating}>{t('pos.removeImageAndSave')}</Button>)}
               {invalidPhoto && <small role="alert">{t('pos.categoryImageInvalid')}</small>}
             </section>
             <aside className="pos-items__settings">

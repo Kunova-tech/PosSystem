@@ -30,7 +30,7 @@ class OrderServiceTest {
         jdbc.execute("CREATE TABLE dining_tables (id BIGINT PRIMARY KEY, catalog_id BIGINT, name VARCHAR(80), seats INT, status VARCHAR(8), shape VARCHAR(8))");
         jdbc.update("INSERT INTO pos_catalogs VALUES (1), (2)");
         jdbc.update("INSERT INTO dining_tables VALUES (10,1,'A',4,'ACTIVE','SQUARE'), (11,1,'B',4,'ACTIVE','ROUND'), (20,2,'Other',4,'ACTIVE','SQUARE')");
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V15__create_pos_orders.sql"), new ClassPathResource("db/migration/V16__add_sequential_order_numbers.sql"), new ClassPathResource("db/migration/V17__add_daily_order_numbers.sql")).execute(ds);
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V15__create_pos_orders.sql"), new ClassPathResource("db/migration/V16__add_sequential_order_numbers.sql"), new ClassPathResource("db/migration/V17__add_daily_order_numbers.sql"), new ClassPathResource("db/migration/V18__drop_order_request_snapshot.sql")).execute(ds);
         pricing = mock(OrderPricing.class);
         when(pricing.price(eq(1L), any())).thenReturn(new PricedUnit(7L, "TEA", "Tea", new BigDecimal("7.00"), List.of(
                 new OptionSnapshot(2L, 3L, null, "Ice", "Less ice", "INCLUDED", BigDecimal.ZERO))));
@@ -59,6 +59,37 @@ class OrderServiceTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM pos_orders", Integer.class));
         var changed = new CreateRequest(request.requestKey(), 11L, request.note(), request.units());
         assertThrows(ResponseStatusException.class, () -> create(changed));
+    }
+    @Test void retryRejectsChangedOrderDetails() {
+        var request = request();
+        create(request);
+        var original = request.units().getFirst();
+        var alternatives = List.of(
+                new UnitRequest(8L, original.expectedPrice(), original.selections()),
+                new UnitRequest(7L, new BigDecimal("8.00"), original.selections()),
+                new UnitRequest(7L, original.expectedPrice(), List.of(new Selection(2L, List.of(4L)))));
+        for (var unit : alternatives) {
+            assertThrows(ResponseStatusException.class, () -> create(new CreateRequest(
+                    request.requestKey(), 10L, request.note(), List.of(unit, original, original))));
+        }
+        assertThrows(ResponseStatusException.class, () -> create(new CreateRequest(request.requestKey(), 10L, "Changed", request.units())));
+        assertThrows(ResponseStatusException.class, () -> create(new CreateRequest(request.requestKey(), 10L, request.note(), List.of(original))));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM pos_orders", Integer.class));
+    }
+    @Test void retryAfterTransferAndPaymentUsesOriginalOrderDetails() {
+        var request = request();
+        var saved = create(request);
+        var unit = saved.units().getFirst();
+        tx.executeWithoutResult(status -> service.transfer(1L, new TransferRequest(
+                10L, 11L, List.of(new UnitVersion(UUID.fromString(unit.id()), 0)))));
+        jdbc.update("UPDATE pos_order_units SET payment_status = 'PAID' WHERE order_id = ?", saved.id());
+        var equivalent = new UnitRequest(7L, new BigDecimal("7"), request.units().getFirst().selections());
+        var retried = create(new CreateRequest(request.requestKey(), 10L,
+                "  " + request.note() + "  ", List.of(equivalent, equivalent, equivalent)));
+        assertEquals(saved.id(), retried.id());
+        assertTrue(retried.units().stream().allMatch(row -> row.paymentStatus().equals("PAID")));
+        assertEquals(1, retried.units().stream().filter(row -> row.tableId() == 11L).count());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM pos_orders", Integer.class));
     }
     @Test void orderAndPortionIdsAreSequentialNumbers() {
         var first = create(request());

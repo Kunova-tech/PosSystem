@@ -27,18 +27,19 @@ public class OrderService {
     public Order create(Long catalogId, CreateRequest request) {
         lockCatalog(catalogId);
         String requestKey = request.requestKey().toString();
-        var existing = jdbc.queryForList("SELECT id, request_snapshot FROM pos_orders WHERE catalog_id = ? AND request_key = ?", catalogId, requestKey);
+        var existing = jdbc.queryForList("SELECT id FROM pos_orders WHERE catalog_id = ? AND request_key = ?", catalogId, requestKey);
         if (!existing.isEmpty()) {
-            if (!request.toString().equals(existing.getFirst().get("request_snapshot"))) throw conflict("This request id was used for a different order.");
-            return find(catalogId, existing.getFirst().get("id").toString());
+            var saved = find(catalogId, existing.getFirst().get("id").toString());
+            if (!matchesRequest(saved, request)) throw conflict("This request id was used for a different order.");
+            return saved;
         }
         activeTable(catalogId, request.tableId());
         // Verify every portion before inserting anything. Do not trust browser prices or names.
         var cache = new HashMap<UnitRequest, PricedUnit>();
         var units = request.units().stream().map(unit -> cache.computeIfAbsent(unit, key -> pricing.price(catalogId, key))).toList();
         String orderId = UUID.randomUUID().toString();
-        jdbc.update("INSERT INTO pos_orders (id, catalog_id, original_table_id, request_key, request_snapshot, kitchen_note, order_code) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                orderId, catalogId, request.tableId(), requestKey, request.toString(), request.note().strip(), numbers.next());
+        jdbc.update("INSERT INTO pos_orders (id, catalog_id, original_table_id, request_key, kitchen_note, order_code) VALUES (?, ?, ?, ?, ?, ?)",
+                orderId, catalogId, request.tableId(), requestKey, request.note().strip(), numbers.next());
         for (var unit : units) {
             String id = UUID.randomUUID().toString();
             jdbc.update("INSERT INTO pos_order_units (id, catalog_id, order_id, item_id, item_code, item_name, unit_price, table_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -49,6 +50,25 @@ public class OrderService {
             }
         }
         return find(catalogId, orderId);
+    }
+
+    // Compare immutable order details, so retries still work after transfers,
+    // payment, or menu changes without storing a second copy of the request.
+    private boolean matchesRequest(Order saved, CreateRequest request) {
+        if (!saved.originalTableId().equals(request.tableId())
+                || !saved.note().equals(request.note().strip())
+                || saved.units().size() != request.units().size()) return false;
+        for (int i = 0; i < saved.units().size(); i++) {
+            var unit = saved.units().get(i);
+            var input = request.units().get(i);
+            if (!unit.itemId().equals(input.itemId()) || unit.price().compareTo(input.expectedPrice()) != 0) return false;
+            var selected = input.selections().stream()
+                    .flatMap(group -> group.optionIds().stream().map(id -> Map.entry(group.classId(), id)))
+                    .toList();
+            var stored = unit.options().stream().map(option -> Map.entry(option.classId(), option.optionId())).toList();
+            if (selected.size() != stored.size() || !new HashSet<>(selected).equals(new HashSet<>(stored))) return false;
+        }
+        return true;
     }
 
     @Transactional(readOnly = true)

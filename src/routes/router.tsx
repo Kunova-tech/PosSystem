@@ -1,5 +1,6 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { lazyPage } from './lazyPage'
 import { InvitationActivationPage } from '@/modules/core/auth/pages/InvitationActivationPage'
 import { GuestRoute } from '@/routes/GuestRoute'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
@@ -11,20 +12,27 @@ import { MfaChallengePage } from '@/modules/core/auth/pages/MfaChallengePage'
 import { LoginMfaSetupPage } from '@/modules/core/auth/pages/LoginMfaSetupPage'
 import { MfaSetupPage } from '@/modules/core/auth/pages/MfaSetupPage'
 import { OAuthCallbackPage } from '@/modules/core/auth/pages/OAuthCallbackPage'
-import { UsersPage } from '@/modules/core/identity/pages/UsersPage'
-import { UserDetailPage } from '@/modules/core/identity/pages/UserDetailPage'
-import { OrganizationPage } from '@/modules/core/identity/pages/OrganizationPage'
 import { IdentityAccessRoute } from '@/modules/core/identity/IdentityAccessRoute'
-import { RolesAndAccessPage } from '@/modules/core/identity/pages/RolesAndAccessPage'
-import { ActivityPage } from '@/modules/core/identity/pages/ActivityPage'
 import { CategoriesPage } from '@/modules/customer-revenue/pos/pages/CategoriesPage'
-import { PosLayoutPage } from '@/modules/customer-revenue/pos/pages/PosLayoutPage'
-import { TablesPage } from '@/modules/customer-revenue/pos/pages/TablesPage'
-import { ItemsPage } from '@/modules/customer-revenue/pos/pages/ItemsPage'
-import { ItemClassesPage } from '@/modules/customer-revenue/pos/pages/ItemClassesPage'
+import { usePosCatalogLookup } from '@/modules/customer-revenue/pos/hooks/usePosCatalog'
 import { posFeDemoLink } from '@/navigation/sidebarNav'
-import { PosFeDemoPage } from '@/modules/customer-revenue/pos/fe-demo/PosFeDemoPage'
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage'
+
+const UsersPage = lazyPage(() => import('@/modules/core/identity/pages/UsersPage').then(module => module.UsersPage))
+const UserDetailPage = lazyPage(() => import('@/modules/core/identity/pages/UserDetailPage').then(module => module.UserDetailPage))
+const OrganizationPage = lazyPage(() => import('@/modules/core/identity/pages/OrganizationPage').then(module => module.OrganizationPage))
+const RolesAndAccessPage = lazyPage(() => import('@/modules/core/identity/pages/RolesAndAccessPage').then(module => module.RolesAndAccessPage))
+const ActivityPage = lazyPage(() => import('@/modules/core/identity/pages/ActivityPage').then(module => module.ActivityPage))
+const PosLayoutPage = lazyPage(() => import('@/modules/customer-revenue/pos/pages/PosLayoutPage').then(module => module.PosLayoutPage))
+const TablesPage = lazyPage(() => import('@/modules/customer-revenue/pos/pages/TablesPage').then(module => module.TablesPage))
+const ItemsPage = lazyPage(() => import('@/modules/customer-revenue/pos/pages/ItemsPage').then(module => module.ItemsPage))
+const ItemClassesPage = lazyPage(() => import('@/modules/customer-revenue/pos/pages/ItemClassesPage').then(module => module.ItemClassesPage))
+const PosFeDemoPage = lazyPage(() => import('@/modules/customer-revenue/pos/fe-demo/PosFeDemoPage').then(module => module.PosFeDemoPage))
+
+function PosCatalogRoute() {
+  const catalog = usePosCatalogLookup()
+  return <Outlet context={catalog} />
+}
 
 function PosFeDemoRoute() {
   const { state } = useLocation()
@@ -66,17 +74,21 @@ export function AppRouter() {
         <Route path="/oauth/:provider/callback" element={<OAuthCallbackPage />} />
 
         <Route element={<ProtectedRoute />}>
-          <Route path={posFeDemoLink.path} element={<PosFeDemoRoute />} />
+          <Route element={<PosCatalogRoute />}>
+            <Route path={posFeDemoLink.path} element={<PosFeDemoRoute />} />
+          </Route>
           <Route element={<AppShell />}>
             <Route path="/" element={<Navigate to="/customer-revenue/pos/categories" replace />} />
             <Route path="/mfa/setup" element={<MfaSetupPage />} />
             <Route path="/overview/dashboard/executive-dashboard" element={<ModulePlaceholderPage />} />
-            <Route path="/customer-revenue/pos/categories" element={<CategoriesPage />} />
             <Route path="/customer-revenue/floor-management/tables" element={<Navigate to="/customer-revenue/management/tables" replace />} />
-            <Route path="/customer-revenue/management/tables" element={<TablesPage />} />
-            <Route path="/customer-revenue/management/pos-layout" element={<PosLayoutPage />} />
-            <Route path="/customer-revenue/pos/items" element={<ItemsPage />} />
-            <Route path="/customer-revenue/pos/item-classes" element={<ItemClassesPage />} />
+            <Route element={<PosCatalogRoute />}>
+              <Route path="/customer-revenue/pos/categories" element={<CategoriesPage />} />
+              <Route path="/customer-revenue/management/tables" element={<TablesPage />} />
+              <Route path="/customer-revenue/management/pos-layout" element={<PosLayoutPage />} />
+              <Route path="/customer-revenue/pos/items" element={<ItemsPage />} />
+              <Route path="/customer-revenue/pos/item-classes" element={<ItemClassesPage />} />
+            </Route>
 
             <Route element={<IdentityAccessRoute />}>
               <Route path="/system/core/employees" element={<UsersPage />} />

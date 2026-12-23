@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/Button'
-import { fetchItemClass, type ClassDetail, type ItemClass } from '../services/itemClassService'
+import { fetchPreviewClasses, type ClassDetail, type ItemClass } from '../services/itemClassService'
 import { buildAssignments, ItemFormError, type ItemDraft } from '../services/itemForm'
 import type { ItemResponse } from '../services/itemService'
 import type { PosCatalogContext } from '../services/posCatalogService'
@@ -20,21 +20,33 @@ export function AssignmentPreview({ catalog, items, draft, classes }: PreviewPro
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
   const [selected, setSelected] = useState<PreviewSelection>({})
-  const rows = draft.classAssignments
+  const classIds = draft.classAssignments.map(row => row.classId).join(',')
 
   useEffect(() => {
     const controller = new AbortController()
     setFailed(false)
     setDetails(null)
-    Promise.all(rows.map(row => fetchItemClass(catalog, row.classId, controller.signal)))
-      .then(result => { if (!controller.signal.aborted) setDetails(result) })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true) })
+    // Skip mounts already cleaned up by StrictMode before starting network work.
+    queueMicrotask(async () => {
+      if (controller.signal.aborted) return
+      try {
+        const ids = classIds ? classIds.split(',').map(Number) : []
+        const result = await fetchPreviewClasses(catalog, ids, controller.signal)
+        if (!controller.signal.aborted) setDetails(result)
+      } catch {
+        if (!controller.signal.aborted) setFailed(true)
+      }
+    })
     return () => controller.abort()
-  }, [catalog, rows, retry])
+  }, [catalog, classIds, retry])
 
   if (failed) return <p role="alert">{t('pos.classLoadFailed')} <Button variant="secondary"
     onClick={() => setRetry(value => value + 1)}>{t('pos.retry')}</Button></p>
-  if (!details) return <p role="status">{t('pos.loadingClasses')}</p>
+  // A saved draft can replace the assignments one render before the previous effect is cleaned up.
+  if (!details || details.length !== draft.classAssignments.length ||
+    details.some((group, index) => group.catalogId !== catalog.catalogId || group.id !== draft.classAssignments[index].classId)) {
+    return <p role="status">{t('pos.loadingClasses')}</p>
+  }
 
   let assignments
   try {

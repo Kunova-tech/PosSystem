@@ -25,20 +25,23 @@ public class GroupCategoryController {
     
     private final CategoryService service;
     private final PosCatalogService catalogService;
+    private final CategoryReadService reads;
 
     public GroupCategoryController(
         CategoryService service,
-        PosCatalogService catalogService
+        PosCatalogService catalogService,
+        CategoryReadService reads
     ){
         this.service = service;
         this.catalogService = catalogService;
+        this.reads = reads;
     }
 
     @GetMapping
     public List<Category> findAll(
         @PathVariable("groupId") Long groupId
     ){
-        return service.findAll(catalogIdForGroup(groupId));
+        return reads.findAllForGroup(groupId);
     }
 
     @GetMapping("/{id}")
@@ -46,7 +49,7 @@ public class GroupCategoryController {
         @PathVariable("groupId") Long groupId,
         @PathVariable("id") Long id
     ){
-        return service.findById(catalogIdForGroup(groupId), id);
+        return reads.findByIdForGroup(groupId, id);
     }
 
     @PostMapping

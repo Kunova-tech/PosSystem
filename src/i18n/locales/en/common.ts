@@ -58,4 +58,6 @@ export const common: Record<string, string> = {
   "language.label": "Language",
   'common.dismiss': 'Dismiss',
   'common.loadingSession': 'Loading session…',
+  'common.pageLoadFailed': 'Could not load this page. Check your connection and reload.',
+  'common.reloadPage': 'Reload page',
 }

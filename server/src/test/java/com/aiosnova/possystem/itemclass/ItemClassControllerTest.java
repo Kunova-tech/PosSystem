@@ -29,8 +29,9 @@ class ItemClassControllerTest {
         var catalogs = mock(PosCatalogService.class);
         when(catalogs.findForCompany(1L)).thenReturn(new PosCatalog(101L, 1L, null));
         when(catalogs.findForGroup(1L)).thenReturn(new PosCatalog(202L, null, 1L));
-        mvc = MockMvcBuilders.standaloneSetup(new ItemClassController(service, catalogs),
-                new GroupItemClassController(service, catalogs)).build();
+        var reads = new ItemClassReadService(catalogs, service);
+        mvc = MockMvcBuilders.standaloneSetup(new ItemClassController(service, catalogs, reads),
+                new GroupItemClassController(service, catalogs, reads)).build();
     }
 
     @ParameterizedTest

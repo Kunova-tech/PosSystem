@@ -2,6 +2,7 @@ package com.aiosnova.possystem;
 
 import com.aiosnova.possystem.category.Category;
 import com.aiosnova.possystem.category.CategoryController;
+import com.aiosnova.possystem.category.CategoryReadService;
 import com.aiosnova.possystem.category.CategoryService;
 import com.aiosnova.possystem.category.CreateCategoryRequest;
 import com.aiosnova.possystem.category.UpdateCategoryRequest;
@@ -35,7 +36,8 @@ class CategoryControllerTest {
         service = mock(CategoryService.class);
         var catalogs = mock(PosCatalogService.class);
         when(catalogs.findForCompany(1L)).thenReturn(new PosCatalog(101L, 1L, null));
-        mvc = MockMvcBuilders.standaloneSetup(new CategoryController(service, catalogs)).build();
+        mvc = MockMvcBuilders.standaloneSetup(
+                new CategoryController(service, catalogs, new CategoryReadService(catalogs, service))).build();
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.aiosnova.possystem.catalog.PosCatalog;
 import com.aiosnova.possystem.catalog.PosCatalogService;
 import com.aiosnova.possystem.category.Category;
 import com.aiosnova.possystem.category.CategoryController;
+import com.aiosnova.possystem.category.CategoryReadService;
 import com.aiosnova.possystem.category.CategoryService;
 import com.aiosnova.possystem.category.GroupCategoryController;
 import com.aiosnova.possystem.item.GroupItemController;
@@ -58,8 +59,10 @@ class CatalogControllersTest {
         when(catalogs.findForCompany(1L)).thenReturn(new PosCatalog(101L, 1L, null));
         when(catalogs.findForGroup(1L)).thenReturn(new PosCatalog(202L, null, 1L));
         var lists = new ItemListService(catalogs, items);
+        var categoryReads = new CategoryReadService(catalogs, categories);
         mvc = MockMvcBuilders.standaloneSetup(
-                new CategoryController(categories, catalogs), new GroupCategoryController(categories, catalogs),
+                new CategoryController(categories, catalogs, categoryReads),
+                new GroupCategoryController(categories, catalogs, categoryReads),
                 new ItemController(items, catalogs, lists), new GroupItemController(items, catalogs, lists)).build();
     }
 

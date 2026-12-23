@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @Profile("database")
@@ -23,25 +24,32 @@ import org.springframework.web.bind.annotation.RestController;
 public class GroupItemClassController {
     private final ItemClassService service;
     private final PosCatalogService catalogs;
+    private final ItemClassReadService reads;
 
-    public GroupItemClassController(ItemClassService service, PosCatalogService catalogs) {
+    public GroupItemClassController(ItemClassService service, PosCatalogService catalogs, ItemClassReadService reads) {
         this.service = service;
         this.catalogs = catalogs;
+        this.reads = reads;
     }
 
     @GetMapping
     public List<ItemClassSummary> findAll(@PathVariable Long groupId) {
-        return service.findAll(catalogId(groupId));
+        return reads.findAllForGroup(groupId);
     }
 
     @GetMapping("/selectable-items")
     public List<SelectableItem> findSelectableItems(@PathVariable Long groupId) {
-        return service.findSelectableItems(catalogId(groupId));
+        return reads.findSelectableItemsForGroup(groupId);
+    }
+
+    @GetMapping("/batch")
+    public List<ItemClassResponse> findByIds(@PathVariable Long groupId, @RequestParam List<Long> ids) {
+        return reads.findByIdsForGroup(groupId, ids);
     }
 
     @GetMapping("/{id}")
     public ItemClassResponse findById(@PathVariable Long groupId, @PathVariable Long id) {
-        return service.findById(catalogId(groupId), id);
+        return reads.findByIdForGroup(groupId, id);
     }
 
     @PostMapping

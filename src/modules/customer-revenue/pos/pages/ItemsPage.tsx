@@ -70,7 +70,8 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
   const [classLookup, setClassLookup] = useState<Map<number, ItemClass> | null>(null)
   const [classFailed, setClassFailed] = useState(false)
   const [classRetry, setClassRetry] = useState(0)
-  const needsClasses = dialogOpen || !!viewingItem?.classAssignments.length
+  const [openingMode, setOpeningMode] = useState<'view' | 'edit' | 'clone' | null>(null)
+  const needsClasses = openingMode === 'edit' || openingMode === 'clone' || dialogOpen || !!viewingItem?.classAssignments.length
   useEffect(() => {
     setClassLookup(null)
     setClassFailed(false)
@@ -120,7 +121,6 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
 
   const [saving, setSaving] = useState(false)
   const [openingId, setOpeningId] = useState<number | null>(null)
-  const [openingMode, setOpeningMode] = useState<'view' | 'edit' | 'clone' | null>(null)
   const [statusUpdatingId, setStatusUpdatingId] = useState<number | null>(null)
   const [message, setMessage] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<ItemResponse | null>(null)

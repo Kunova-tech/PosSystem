@@ -1,5 +1,6 @@
 package com.aiosnova.possystem.itemclass;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -47,6 +48,29 @@ public class ItemClassService {
     @Transactional(readOnly = true)
     public ItemClassResponse findById(Long catalogId, Long id) {
         return ItemClassResponse.from(requireClass(catalogId, id), options.findByClassId(catalogId, id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemClassResponse> findByIds(Long catalogId, List<Long> ids) {
+        if (ids.isEmpty() || ids.size() > 100 || ids.stream().anyMatch(id -> id == null || id <= 0)
+                || new HashSet<>(ids).size() != ids.size()) {
+            throw invalid("Provide 1 to 100 distinct positive class IDs.");
+        }
+        Map<Long, ItemClass> byId = new HashMap<>();
+        Map<Long, List<ItemClassOption>> grouped = new HashMap<>();
+        for (var row : classes.findPreviewRows(catalogId, ids)) {
+            Long id = row.itemClass().id();
+            byId.putIfAbsent(id, row.itemClass());
+            if (row.option() != null) {
+                grouped.computeIfAbsent(id, key -> new ArrayList<>()).add(row.option());
+            }
+        }
+        // Never render a partial preview when a class is missing or belongs to another catalog.
+        if (!byId.keySet().containsAll(ids)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Item class not found.");
+        }
+        return ids.stream().map(id -> ItemClassResponse.from(byId.get(id), grouped.getOrDefault(id, List.of())))
+                .toList();
     }
 
     @Transactional

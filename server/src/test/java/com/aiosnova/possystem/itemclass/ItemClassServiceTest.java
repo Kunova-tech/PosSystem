@@ -55,6 +55,37 @@ class ItemClassServiceTest {
     }
 
     @Test
+    void readsPreviewInAssignmentOrderIncludingEmptyClassesInOneQuery() {
+        var ids = List.of(8L, 7L);
+        var empty = new ItemClass(8L, 1L, "ICE", "Ice", ItemClassType.REMARK, null, "INACTIVE", null, null, null);
+        var rows = List.of(existing(4L, 10L, "ACTIVE"), existing(5L, 11L, "INACTIVE"));
+        when(classes.findPreviewRows(1L, ids)).thenReturn(List.of(
+                new ItemClassRepository.PreviewRow(value("ACTIVE"), rows.get(0)),
+                new ItemClassRepository.PreviewRow(value("ACTIVE"), rows.get(1)),
+                new ItemClassRepository.PreviewRow(empty, null)));
+
+        assertEquals(List.of(ItemClassResponse.from(empty, List.of()), ItemClassResponse.from(value("ACTIVE"), rows)),
+                service.findByIds(1L, ids));
+        verify(classes).findPreviewRows(1L, ids);
+        verifyNoMoreInteractions(classes, options);
+    }
+
+    @Test
+    void rejectsInvalidBatchesAndMissingClasses() {
+        for (var ids : List.of(List.<Long>of(), List.of(0L), List.of(7L, 7L),
+                java.util.stream.LongStream.rangeClosed(1, 101).boxed().toList())) {
+            assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                    () -> service.findByIds(1L, ids)).getStatusCode());
+        }
+        verifyNoInteractions(classes);
+        var ids = List.of(7L, 8L);
+        when(classes.findPreviewRows(1L, ids)).thenReturn(List.of(new ItemClassRepository.PreviewRow(value("ACTIVE"), null)));
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+                () -> service.findByIds(1L, ids)).getStatusCode());
+        verifyNoInteractions(options);
+    }
+
+    @Test
     void checksItemsInOneCatalogQueryAndSavesOptions() {
         var first = item(null, 10L);
         var second = item(null, 11L);

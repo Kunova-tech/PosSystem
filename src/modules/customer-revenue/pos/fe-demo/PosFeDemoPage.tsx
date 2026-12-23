@@ -1,3 +1,5 @@
+import { ApiError } from '@/services/httpClient'
+import { createOrder, fetchOrders, orderUnitRequests, type SavedOrder, type CreateOrderRequest } from '../services/orderService'
 import { IconPencil, IconTrash } from '@/components/icons/Icons'
 import { replaceDraftLine } from '../services/orderLines'
 import type { ModifierSelection } from '../services/itemCustomization'
@@ -8,12 +10,13 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { LanguageToggle } from '@/components/ui/LanguageToggle'
 import { useCompanyStore } from '@/stores/companyStore'
 import { ScrollArea } from '@/components/ui/ScrollArea'
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { fetchItems, itemImagePath, type ItemResponse } from '../services/itemService'
 import { fetchTables, type DiningTable } from '../services/tableService'
 import { categoryImagePath, fetchCategories } from '../services/categoryService'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
+import { TableTransferDialog } from '../components/TableTransferDialog'
 import { ItemCustomizationDialog } from '../components/ItemCustomizationDialog'
 import { CategoryBrowser } from '../components/CategoryBrowser'
 import { type MenuCategory } from '../services/categoryNavigation'
@@ -25,9 +28,9 @@ type Dish = { id: string; name: string; category: string; price: number; descrip
 type DishId = Dish['id']
 type Quantities = Partial<Record<DishId, number>>
 type Ticket = { quantities: Quantities; note: string }
-type TableOrder = { draft: Ticket; sent: Ticket[] }
+type TableOrder = { draft: Ticket }
 
-const emptyOrder: TableOrder = { draft: { quantities: {}, note: '' }, sent: [] }
+const emptyOrder: TableOrder = { draft: { quantities: {}, note: '' } }
 const money = (cents: number) => `RM ${(cents / 100).toFixed(2)}`
 
 function DishPhoto({ src, category = false }: { src: string | undefined; category?: boolean }) {
@@ -53,6 +56,20 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
     : state.groups.find(group => group.id.replace(/^group-/, '') === catalog.id)?.name)
   const { t } = useTranslation()
   const [tableParams, setTableParams] = useSearchParams()
+  const pendingKey = 'pos-pending-order:' + posOwnerKey(catalog) + ':' + catalog.catalogId
+  const [pendingSubmission, setPendingSubmission] = useState<CreateOrderRequest | null>(() => {
+    try { return JSON.parse(localStorage.getItem(pendingKey) || 'null') } catch { return null }
+  })
+  const [savingOrder, setSavingOrder] = useState(false)
+  const savingRef = useRef(false)
+  const [sendError, setSendError] = useState('')
+  const [savedOrders, setSavedOrders] = useState<SavedOrder[]>([])
+  const orderLocked = savingOrder || !!pendingSubmission
+  function rememberPending(request: CreateOrderRequest | null) {
+    setPendingSubmission(request)
+    try { if (request) localStorage.setItem(pendingKey, JSON.stringify(request)); else localStorage.removeItem(pendingKey) } catch { /* Keep in-memory retry data if storage is unavailable. */ }
+  }
+  const [transferTable, setTransferTable] = useState<{ source: DiningTable; wholeTable: boolean } | null>(null)
   const [tableSearch, setTableSearch] = useState('')
   const [orderOpen, setOrderOpen] = useState(true)
   const layout = usePosLayout(catalog)
@@ -71,9 +88,10 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
     const controller = new AbortController()
     setLoading(true)
     setError(false)
-    void Promise.all([fetchItems(catalog, controller.signal), fetchCategories(catalog, controller.signal), fetchTables(catalog, controller.signal)])
-      .then(([items, groups, tableRows]) => {
+    void Promise.all([fetchItems(catalog, controller.signal), fetchCategories(catalog, controller.signal), fetchTables(catalog, controller.signal), fetchOrders(catalog, controller.signal)])
+      .then(([items, groups, tableRows, storedOrders]) => {
         if (controller.signal.aborted) return
+        setSavedOrders(storedOrders)
         setItemData(items)
         const activeTables = tableRows.filter(row => row.status === 'ACTIVE')
         setTables(activeTables)
@@ -109,7 +127,8 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   const [search, setSearch] = useState('')
   const [orders, setOrders] = useState<Partial<Record<string, TableOrder>>>({})
   const [announcement, setAnnouncement] = useState('')
-  const tableName = tables.find(row => String(row.id) === table)?.name ?? '—'
+  const tableSavedOrders = savedOrders.map(saved => ({ ...saved, units: saved.units.filter(unit => String(unit.tableId) === table) })).filter(saved => saved.units.length > 0)
+  const savedTotal = tableSavedOrders.reduce((sum, saved) => sum + saved.units.reduce((amount, unit) => amount + Math.round(unit.price * 100), 0), 0)
   const order = orders[table] ?? emptyOrder
   const orderDishes = [...new Map([...menu, ...Object.values(configured)].map(dish => [dish.id, dish])).values()]
   const draftDishes = orderDishes.filter((dish) => order.draft.quantities[dish.id])
@@ -137,6 +156,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   }
 
   function changeQuantity(id: DishId, delta: number) {
+    if (orderLocked) return
     if (delta > 0) setOrderOpen(true)
     updateOrder((current) => {
       const quantities = { ...current.draft.quantities }
@@ -148,20 +168,31 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
     setAnnouncement('')
   }
 
-  function sendOrder() {
-    if (count === 0 || !table || loading || error) return
-    updateOrder((current) => {
-      if (Object.keys(current.draft.quantities).length === 0) return current
-      return {
-        draft: emptyOrder.draft,
-        sent: [...current.sent, { ...current.draft, note: current.draft.note.trim() }],
+  async function sendOrder() {
+    if (savingRef.current || loading || error || (!pendingSubmission && (!count || !table))) return
+    savingRef.current = true
+    setSavingOrder(true); setSendError('')
+    let request = pendingSubmission
+    try {
+      if (!request) {
+        request = { requestKey: crypto.randomUUID(), tableId: Number(table), note: order.draft.note.trim(),
+          units: orderUnitRequests(draftDishes.map(dish => ({ ...dish, quantity: order.draft.quantities[dish.id] ?? 0 }))) }
+        rememberPending(request)
       }
-    })
-    setAnnouncement(t('pos.demoKitchenSent', { table: tableName, count }))
+      const saved = await createOrder(catalog, request)
+      setSavedOrders(current => [...current.filter(row => row.id !== saved.id), saved])
+      setOrders(current => ({ ...current, [String(request!.tableId)]: { draft: { quantities: {}, note: '' } } }))
+      rememberPending(null)
+      setAnnouncement(t('pos.orderSaved', { count: saved.units.length }))
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status && failure.status >= 400 && failure.status < 500) rememberPending(null)
+      setSendError(failure instanceof Error ? failure.message : t('pos.orderSaveFailed'))
+    } finally { savingRef.current = false; setSavingOrder(false) }
   }
 
   if (!table) return (
     <div className="waiter-demo waiter-demo--tables">
+      {transferTable && <TableTransferDialog catalog={catalog} source={transferTable.source} tables={tables} wholeTable={transferTable.wholeTable} onOrdersChange={setSavedOrders} onClose={() => setTransferTable(null)} />}
       <header className="waiter-demo__header">
         <div className="waiter-demo__identity">{back}<div><strong>{restaurantName || '—'}</strong><span>{t('pos.chooseTable', { defaultValue: 'Select a table' })}</span></div></div>
         <div className="waiter-demo__header-actions"><LanguageToggle /><ThemeToggle /></div>
@@ -176,8 +207,8 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
             {tables.filter(row => row.name.toLowerCase().includes(tableSearch.trim().toLowerCase())).map(row => {
               const ticket = orders[String(row.id)]
               const portions = Object.values(ticket?.draft.quantities ?? {}).reduce<number>((sum, n) => sum + (n ?? 0), 0)
-              const state = portions ? 'draft' : ticket?.sent.length ? 'ordered' : 'open'
-              return <button className="waiter-tables__card" data-state={state} key={row.id} onClick={() => chooseTable(String(row.id))}>
+              const state = portions ? 'draft' : savedOrders.some(saved => saved.units.some(unit => unit.tableId === row.id)) ? 'ordered' : 'open'
+              return <div className="waiter-tables__tile" key={row.id}><button className="waiter-tables__card" data-state={state} onClick={() => chooseTable(String(row.id))}>
                 <span className="waiter-tables__status"><i aria-hidden="true" />{t('pos.tableState.' + state, { defaultValue: state === 'draft' ? 'Draft' : state === 'ordered' ? 'Ordered' : 'Open' })}</span>
                 <span className="waiter-tables__plan" data-shape={row.shape === 'ROUND' ? 'round' : 'square'}>
                   <svg className="waiter-tables__chairs" viewBox="0 0 136 136" aria-hidden="true">
@@ -188,6 +219,14 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                 <span className="waiter-tables__seats">{t('pos.tableSeatCount', { count: row.seats, defaultValue: '{{count}} seats' })} · {t(row.shape === 'ROUND' ? 'pos.roundTable' : 'pos.squareTable')}</span>
                 {portions > 0 && <span className="waiter-tables__draft">{t('pos.tableDraftCount', { count: portions, defaultValue: '{{count}} items in draft' })}</span>}
               </button>
+                <details className="waiter-tables__menu" onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.removeAttribute('open') }}>
+                  <summary aria-label={t('pos.tableActions', { name: row.name })}>⋯</summary>
+                  <div>{[false, true].map(wholeTable => <button key={String(wholeTable)} type="button" disabled={orderLocked} onClick={event => {
+                    event.currentTarget.closest('details')?.removeAttribute('open')
+                    setTransferTable({ source: row, wholeTable })
+                  }}>{t(wholeTable ? 'pos.transferWholeTable' : 'pos.transferPortions')}</button>)}</div>
+                </details>
+              </div>
             })}
           </div>}
         {!loading && !error && !tables.some(row => row.name.toLowerCase().includes(tableSearch.trim().toLowerCase())) && <p className="waiter-tables__empty">{t('pos.noTablesFound', { defaultValue: 'No tables found.' })}</p>}
@@ -197,7 +236,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
 
   return (
     <div className="waiter-demo">
-      {customizing && <ItemCustomizationDialog key={customizing.id} item={customizing.source} items={itemData} catalog={catalog} initialSelection={customizing.selection} initialQuantity={editingLine ? order.draft.quantities[editingLine] ?? 1 : 1} editing={!!editingLine} onClose={() => { setCustomizing(null); setEditingLine(null) }} onAdd={(result, quantity) => {
+      {customizing && <ItemCustomizationDialog showImages={layout.display === 'image'} key={customizing.id} item={customizing.source} items={itemData} catalog={catalog} initialSelection={customizing.selection} initialQuantity={editingLine ? order.draft.quantities[editingLine] ?? 1 : 1} editing={!!editingLine} onClose={() => { setCustomizing(null); setEditingLine(null) }} onAdd={(result, quantity) => {
         const id = customizing.source.classAssignments.length ? 'custom:' + result.key : String(customizing.source.id)
         setConfigured(current => ({ ...current, [id]: { ...customizing, id, price: result.price, customization: result.labels.join('\n'), selection: result.selection } }))
         updateOrder(current => ({ ...current, draft: { ...current.draft, quantities: replaceDraftLine(current.draft.quantities, editingLine, id, quantity) } }))
@@ -243,7 +282,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                 )
                 const dish = entry.value
                 return (
-                <button className="waiter-demo__dish" key={'item-' + dish.id} type="button" disabled={!table || loading || error} onClick={() => { if (dish.source.classAssignments.length) { setEditingLine(null); setCustomizing(dish) } else changeQuantity(dish.id, 1) }} aria-label={t('pos.addDish', { name: dish.name, price: money(dish.price) })}>
+                <button className="waiter-demo__dish" key={'item-' + dish.id} type="button" disabled={!table || loading || error || orderLocked} onClick={() => { if (dish.source.classAssignments.length) { setEditingLine(null); setCustomizing(dish) } else changeQuantity(dish.id, 1) }} aria-label={t('pos.addDish', { name: dish.name, price: money(dish.price) })}>
                   <DishPhoto src={dish.photo} />
                   <span className="waiter-demo__dish-info">
                     <strong>{dish.name}</strong>
@@ -273,7 +312,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                   const number = String(row.id)
                   const tableOrder = orders[number]
                   const hasDraft = Boolean(tableOrder && Object.keys(tableOrder.draft.quantities).length > 0)
-                  const status = t('pos.tableState.' + (hasDraft ? 'draft' : tableOrder?.sent.length ? 'ordered' : 'open'))
+                  const status = t('pos.tableState.' + (hasDraft ? 'draft' : savedOrders.some(saved => saved.units.some(unit => unit.tableId === row.id)) ? 'ordered' : 'open'))
                   return { value: number, label: row.name + ' · ' + status }
                 }) : [{ value: '', label: t('pos.noActiveTables') }]}
               />
@@ -292,13 +331,13 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                       <strong>{dish.name}{dish.customization && <small className="waiter-demo__modifiers">{dish.customization}</small>}</strong>
                       <span>{money(dish.price * quantity)}</span>
                       <div className="waiter-demo__stepper">
-                        <button type="button" aria-label={t('pos.removeOneDish', { name: dish.name })} onClick={() => changeQuantity(dish.id, -1)}>−</button>
+                        <button type="button" disabled={orderLocked} aria-label={t('pos.removeOneDish', { name: dish.name })} onClick={() => changeQuantity(dish.id, -1)}>−</button>
                         <span>{quantity}</span>
-                        <button type="button" aria-label={t('pos.addOneDish', { name: dish.name })} onClick={() => changeQuantity(dish.id, 1)}>+</button>
+                        <button type="button" disabled={orderLocked} aria-label={t('pos.addOneDish', { name: dish.name })} onClick={() => changeQuantity(dish.id, 1)}>+</button>
                       </div>
                       <div className="waiter-demo__line-actions">
-                        <button type="button" aria-label={t('pos.editOrderLine', { name: dish.name })} title={t('pos.editOrderLine', { name: dish.name })} onClick={() => { setEditingLine(dish.id); setCustomizing(dish) }}><IconPencil /></button>
-                        <button type="button" aria-label={t('pos.deleteOrderLine', { name: dish.name })} title={t('pos.deleteOrderLine', { name: dish.name })} onClick={() => { updateOrder(current => { const quantities = { ...current.draft.quantities }; delete quantities[dish.id]; return { ...current, draft: { ...current.draft, quantities } } }); setAnnouncement('') }}><IconTrash /></button>
+                        <button type="button" disabled={orderLocked} aria-label={t('pos.editOrderLine', { name: dish.name })} title={t('pos.editOrderLine', { name: dish.name })} onClick={() => { setEditingLine(dish.id); setCustomizing(dish) }}><IconPencil /></button>
+                        <button type="button" disabled={orderLocked} aria-label={t('pos.deleteOrderLine', { name: dish.name })} title={t('pos.deleteOrderLine', { name: dish.name })} onClick={() => { updateOrder(current => { const quantities = { ...current.draft.quantities }; delete quantities[dish.id]; return { ...current, draft: { ...current.draft, quantities } } }); setAnnouncement('') }}><IconTrash /></button>
                       </div>
                     </li>
                   )
@@ -306,32 +345,35 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
               </ul>
             )}
 
-            {order.sent.length > 0 && (
-              <section className="waiter-demo__sent" aria-label={t('pos.sentOrders')}>
-                <h3>{t('pos.sentToKitchen')}</h3>
-                {order.sent.map((ticket, index) => (
-                  <details key={index} open={index === order.sent.length - 1 ? true : undefined}>
-                    <summary>{t('pos.roundNumber', { number: index + 1 })}</summary>
-                    <ul>{orderDishes.filter((dish) => ticket.quantities[dish.id]).map((dish) => (
-                      <li key={dish.id}>{ticket.quantities[dish.id]} × {dish.name}{dish.customization && <small className="waiter-demo__modifiers">{dish.customization}</small>}</li>
-                    ))}</ul>
-                    {ticket.note && <p>{ticket.note}</p>}
-                  </details>
-                ))}
-              </section>
-            )}
+            {tableSavedOrders.length > 0 && <section className="waiter-demo__sent" aria-label={t('pos.savedOrders')}>
+              <h3>{t('pos.savedOrders')}</h3>
+              {tableSavedOrders.map(saved => <details key={saved.id} open>
+                <summary>#{saved.number} · {new Date(saved.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</summary>
+                <ul className="waiter-demo__saved-units">{saved.units.map(unit => <li key={unit.id}>
+                  <div><strong>{unit.name}</strong><small>#{unit.number} · {t('pos.unitUnpaid')}</small>
+                    {unit.options.map(option => <small key={option.classId + ':' + option.optionId}>{option.className}: {option.name}</small>)}
+                  </div>
+                  <div><strong>{money(Math.round(unit.price * 100))}</strong></div>
+                </li>)}</ul>
+                {saved.note && <p>{saved.note}</p>}
+              </details>)}
+            </section>}
+
           </ScrollArea>
           <div className="waiter-demo__order-footer">
             <label className="waiter-demo__note">
               {t('pos.kitchenNote')}
-              <textarea rows={2} maxLength={250} value={order.draft.note} placeholder={t('pos.kitchenNotePlaceholder')} onChange={(event) => {
+              <textarea disabled={orderLocked} rows={2} maxLength={250} value={order.draft.note} placeholder={t('pos.kitchenNotePlaceholder')} onChange={(event) => {
                 const note = event.target.value
                 updateOrder((current) => ({ ...current, draft: { ...current.draft, note } }))
               }} />
             </label>
             <p className="waiter-demo__notice" role="status">{announcement}</p>
+            {sendError && <p role="alert">{sendError}</p>}
+            {pendingSubmission && <p role="status">{t('pos.orderRetryHint')}</p>}
+            {savedTotal > 0 && <div><span>{t('pos.savedOrderTotal')}</span><strong>{money(savedTotal)}</strong></div>}
             <div><span>{t('pos.draftSubtotal')}</span><strong>{money(total)}</strong></div>
-            <button type="button" disabled={count === 0 || !table || loading || error} onClick={sendOrder}>{t('pos.sendToKitchen')} <span aria-hidden="true">→</span></button>
+            <button type="button" disabled={savingOrder || (!pendingSubmission && count === 0) || !table || loading || error} onClick={sendOrder}>{t(savingOrder ? 'pos.savingOrder' : pendingSubmission ? 'pos.retrySaveOrder' : 'pos.saveAndSendOrder')} <span aria-hidden="true"></span></button>
           </div>
         </aside>
       </main>

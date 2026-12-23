@@ -255,6 +255,11 @@
 .waiter-demo__sent summary { cursor: pointer; font-weight: 650; }
 .waiter-demo__sent ul { padding-inline-start: 19px; }
 .waiter-demo__sent p { color: var(--muted); overflow-wrap: anywhere; }
+.waiter-demo__sent .waiter-demo__saved-units { list-style: none; padding: 0; margin: 8px 0 0; }
+.waiter-demo__saved-units > li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.waiter-demo__saved-units > li > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.waiter-demo__saved-units small { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.waiter-demo__saved-units button { padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--tint); color: var(--ink); white-space: nowrap; }
 .waiter-demo__order-footer { display: grid; gap: 10px; padding: 12px 18px 17px; border-top: 1px solid var(--line); }
 .waiter-demo__order-footer div { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .waiter-demo__order-footer strong { font-size: 20px; }

@@ -1,0 +1,39 @@
+package com.aiosnova.possystem.order;
+
+import com.aiosnova.possystem.catalog.PosCatalogService;
+import static com.aiosnova.possystem.order.OrderModels.*;
+import jakarta.validation.Valid;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@Profile("database")
+@RequestMapping("/api/{ownerType:companies|groups}/{ownerId}/orders")
+public class OrderController {
+    private final PosCatalogService catalogs;
+    private final OrderService orders;
+    public OrderController(PosCatalogService catalogs, OrderService orders) { this.catalogs = catalogs; this.orders = orders; }
+    private Long catalog(String ownerType, Long ownerId) {
+        return ("companies".equals(ownerType) ? catalogs.findForCompany(ownerId) : catalogs.findForGroup(ownerId)).id();
+    }
+    @GetMapping
+    public ResponseEntity<List<Order>> list(@PathVariable String ownerType, @PathVariable Long ownerId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.list(catalog(ownerType, ownerId)));
+    }
+    @GetMapping("/{id}")
+    public ResponseEntity<Order> find(@PathVariable String ownerType, @PathVariable Long ownerId, @PathVariable UUID id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.find(catalog(ownerType, ownerId), id.toString()));
+    }
+    @PostMapping
+    public ResponseEntity<Order> create(@PathVariable String ownerType, @PathVariable Long ownerId, @Valid @RequestBody CreateRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.create(catalog(ownerType, ownerId), request));
+    }
+    @PostMapping("/transfer")
+    public ResponseEntity<List<Order>> transfer(@PathVariable String ownerType, @PathVariable Long ownerId, @Valid @RequestBody TransferRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.transfer(catalog(ownerType, ownerId), request));
+    }
+}

@@ -549,18 +549,23 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
 
   async function saveCategory(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const submitter = (event.nativeEvent as SubmitEvent).submitter
+    const removeAndSave = submitter instanceof HTMLButtonElement && submitter.name === 'imageAction' && submitter.value === 'remove'
+    const removingImage = removePhoto || removeAndSave
+    const selectedImage = removingImage ? null : categoryImage
     const controller = requests.current
     if (saveInProgress.current || orderInProgress.current || deleteInProgress.current || codeGeneration.generating || !controller || controller.signal.aborted) return
-    if (categoryImage && (!['image/png', 'image/jpeg'].includes(categoryImage.type) || categoryImage.size > 50_000_000)) {
+    if (selectedImage && (!['image/png', 'image/jpeg'].includes(selectedImage.type) || selectedImage.size > 50_000_000)) {
       setFormError('pos.categoryImageInvalid')
       return
     }
+    if (removeAndSave) { setCategoryImage(null); setRemovePhoto(true); setFormError('') }
     if (pendingImageCategoryId) {
-      if (!categoryImage && !removePhoto) return
+      if (!selectedImage && !removingImage) return
       saveInProgress.current = true
       setSaving(true)
       try {
-        if (await uploadImage(pendingImageCategoryId, categoryImage, controller.signal)) {
+        if (await uploadImage(pendingImageCategoryId, selectedImage, controller.signal)) {
           setDialogOpen(false)
           dialogTrigger.current?.focus()
         }
@@ -622,7 +627,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
       setQuery('')
       setStatus('all')
       categoryPages.pagination.onPageChange(1)
-      if ((categoryImage || removePhoto) && !await uploadImage(saved.id, categoryImage, controller.signal)) return
+      if ((selectedImage || removingImage) && !await uploadImage(saved.id, selectedImage, controller.signal)) return
       setDialogOpen(false)
       dialogTrigger.current?.focus()
     } catch (error) {
@@ -786,7 +791,9 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
             <input id="pos-category-image" type="file" accept="image/jpeg,image/png" disabled={saving} aria-describedby="pos-category-image-formats" onChange={event => { const file = event.target.files?.[0]; if (file) { setCategoryImage(file); setRemovePhoto(false); setFormError('') } event.target.value = '' }} />
             {categoryImage && <small>{categoryImage.name}</small>}
             {pendingImageCategoryId && formError && <span className="pos-photo-upload__error" role="alert">{t(formError)}</span>}
-            {editingId && <Button variant="secondary" disabled={saving} onClick={() => { if (removePhoto && pendingImageCategoryId) { closeDialog(); return } setCategoryImage(null); setRemovePhoto(!removePhoto); setFormError('') }}>{t(removePhoto ? 'pos.undoImageRemoval' : 'pos.removeImage')}</Button>}
+            {editingId && (removePhoto
+              ? <Button variant="secondary" disabled={saving} onClick={() => { if (pendingImageCategoryId) { closeDialog(); return } setRemovePhoto(false); setFormError('') }}>{t('pos.undoImageRemoval')}</Button>
+              : <Button type="submit" form="pos-category-form" name="imageAction" value="remove" variant="secondary" disabled={saving || codeGeneration.generating}>{t('pos.removeImageAndSave')}</Button>)}
           </aside>
         </form>
         <footer className="pos-categories__dialog-actions">

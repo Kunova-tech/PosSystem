@@ -43,6 +43,53 @@ function detail() {
       displayOrder: 0, status: 'INACTIVE' }] }
 }
 
+test('preview reads four assigned classes once per opening, in assignment order and without stale prices', async () => {
+  const rows = [9, 4, 7, 2].map(id => ({ ...detail(), id, options: [] }))
+  const ids = rows.map(row => row.id)
+  const { calls, service } = fixture(rows)
+  const signal = new AbortController().signal
+  const first = await service.fetchPreviewClasses(company, ids, signal)
+  assert.deepEqual(Array.from(first, row => row.id), ids)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, '/api/companies/1/item-classes/batch?ids=9,4,7,2')
+  assert.equal(calls[0].signal, signal)
+  assert.equal(calls[0].cache, 'no-store')
+  rows[1] = detail()
+  const next = await service.fetchPreviewClasses(company, ids, signal)
+  assert.equal(next[1].options[0].additionalPrice, 2.5)
+  assert.equal(calls.length, 2)
+})
+
+test('preview rejects missing, reordered, duplicated and foreign classes and keeps single-class lookup', async () => {
+  const a = detail()
+  const b = { ...a, id: 7, options: [] }
+  for (const rows of [[a], [b, a], [a, a], [a, { ...b, catalogId: 202 }]]) {
+    await assert.rejects(fixture(rows).service.fetchPreviewClasses(company, [4, 7]))
+  }
+  const { calls, service } = fixture(a)
+  await assert.rejects(service.fetchPreviewClasses(company, [4, 4]))
+  await service.fetchPreviewClasses(company, [])
+  assert.equal(calls.length, 0)
+  await service.fetchPreviewClasses(company, [4])
+  assert.equal(calls[0].url, '/api/companies/1/item-classes/4')
+})
+
+test('group previews split large assignments at the batch limit', async () => {
+  const ids = Array.from({ length: 101 }, (_, index) => index + 1)
+  const urls = []
+  const http = { apiRequest: async url => {
+    urls.push(url)
+    return url.split('=')[1].split(',').map(id => ({ ...detail(), catalogId: 202, id: Number(id), options: [] }))
+  } }
+  const service = load('itemClassService', {
+    '@/services/httpClient': http, './posCatalogService': load('posCatalogService'),
+  })
+  const result = await service.fetchPreviewClasses(group, ids)
+  assert.equal(urls.length, 2)
+  assert.equal(urls[1], '/api/groups/1/item-classes/batch?ids=101')
+  assert.deepEqual(Array.from(result, row => row.id), ids)
+})
+
 test('class list keeps zero and nonzero counts with one request and accepts older responses', async () => {
   const { options, ...row } = detail()
   const { service, calls } = fixture([{ ...row, optionCount: 0 }, { ...row, id: 5, optionCount: 3 }, { ...row, id: 6 }])

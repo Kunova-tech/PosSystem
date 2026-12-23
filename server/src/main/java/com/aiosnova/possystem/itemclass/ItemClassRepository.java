@@ -1,12 +1,15 @@
 package com.aiosnova.possystem.itemclass;
 
 import java.sql.Statement;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.DataClassRowMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
 
@@ -14,10 +17,12 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ItemClassRepository {
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate namedJdbc;
     private final DataClassRowMapper<ItemClass> mapper = new DataClassRowMapper<>(ItemClass.class);
 
     public ItemClassRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+        this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
     }
 
     public List<ItemClassSummary> findAllByCatalogId(Long catalogId) {
@@ -34,6 +39,29 @@ public class ItemClassRepository {
                 ORDER BY c.code, c.id
                 """, (rs, index) -> new ItemClassSummary(mapper.mapRow(rs, index), rs.getLong("option_count")),
                 catalogId, catalogId);
+    }
+
+    public record PreviewRow(ItemClass itemClass, ItemClassOption option) {}
+
+    public List<PreviewRow> findPreviewRows(Long catalogId, List<Long> ids) {
+        return namedJdbc.query("""
+                SELECT c.*, o.id AS option_id, o.item_id, o.remark_text, o.additional_price,
+                       o.display_order, o.status AS option_status, o.created_at AS option_created,
+                       o.updated_at AS option_updated
+                FROM item_classes c
+                LEFT JOIN item_class_options o ON o.catalog_id = c.catalog_id AND o.class_id = c.id
+                WHERE c.catalog_id = :catalog AND c.id IN (:ids) AND c.deleted_at IS NULL
+                ORDER BY c.id, o.display_order, o.id
+                """, Map.of("catalog", catalogId, "ids", ids), (rs, index) -> {
+                    var group = mapper.mapRow(rs, index);
+                    Long optionId = rs.getObject("option_id", Long.class);
+                    var option = optionId == null ? null : new ItemClassOption(optionId, catalogId, group.id(),
+                            rs.getObject("item_id", Long.class), rs.getString("remark_text"),
+                            rs.getBigDecimal("additional_price"), rs.getInt("display_order"),
+                            rs.getString("option_status"), rs.getObject("option_created", LocalDateTime.class),
+                            rs.getObject("option_updated", LocalDateTime.class));
+                    return new PreviewRow(group, option);
+                });
     }
 
     public Optional<ItemClass> findById(Long catalogId, Long id) {

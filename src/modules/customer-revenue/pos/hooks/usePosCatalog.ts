@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useOutletContext } from 'react-router-dom'
 import { useCompanyStore } from '@/stores/companyStore'
 import {
   fetchPosCatalog,
@@ -14,6 +15,12 @@ type CatalogLoadState = {
 }
 
 export function usePosCatalog() {
+  return useOutletContext<ReturnType<typeof usePosCatalogLookup>>()
+}
+
+export function usePosCatalogLookup() {
+  const { pathname } = useLocation()
+  const previousPath = useRef(pathname)
   const companyId = useCompanyStore(state => state.companyId)
   const selectedGroupId = useCompanyStore(state => state.selectedGroupId)
   const catalogReady = useCompanyStore(state => state.catalogReady)
@@ -33,10 +40,9 @@ export function usePosCatalog() {
     : ''
 
   useEffect(() => {
-    if (!owner) {
-      setResult(null)
-      return
-    }
+    // Drop the old result even when switching directly between two valid owners.
+    setResult(null)
+    if (!owner) return
 
     const controller = new AbortController()
 
@@ -65,6 +71,12 @@ export function usePosCatalog() {
 
   // Never expose a previous owner's catalog while the new one loads.
   const current = result?.requestKey === requestKey ? result : null
+
+  // A failed lookup must not leave every subsequent tab stuck on the same error.
+  useEffect(() => {
+    if (previousPath.current !== pathname && current?.error) setReload(value => value + 1)
+    previousPath.current = pathname
+  }, [pathname, current])
 
   return {
     owner,

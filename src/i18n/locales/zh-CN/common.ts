@@ -58,4 +58,6 @@ export const common: Record<string, string> = {
   "language.label": "语言",
   'common.dismiss': '关闭',
   'common.loadingSession': '正在加载会话…',
+  'common.pageLoadFailed': '页面加载失败，请检查网络连接后重新加载。',
+  'common.reloadPage': '重新加载页面',
 }

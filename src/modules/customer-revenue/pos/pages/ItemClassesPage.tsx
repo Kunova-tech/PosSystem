@@ -18,7 +18,10 @@ import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogServi
 import { fetchItems, type ItemResponse } from '../services/itemService'
 import { ApiError } from '@/services/httpClient'
 import { classStatusRequest, itemsRequiringClass } from '../services/itemClassForm'
-import { deleteItemClass, fetchItemClass, fetchItemClasses, saveItemClass, type ClassDetail, type ItemClass, type ItemClassSummary } from '../services/itemClassService'
+import {
+  deleteItemClass, fetchItemClass, fetchItemClasses, fetchSelectableItems, saveItemClass,
+  type ClassDetail, type ClassType, type ItemClass, type ItemClassSummary, type SelectableItem,
+} from '../services/itemClassService'
 import './CategoriesPage.css'
 import './PosDirectory.css'
 import './ItemClassesPage.css'
@@ -34,6 +37,29 @@ export function ItemClassesPage() {
   return <ClassDirectory key={posOwnerKey(catalog) + ':' + catalog.catalogId} catalog={catalog} />
 }
 
+function useSelectableItems(catalog: PosCatalogContext, editorKey: string | null) {
+  const [result, setResult] = useState<{ key: string; items: SelectableItem[] | null }>()
+  const [retry, setRetry] = useState(0)
+
+  useEffect(() => {
+    setResult(undefined)
+    if (!editorKey) return
+    const controller = new AbortController()
+    fetchSelectableItems(catalog, controller.signal)
+      .then(items => { if (!controller.signal.aborted) setResult({ key: editorKey, items }) })
+      .catch(() => { if (!controller.signal.aborted) setResult({ key: editorKey, items: null }) })
+    return () => controller.abort()
+  }, [catalog, editorKey, retry])
+
+  const current = result?.key === editorKey ? result : undefined
+  return {
+    items: current?.items ?? [],
+    loading: !!editorKey && !current,
+    failed: current?.items === null,
+    retry: () => setRetry(value => value + 1),
+  }
+}
+
 function ClassDirectory({ catalog }: { catalog: PosCatalogContext }) {
   const { t } = useTranslation()
   const [rows, setRows] = useState<ItemClassSummary[]>([])
@@ -47,6 +73,7 @@ function ClassDirectory({ catalog }: { catalog: PosCatalogContext }) {
   const [busy, setBusy] = useState(false)
   const [selected, setSelected] = useState<number | 'new' | null>(null)
   const [detail, setDetail] = useState<ClassDetail>()
+  const [draftType, setDraftType] = useState<ClassType>()
   const [dirty, setDirty] = useState(false)
   const [discard, setDiscard] = useState<number | 'new' | null>(null)
   const [revision, setRevision] = useState(0)
@@ -87,6 +114,7 @@ function ClassDirectory({ catalog }: { catalog: PosCatalogContext }) {
   function select(id: number | 'new' | null) {
     setDirty(false)
     setError('')
+    setDraftType(undefined)
     setSelected(id)
     setDetail(undefined)
     setRevision(value => value + 1)
@@ -154,6 +182,10 @@ function ClassDirectory({ catalog }: { catalog: PosCatalogContext }) {
   const pages = useTablePagination(filtered, loading, JSON.stringify([query, status, type]))
   const activeId = selected ?? ((busy || dirty || deleting) && detail ? detail.id : pages.rows[0]?.id)
   const current = detail?.id === activeId ? detail : undefined
+  const editorKey = String(activeId) + ':' + revision
+  // Start the lookup alongside detail. The returned detail takes precedence over the list summary.
+  const initialType = activeId === 'new' ? 'ITEM' : current?.classType ?? pages.rows.find(row => row.id === activeId)?.classType
+  const selectable = useSelectableItems(catalog, (draftType ?? initialType) === 'ITEM' ? editorKey : null)
   const showDependencies = error === 'pos.classDeactivateBlocked' || error === 'pos.classDeactivateConflict'
   const requiredBy = showDependencies && current && items
     ? itemsRequiringClass(items, current.id) : []
@@ -212,7 +244,8 @@ function ClassDirectory({ catalog }: { catalog: PosCatalogContext }) {
             {t(!items ? 'pos.classUsageUnavailable' : 'pos.classUsageChanged')}
           </ItemClassNotice> : error && !deleting && <ItemClassNotice>{t(error)} <Button variant="secondary" disabled={busy || dirty}
             onClick={() => select(activeId ?? null)}>{t('pos.retry')}</Button></ItemClassNotice>)}
-          {activeId === 'new' || current ? <ItemClassEditor key={String(activeId) + ':' + revision}
+          {activeId === 'new' || current ? <ItemClassEditor key={editorKey} selectable={selectable}
+            onTypeChange={type => setDraftType(type === initialType ? undefined : type)}
             catalog={catalog} detail={current} busy={busy} dirty={dirty} onBusy={setBusy}
             checkingUsage={showDependencies && checkingUsage}
             requiredBy={requiredBy}

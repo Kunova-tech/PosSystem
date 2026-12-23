@@ -24,22 +24,25 @@ import com.aiosnova.possystem.catalog.PosCatalogService;
 public class CategoryController {
     private final CategoryService service;
     private final PosCatalogService catalogService;
+    private final CategoryReadService reads;
 
     public CategoryController(
             CategoryService service,
-            PosCatalogService catalogService) {
+            PosCatalogService catalogService,
+            CategoryReadService reads) {
         this.service = service;
         this.catalogService = catalogService;
+        this.reads = reads;
     }
 
     @GetMapping
     public List<Category> findAll(@PathVariable("companyId") Long companyId) {
-        return service.findAll(catalogIdForCompany(companyId));
+        return reads.findAllForCompany(companyId);
     }
 
     @GetMapping("/{id}")
     public Category findById(@PathVariable("companyId") Long companyId, @PathVariable("id") Long id) {
-        return service.findById(catalogIdForCompany(companyId), id);
+        return reads.findByIdForCompany(companyId, id);
     }
 
     @PostMapping

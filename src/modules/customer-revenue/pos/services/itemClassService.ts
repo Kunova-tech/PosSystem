@@ -81,6 +81,23 @@ export async function fetchItemClass(catalog: PosCatalogContext, id: number, sig
   return checkedDetail(await apiRequest<ClassDetail>(path(catalog, id), { cache: 'no-store', signal }), catalog, id)
 }
 
+export async function fetchPreviewClasses(catalog: PosCatalogContext, ids: number[], signal: AbortSignal): Promise<ClassDetail[]> {
+  if (!ids.every(positive) || new Set(ids).size !== ids.length) throw new Error('Invalid preview class IDs.')
+  if (ids.length === 1) return [await fetchItemClass(catalog, ids[0], signal)]
+
+  // Match the batch limit without limiting how many classes an item can have.
+  const batches: Promise<ClassDetail[]>[] = []
+  for (let start = 0; start < ids.length; start += 100) {
+    const batch = ids.slice(start, start + 100)
+    batches.push(apiRequest<ClassDetail[]>(path(catalog) + '/batch?ids=' + batch.join(','), { cache: 'no-store', signal })
+      .then(rows => {
+        if (!Array.isArray(rows) || rows.length !== batch.length) throw new Error('Incomplete preview.')
+        return rows.map((row, index) => checkedDetail(row, catalog, batch[index]))
+      }))
+  }
+  return (await Promise.all(batches)).flat()
+}
+
 export async function saveItemClass(catalog: PosCatalogContext, id: number | undefined, request: ClassRequest, signal: AbortSignal) {
   const { status, ...fields } = request
   const result = await apiRequest<ClassDetail>(path(catalog, id), {

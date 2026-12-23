@@ -10,7 +10,7 @@ import { TextField } from '@/components/ui/TextField'
 import { ApiError } from '@/services/httpClient'
 import type { PosCatalogContext } from '../services/posCatalogService'
 import { buildClassRequest, classToDraft, newClassOptions, type OptionDraft } from '../services/itemClassForm'
-import { fetchSelectableItems, saveItemClass, type ClassDetail, type SelectableItem } from '../services/itemClassService'
+import { saveItemClass, type ClassDetail, type ClassType, type SelectableItem } from '../services/itemClassService'
 import type { ItemResponse } from '../services/itemService'
 import { useRowReorder } from '../hooks/useRowReorder'
 
@@ -18,6 +18,8 @@ type Props = {
   catalog: PosCatalogContext
   detail?: ClassDetail
   items: ItemResponse[] | null
+  selectable: { items: SelectableItem[]; loading: boolean; failed: boolean; retry: () => void }
+  onTypeChange: (type: ClassType) => void
   usageFailed: boolean
   retryUsage: () => void
   onToggle: () => void
@@ -32,14 +34,11 @@ type Props = {
   onSaved: (row: ClassDetail) => void
 }
 
-export function ItemClassEditor({ catalog, detail, items: products, usageFailed, retryUsage, requiredBy,
+export function ItemClassEditor({ catalog, detail, items: products, selectable, onTypeChange, usageFailed, retryUsage, requiredBy,
   onToggle, onDelete, busy: saving, checkingUsage, onBusy, dirty, onDirty, onClose, onSaved }: Props) {
   const { t } = useTranslation()
   const [draft, setDraft] = useState(() => classToDraft(detail))
-  const [items, setItems] = useState<SelectableItem[]>([])
-  const [loading, setLoading] = useState(draft.classType === 'ITEM')
-  const [failed, setFailed] = useState(false)
-  const [retry, setRetry] = useState(0)
+  const { items, loading, failed, retry } = selectable
   const [error, setError] = useState('')
   const [viewing, setViewing] = useState(false)
   const [showInfo, setShowInfo] = useState(!detail)
@@ -62,17 +61,6 @@ export function ItemClassEditor({ catalog, detail, items: products, usageFailed,
   const statusLabel = (status: string) => t(status === 'ACTIVE' ? 'pos.active' : 'pos.inactive')
 
   useEffect(() => () => write.current?.abort(), [])
-  useEffect(() => {
-    if (!isItem) return
-    const controller = new AbortController()
-    setLoading(true)
-    setFailed(false)
-    fetchSelectableItems(catalog, controller.signal)
-      .then(rows => { if (!controller.signal.aborted) setItems(rows) })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true) })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [catalog, isItem, retry])
 
   function change(key: string, patch: Partial<OptionDraft>) {
     setDraft(current => ({ ...current, options: current.options.map(row => row.key === key ? { ...row, ...patch } : row) }))
@@ -187,7 +175,7 @@ export function ItemClassEditor({ catalog, detail, items: products, usageFailed,
           <div className="pos-classes__types" role="group" aria-label={t('pos.classType')}>{(['ITEM', 'REMARK'] as const).map(type =>
             <button type="button" key={type} aria-pressed={type === draft.classType}
               disabled={saving || !!detail?.options.length || !!draft.options.length || pending}
-              onClick={() => { resetEntry(); setDraft({ ...draft, classType: type }) }}>
+              onClick={() => { resetEntry(); onTypeChange(type); setDraft({ ...draft, classType: type }) }}>
               {type === 'ITEM' ? <IconFolder /> : <span aria-hidden="true">Aa</span>}
               {t(type === 'ITEM' ? 'pos.item' : 'pos.classRemark')}
             </button>)}</div>
@@ -246,7 +234,7 @@ export function ItemClassEditor({ catalog, detail, items: products, usageFailed,
       {isItem && loading && !draft.options.length && !items.length &&
         <span className="pos-class-loading__bar" role="status" aria-label={t('pos.loadingItems')} />}
       {isItem && !loading && (failed
-        ? <ItemClassNotice>{t('pos.classItemsFailed')} <Button variant="secondary" onClick={() => setRetry(retry + 1)}>{t('pos.retry')}</Button></ItemClassNotice>
+        ? <ItemClassNotice>{t('pos.classItemsFailed')} <Button variant="secondary" onClick={retry}>{t('pos.retry')}</Button></ItemClassNotice>
         : !items.length && !viewing && <p>{t('pos.noSelectableItems')}</p>)}
       {!draft.options.length && (!isItem || (!loading && (items.length > 0 || viewing))) && <p>{t('pos.noClassOptions')}</p>}
       {!viewing && !!draft.options.length && <div className="pos-classes__columns" aria-hidden="true">

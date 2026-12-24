@@ -89,6 +89,7 @@ public class ItemService {
                     "New item prices must not include existing price IDs.");
         }
 
+        ProductMode mode = request.productMode() == null ? ProductMode.ITEM : request.productMode();
         Item item = new Item(
                 null,
                 catalogId,
@@ -106,7 +107,8 @@ public class ItemService {
                 request.weighingItem(),
                 request.lotTracking(),
                 request.openItem(),
-                request.productMode() == null ? ProductMode.ITEM : request.productMode(),
+                nameOverride(mode, request.openItem(), request.allowNameOverride(), false),
+                mode,
                 "ACTIVE",
                 null,
                 null);
@@ -319,6 +321,7 @@ public ItemResponse update(
         }
     }
 
+    ProductMode mode = request.productMode() == null ? current.productMode() : request.productMode();
     Item updated = new Item(
             id,
             catalogId,
@@ -336,7 +339,8 @@ public ItemResponse update(
             request.weighingItem(),
             request.lotTracking(),
             request.openItem(),
-            request.productMode() == null ? current.productMode() : request.productMode(),
+            nameOverride(mode, request.openItem(), request.allowNameOverride(), current.allowNameOverride()),
+            mode,
             request.status(),
             current.createdAt(),
             current.updatedAt());
@@ -356,6 +360,9 @@ public ItemResponse update(
 
         // Legacy edits may omit both fields. Recheck availability before putting a product back on sale.
         boolean reactivating = "INACTIVE".equals(current.status()) && "ACTIVE".equals(updated.status());
+        if (updated.openItem() && (!current.openItem() || reactivating)) {
+            assignments.afterOpenItemEnabled(catalogId, id);
+        }
         if (request.classAssignments() != null || current.productMode() != updated.productMode()
                 || reactivating || updated.productMode() == ProductMode.CHOOSER) {
             assignments.save(catalogId, id, updated.productMode(), request.prices(), request.classAssignments());
@@ -475,5 +482,15 @@ public ItemResponse update(
         }
 
         return value.trim();
+    }
+
+    private boolean nameOverride(ProductMode mode, boolean openItem, Boolean requested, boolean previous) {
+        if (openItem && mode == ProductMode.CHOOSER) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chooser prices come from the selected item.");
+        }
+        if (!openItem && Boolean.TRUE.equals(requested)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only open items can allow name changes.");
+        }
+        return openItem && (requested == null ? previous : requested);
     }
 }

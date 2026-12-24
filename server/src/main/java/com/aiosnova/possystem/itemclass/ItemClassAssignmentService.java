@@ -72,6 +72,7 @@ public class ItemClassAssignmentService {
                 if (group.classType() != ItemClassType.ITEM) {
                     throw invalid("ITEM_PRICE requires an ITEM class.");
                 }
+                if (group.openItems() > 0) throw new OpenItemPricingConflictException();
                 chooserGroups++;
             }
             // Max is a ceiling. A temporary shortage matters only if it prevents the minimum.
@@ -121,13 +122,22 @@ public class ItemClassAssignmentService {
         }
     }
 
+    public void afterOpenItemEnabled(Long catalogId, Long itemId) {
+        if (repository.hasOpenChooserOption(catalogId, null, itemId)) {
+            throw new OpenItemPricingConflictException();
+        }
+    }
+
     public void afterItemDisabled(Long catalogId, Long itemId) {
         checkRequirements(catalogId, Set.copyOf(repository.referencingClasses(catalogId, itemId)));
     }
 
-    public void afterClassUpdate(Long catalogId, Long classId, boolean addedItem) {
+    public void afterClassUpdate(Long catalogId, Long classId, boolean checkLinks) {
+        if (checkLinks && repository.hasOpenChooserOption(catalogId, classId, null)) {
+            throw new OpenItemPricingConflictException();
+        }
         checkRequirements(catalogId, Set.of(classId));
-        if (addedItem) {
+        if (checkLinks) {
             checkCycle(repository.links(catalogId), new Node(classId, true));
         }
     }

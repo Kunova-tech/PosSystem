@@ -24,7 +24,7 @@ class ItemClassAssignmentServiceTest {
             new ItemClassAssignmentRequest(7L, 0, 3, 2, PricingMode.ADDITIONAL_PRICE);
 
     private void available(ItemClassType type, int count) {
-        when(repository.availability(1L, Set.of(7L))).thenReturn(List.of(new Availability(7L, type, "ACTIVE", count)));
+        when(repository.availability(1L, Set.of(7L))).thenReturn(List.of(new Availability(7L, type, "ACTIVE", count, 0)));
     }
 
     private void save(ItemClassAssignmentRequest... rows) {
@@ -69,7 +69,7 @@ class ItemClassAssignmentServiceTest {
         assertThrows(ResponseStatusException.class, () -> save(topping, topping));
         assertThrows(ResponseStatusException.class, () -> save(topping));
         when(repository.availability(1L, Set.of(7L))).thenReturn(List.of(
-                new Availability(7L, ItemClassType.ITEM, "INACTIVE", 0)));
+                new Availability(7L, ItemClassType.ITEM, "INACTIVE", 0, 0)));
         assertThrows(ResponseStatusException.class, () -> save(topping));
         verify(repository, never()).create(any(), any(), any());
     }
@@ -87,8 +87,8 @@ class ItemClassAssignmentServiceTest {
         assertThrows(ResponseStatusException.class, () -> save(choice));
         assertThrows(ResponseStatusException.class, () -> service.save(1L, 10L, ProductMode.COMBO, zero, List.of(choice)));
         when(repository.availability(1L, Set.of(7L, 8L))).thenReturn(List.of(
-                new Availability(7L, ItemClassType.ITEM, "ACTIVE", 1),
-                new Availability(8L, ItemClassType.ITEM, "ACTIVE", 1)));
+                new Availability(7L, ItemClassType.ITEM, "ACTIVE", 1, 0),
+                new Availability(8L, ItemClassType.ITEM, "ACTIVE", 1, 0)));
         assertThrows(ResponseStatusException.class, () ->
                 service.save(1L, 10L, ProductMode.CHOOSER, zero, List.of(choice, second)));
         available(ItemClassType.REMARK, 2);

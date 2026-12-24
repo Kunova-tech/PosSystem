@@ -3,13 +3,13 @@ import { useTranslation } from 'react-i18next'
 import { ScrollArea } from '@/components/ui/ScrollArea'
 import { IconTrash, IconPencil } from '@/components/icons/Icons'
 import { ItemCustomizationDialog } from './ItemCustomizationDialog'
-import type { ItemResponse } from '../services/itemService'
+import { isOpenItemPricingConflict, type ItemResponse } from '../services/itemService'
 import type { customizeItem } from '../services/itemCustomization'
 import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import { SidebarSelect } from '@/components/navigation/SidebarSelect'
 import { ApiError } from '@/services/httpClient'
 import '@/components/ui/ModalTemplate.css'
-import { fetchVoidReasons, addVoidReason as createVoidReason, fetchOrders, voidOrderUnit, voidSavedOrder, editSavedOrderUnit, type SavedOrder, type SavedOrderUnit } from '../services/orderService'
+import { fetchVoidReasons, addVoidReason as createVoidReason, fetchOrders, voidOrderUnit, voidSavedOrder, editSavedOrderUnit, orderUnitRequests, savedBasePrice, type SavedOrder, type SavedOrderUnit } from '../services/orderService'
 import type { PosCatalogContext } from '../services/posCatalogService'
 import './SavedOrdersDialog.css'
 
@@ -26,14 +26,17 @@ export function SavedOrdersDialog({ tableName, orders, onClose, inline = false, 
   const [pendingVoid, setPendingVoid] = useState<SavedOrderUnit | SavedOrder | null>(null)
   const [editingUnit, setEditingUnit] = useState<SavedOrderUnit | null>(null)
   const editingItem = items.find(item => item.id === editingUnit?.itemId)
-  async function saveEdit(result: ReturnType<typeof customizeItem>, quantity: number, remark: string) {
-    if (!editingUnit || busyRef.current) return
+  async function saveEdit(result: ReturnType<typeof customizeItem> & { name: string }, quantity: number, remark: string) {
+    if (!editingUnit || !editingItem || busyRef.current) return
     busyRef.current = true; setBusy(true); setError('')
     try {
-      const selections = Object.entries(result.selection).map(([classId, optionIds]) => ({ classId: Number(classId), optionIds }))
-      onOrdersChange(await editSavedOrderUnit(catalog, editingUnit, { itemId: editingUnit.itemId, expectedPrice: result.price / 100, selections, remark }, quantity))
+      const [item] = orderUnitRequests([{ ...result, source: editingItem, quantity: 1, remark }])
+      onOrdersChange(await editSavedOrderUnit(catalog, editingUnit, item, quantity))
       setEditingUnit(null)
-    } catch (failure) { setError(failure instanceof Error ? failure.message : t('pos.orderSaveFailed')) }
+    } catch (failure) {
+      setError(isOpenItemPricingConflict(failure) ? t('pos.openItemPricingChanged')
+        : failure instanceof Error ? failure.message : t('pos.orderSaveFailed'))
+    }
     finally { busyRef.current = false; setBusy(false) }
   }
   const [voidReason, setVoidReason] = useState('')
@@ -104,6 +107,7 @@ export function SavedOrdersDialog({ tableName, orders, onClose, inline = false, 
   return <>
     {editingUnit && editingItem && <ItemCustomizationDialog key={editingUnit.id} item={editingItem} items={items} catalog={catalog} editing busy={busy} saveError={error}
       initialQuantity={1} initialRemark={editingUnit.remark ?? ''}
+      initialName={editingUnit.name} initialBasePrice={editingItem.openItem ? savedBasePrice(editingUnit) : undefined}
       initialSelection={editingUnit.options.reduce<Record<number, number[]>>((selection, option) => { (selection[option.classId] ??= []).push(option.optionId); return selection }, {})}
       onClose={() => { if (!busyRef.current) { setEditingUnit(null); setError('') } }} onAdd={saveEdit} />}
     {inline ? <section id="waiter-saved-orders" className="pos-saved-orders pos-saved-orders--inline" aria-labelledby="pos-saved-orders-title">{content}</section>

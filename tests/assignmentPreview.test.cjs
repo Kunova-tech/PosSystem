@@ -27,6 +27,14 @@ function row(pricingMode) {
     options: previewOptions(group, { pricingMode }, new Map([[8, item]])) }
 }
 
+test('preview excludes open items only when the child supplies the price', () => {
+  const items = new Map([[8, { ...item, openItem: true }]])
+  const options = pricingMode => previewOptions(group, { pricingMode }, items)
+  assert.equal(options('ITEM_PRICE').length, 0)
+  assert.equal(options('INCLUDED')[0].cents, 0)
+  assert.equal(options('ADDITIONAL_PRICE')[0].cents, 20)
+})
+
 test('preview uses the default price, ignores included surcharges and never adds a chooser parent', () => {
   const before = JSON.stringify({ draft, group, item })
   assert.equal(previewTotal(draft, [row('ADDITIONAL_PRICE')], { 1: [5] }), 7.30)

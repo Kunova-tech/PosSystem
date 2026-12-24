@@ -1,9 +1,14 @@
-import { apiRequest } from '@/services/httpClient'
+import { ApiError, apiRequest } from '@/services/httpClient'
 import { posOwnerPath, type PosCatalogContext } from './posCatalogService'
 
 export type ItemStatus = 'ACTIVE' | 'INACTIVE'
 export type ProductMode = 'ITEM' | 'CHOOSER' | 'COMBO'
 export type PricingMode = 'ADDITIONAL_PRICE' | 'INCLUDED' | 'ITEM_PRICE'
+
+export function isOpenItemPricingConflict(error: unknown) {
+  return error instanceof ApiError && error.status === 409 && error.message === 'Open items cannot supply a chooser price.'
+}
+
 export type AssignmentRequest = {
   classId: number
   minSelection: number
@@ -46,6 +51,7 @@ export type ItemResponse = {
   weighingItem: boolean
   lotTracking: boolean
   openItem: boolean
+  allowNameOverride?: boolean
   status: ItemStatus
   createdAt: string
   updatedAt: string
@@ -95,6 +101,8 @@ function assertItem(item: ItemResponse, catalog: PosCatalogContext, itemId?: str
     || item.itemQuantity < 0 || item.itemQuantity > 99999999999.999
     || Number(item.itemQuantity.toFixed(3)) !== item.itemQuantity
     || !['weighingItem', 'lotTracking', 'openItem'].every(key => typeof item[key as keyof ItemResponse] === 'boolean')
+    || (item.allowNameOverride !== undefined && typeof item.allowNameOverride !== 'boolean')
+    || (item.allowNameOverride && !item.openItem)
     || !['longDescription', 'shortDescription', 'kitchenDescription', 'barcode', 'kitchenQueue'].every(key => item[key as keyof ItemResponse] === null || typeof item[key as keyof ItemResponse] === 'string')
     || !Array.isArray(item.prices) || !item.prices.length) invalid()
   const ids = new Set<number>()

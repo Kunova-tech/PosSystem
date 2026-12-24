@@ -2,7 +2,9 @@ package com.aiosnova.possystem.order;
 
 import com.aiosnova.possystem.item.ItemResponse;
 import com.aiosnova.possystem.item.ItemService;
+import com.aiosnova.possystem.item.ProductMode;
 import com.aiosnova.possystem.itemclass.ItemClassService;
+import com.aiosnova.possystem.itemclass.OpenItemPricingConflictException;
 import com.aiosnova.possystem.itemclass.PricingMode;
 import static com.aiosnova.possystem.order.OrderModels.*;
 import java.math.BigDecimal;
@@ -22,13 +24,30 @@ public class OrderPricing {
     public PricedUnit price(Long catalogId, UnitRequest request) {
         var item = items.findById(catalogId, request.itemId());
         if (!"ACTIVE".equals(item.status())) throw invalid("This item is inactive.");
+        String name = item.name();
+        var override = request.openItemPrice();
+        boolean openItem = item.openItem() && item.productMode() != ProductMode.CHOOSER;
+        if (!openItem && (override != null || request.openItemName() != null)) {
+            throw invalid("This item does not allow overrides.");
+        }
+        if (openItem && (override == null || override.signum() <= 0 || override.scale() > 2
+                || override.precision() - override.scale() > 10)) {
+            throw invalid("Enter a valid open item price.");
+        }
+        if (request.openItemName() != null) {
+            name = request.openItemName().strip();
+            if (!item.allowNameOverride() || name.isBlank() || name.length() > 150
+                    || name.codePoints().anyMatch(Character::isISOControl)) {
+                throw invalid("Invalid open item name.");
+            }
+        }
         var selected = new HashMap<Long, Selection>();
         for (var row : request.selections()) {
             if (selected.put(row.classId(), row) != null) throw invalid("Duplicate option group.");
         }
         if (selected.keySet().stream().anyMatch(id -> item.classAssignments().stream().noneMatch(a -> a.classId().equals(id))))
             throw invalid("An option group is not assigned to this item.");
-        BigDecimal base = defaultPrice(item), extra = BigDecimal.ZERO;
+        BigDecimal base = override != null ? override : defaultPrice(item), extra = BigDecimal.ZERO;
         var snapshots = new ArrayList<OptionSnapshot>();
         for (var assignment : item.classAssignments().stream().sorted(Comparator.comparingInt(a -> a.displayOrder())).toList()) {
             var group = classes.findById(catalogId, assignment.classId());
@@ -45,7 +64,9 @@ public class OrderPricing {
                 BigDecimal amount = BigDecimal.ZERO;
                 if (assignment.pricingMode() == PricingMode.ITEM_PRICE) {
                     if (subitem == null) throw invalid("Selected item price requires an item.");
-                    base = defaultPrice(subitem); amount = base;
+                    if (subitem.openItem()) throw new OpenItemPricingConflictException();
+                    base = defaultPrice(subitem);
+                    amount = base;
                 } else if (assignment.pricingMode() == PricingMode.ADDITIONAL_PRICE) {
                     amount = option.additionalPrice(); extra = extra.add(amount);
                 }
@@ -56,7 +77,7 @@ public class OrderPricing {
         BigDecimal total = base.add(extra).setScale(2);
         if (total.compareTo(request.expectedPrice()) != 0) throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Item prices have changed. Refresh the menu and review this order.");
-        return new PricedUnit(item.id(), item.code(), item.name(), total, List.copyOf(snapshots));
+        return new PricedUnit(item.id(), item.code(), name, total, List.copyOf(snapshots));
     }
     private BigDecimal defaultPrice(ItemResponse item) {
         return item.prices().stream().filter(p -> p.isDefault()).findFirst().orElseThrow(() -> invalid("Default price missing.")).sellingPrice();

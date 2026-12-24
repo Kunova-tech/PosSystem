@@ -21,7 +21,7 @@ import { ApiError } from '@/services/httpClient'
 import { useCodeGeneration } from '../hooks/useCodeGeneration'
 import { generateItemCode, itemCodeExample } from '../services/codeGenerationService'
 import { fetchCategories, type CategoryResponse } from '../services/categoryService'
-import { itemImagePath, saveItemImage, removeItemImage, createItem, deleteItem, fetchItem, fetchItems, updateItem, type ItemResponse } from '../services/itemService'
+import { isOpenItemPricingConflict, itemImagePath, saveItemImage, removeItemImage, createItem, deleteItem, fetchItem, fetchItems, updateItem, type ItemResponse } from '../services/itemService'
 import { buildItemRequest, ItemFormError, itemToDraft, itemUpdateBody, newItemDraft, normalizeItemQuantity, type ItemDraft, type PriceDraft } from '../services/itemForm'
 import './ItemsPage.css'
 import './PosDirectory.css'
@@ -265,7 +265,16 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       setConflictingCode('')
     }
     if ('name' in patch) setConflictingName('')
-    setDraft(current => ({ ...current, ...patch }))
+    setDraft(current => {
+      if (patch.productMode === 'CHOOSER' || patch.openItem === false) {
+        return { ...current, ...patch, openItem: false, allowNameOverride: false }
+      }
+      if (patch.openItem === true) {
+        const prices = current.prices.map(price => price.isDefault && !price.amount.trim() ? { ...price, amount: '0.00' } : price)
+        return { ...current, ...patch, prices }
+      }
+      return { ...current, ...patch }
+    })
   }
 
   function generateCodeForCategory(categoryId: string) {
@@ -448,6 +457,8 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       } else if (error instanceof ApiError && error.status === 409 && error.message === 'Item quantity changed. Reopen the item before saving.') {
         setRequiresRefresh(true)
         setFormError('pos.itemQuantityChanged')
+      } else if (isOpenItemPricingConflict(error)) {
+        setFormError('pos.openItemPricingConflict')
       } else if (error instanceof ApiError && error.status === 409) {
         try {
           const [latest, latestCategories] = await Promise.all([
@@ -625,7 +636,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       { label: t('pos.kitchenDescription'), value: viewingItem.kitchenDescription, wide: true },
       { label: t('pos.weighingItem'), value: t(viewingItem.weighingItem ? 'pos.yes' : 'pos.no') },
       { label: t('pos.lotTracking'), value: t(viewingItem.lotTracking ? 'pos.yes' : 'pos.no') },
-      { label: t('pos.openItem'), value: t(viewingItem.openItem ? 'pos.yes' : 'pos.no') },
+      { label: t('pos.openItem'), value: t(viewingItem.openItem ? (viewingItem.allowNameOverride ? 'pos.openNamePrice' : 'pos.openPriceOnly') : 'pos.no') },
     ]}>
       <section className="pos-details__prices"><h3>{t('pos.sellingPrices')}</h3><div className="pos-details__price-scroll"><table>
         <thead><tr><th scope="col">{t('pos.priceName')}</th><th scope="col">{t('pos.sellingPrice')}</th><th scope="col">{t('pos.default')}</th></tr></thead>
@@ -681,7 +692,15 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
             </section>
             <aside className="pos-items__settings">
               <h3>{t('pos.itemSettings')}</h3>
-              {([['weighingItem', t('pos.weighingItem')], ['lotTracking', t('pos.lotTracking')], ['openItem', t('pos.openItem')]] as const).map(([field, label]) => <label className="pos-items__setting" key={field}><span>{label}</span><input type="checkbox" role="switch" aria-label={label} checked={draft[field]} disabled={saving} onChange={event => patchDraft({ [field]: event.target.checked })} /></label>)}
+              {([['weighingItem', t('pos.weighingItem')], ['lotTracking', t('pos.lotTracking')], ['openItem', t('pos.openItem')]] as const).map(([field, label]) => <label className="pos-items__setting" key={field}><span>{label}</span><input type="checkbox" role="switch" aria-label={label} checked={draft[field]} disabled={saving || (field === 'openItem' && draft.productMode === 'CHOOSER')} onChange={event => patchDraft({ [field]: event.target.checked })} /></label>)}
+              {draft.productMode === 'CHOOSER' && <small>{t('pos.chooserOpenConflict')}</small>}
+              {draft.openItem && <div className="pos-items__field">
+                <label htmlFor="open-item-fields">{t('pos.openEditable')}</label>
+                <SelectField id="open-item-fields" label={t('pos.openEditable')} disabled={saving}
+                  value={draft.allowNameOverride ? 'namePrice' : 'price'}
+                  options={[{ value: 'price', label: t('pos.openPriceOnly') }, { value: 'namePrice', label: t('pos.openNamePrice') }]}
+                  onChange={value => patchDraft({ allowNameOverride: value === 'namePrice' })} />
+              </div>}
               {editingItem ? <div className="pos-items__field"><label htmlFor="pos-item-form-status">{t('pos.status')}</label><SelectField id="pos-item-form-status" label={t('pos.itemStatus')} disabled={saving} value={draft.status} onChange={value => patchDraft({ status: value as ItemDraft['status'] })} options={[{ value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive') }]} /></div> : null}
             </aside>
           </div>

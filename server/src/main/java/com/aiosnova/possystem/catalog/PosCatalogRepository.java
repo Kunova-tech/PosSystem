@@ -48,6 +48,17 @@ public class PosCatalogRepository {
                 .findFirst();
     }
 
+    public Optional<PosCatalog> findActiveById(Long catalogId) {
+        return jdbc.query("""
+                SELECT catalog.id, catalog.company_id, catalog.group_id
+                FROM pos_catalogs AS catalog
+                LEFT JOIN companies AS company ON company.id = catalog.company_id
+                LEFT JOIN company_groups AS company_group ON company_group.id = catalog.group_id
+                WHERE catalog.id = ?
+                    AND (company.status = 'ACTIVE' OR company_group.status = 'ACTIVE')
+                """, this::mapCatalog, catalogId).stream().findFirst();
+    }
+
     private PosCatalog mapCatalog(ResultSet rs, int rowNum)
             throws SQLException {
         return new PosCatalog(

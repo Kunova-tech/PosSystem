@@ -1,0 +1,43 @@
+/* Layout adjustments for the standalone POS login; visual styles stay shared. */
+.pos-demo-login .login-experience__heading {
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.pos-demo-login .login-experience__heading > div {
+  min-width: 0;
+}
+
+.pos-demo-login .login-experience__heading p {
+  line-height: 1.6;
+}
+
+.pos-demo-login__form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+}
+
+.pos-demo-login__form .ui-button--primary {
+  margin-top: .4rem;
+}
+
+.pos-demo-login__form .ui-text-field--error,
+.pos-demo-login__form .ui-text-field--error:focus {
+  border-color: var(--color-danger);
+}
+
+.pos-demo-login__form .ui-form-field__error {
+  color: var(--color-danger);
+}
+
+@media (max-width: 520px) {
+  .pos-demo-login .login-experience__heading {
+    gap: .75rem;
+    margin-bottom: 1.65rem;
+  }
+
+  .pos-demo-login__form {
+    gap: 1.2rem;
+  }
+}

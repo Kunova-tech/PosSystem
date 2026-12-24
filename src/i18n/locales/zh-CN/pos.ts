@@ -1,4 +1,13 @@
 export const pos: Record<string, string> = {
+  "pos.entryUsername": "用户名",
+  "pos.entryPassword": "密码",
+  "pos.entryUsernameRequired": "请输入用户名。",
+  "pos.entryPasswordRequired": "请输入密码。",
+  "pos.entryInvalidCredentials": "用户名或密码错误。",
+  "pos.entryLoginNotConfigured": "POS 演示登录尚未配置，请联系管理员。",
+  "pos.entryLogout": "退出登录",
+  "pos.entryCatalogNotConfigured": "POS 菜单配置不正确，请联系管理员。",
+  "pos.entryCatalogLoadFailed": "无法加载 POS 菜单，请重试或联系管理员。",
   "pos.editTableLayout": "调整位置",
   "pos.finishTableLayout": "完成",
   "pos.resetTableLayout": "重置位置",

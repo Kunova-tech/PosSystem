@@ -16,6 +16,19 @@ import static org.mockito.Mockito.when;
 
 class PosCatalogServiceTest {
     @Test
+    void catalogIdResolvesItsOwnerAndRejectsMissingCatalogs() {
+        var repository = mock(PosCatalogRepository.class);
+        var service = new PosCatalogService(repository);
+        when(repository.findActiveById(101L)).thenReturn(Optional.of(new PosCatalog(101L, 7L, null)));
+        when(repository.findActiveById(202L)).thenReturn(Optional.of(new PosCatalog(202L, null, 8L)));
+        when(repository.findActiveById(303L)).thenReturn(Optional.empty());
+        assertEquals(new PosCatalog(101L, 7L, null), service.findById(101L));
+        assertEquals(new PosCatalog(202L, null, 8L), service.findById(202L));
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+                () -> service.findById(303L)).getStatusCode());
+    }
+
+    @Test
     void companyAndGroupWithTheSameIdResolveToIndependentCatalogs() {
         var repository = mock(PosCatalogRepository.class);
         var service = new PosCatalogService(repository);
@@ -31,6 +44,8 @@ class PosCatalogServiceTest {
         var repository = mock(PosCatalogRepository.class);
         var service = new PosCatalogService(repository);
         for (Long id : new Long[]{null, 0L, -1L}) {
+            assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                    () -> service.findById(id)).getStatusCode());
             assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
                     () -> service.findForCompany(id)).getStatusCode());
             assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,

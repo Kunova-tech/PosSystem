@@ -21,6 +21,11 @@ public class PosCatalogController {
         return service.findForCompany(companyId);
     }
 
+    @GetMapping("/api/pos-catalogs/{catalogId}")
+    public PosCatalog findById(@PathVariable("catalogId") Long catalogId) {
+        return service.findById(catalogId);
+    }
+
     @GetMapping("/api/groups/{groupId}/pos-catalog")
     public PosCatalog findForGroup(
             @PathVariable("groupId") Long groupId) {

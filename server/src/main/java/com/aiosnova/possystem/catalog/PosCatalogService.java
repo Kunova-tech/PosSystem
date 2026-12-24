@@ -28,6 +28,14 @@ public class PosCatalogService {
     }
 
     @Transactional(readOnly = true)
+    public PosCatalog findById(Long catalogId) {
+        validateId(catalogId, "Catalog ID");
+        return repository.findActiveById(catalogId)
+                .orElseThrow(() -> new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Active POS catalog not found."));
+    }
+
+    @Transactional(readOnly = true)
     public PosCatalog findForGroup(Long groupId) {
         validateId(groupId, "Group ID");
 

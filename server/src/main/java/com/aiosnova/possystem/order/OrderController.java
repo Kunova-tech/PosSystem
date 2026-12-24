@@ -36,4 +36,16 @@ public class OrderController {
     public ResponseEntity<List<Order>> transfer(@PathVariable String ownerType, @PathVariable Long ownerId, @Valid @RequestBody TransferRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.transfer(catalog(ownerType, ownerId), request));
     }
+    @PostMapping("/units/{id}/void")
+    public ResponseEntity<List<Order>> voidUnit(@PathVariable String ownerType, @PathVariable Long ownerId, @PathVariable UUID id, @Valid @RequestBody VoidRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.voidUnit(catalog(ownerType, ownerId), id.toString(), request));
+    }
+    @PostMapping("/units/{id}/edit")
+    public ResponseEntity<List<Order>> editUnit(@PathVariable String ownerType, @PathVariable Long ownerId, @PathVariable UUID id, @Valid @RequestBody EditUnitRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.editUnit(catalog(ownerType, ownerId), id.toString(), request));
+    }
+    @PostMapping("/{id}/void")
+    public ResponseEntity<List<Order>> voidOrder(@PathVariable String ownerType, @PathVariable Long ownerId, @PathVariable UUID id, @Valid @RequestBody VoidOrderRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.voidOrder(catalog(ownerType, ownerId), id.toString(), request));
+    }
 }

@@ -31,6 +31,7 @@ class OrderServiceTest {
         jdbc.update("INSERT INTO pos_catalogs VALUES (1), (2)");
         jdbc.update("INSERT INTO dining_tables VALUES (10,1,'A',4,'ACTIVE','SQUARE'), (11,1,'B',4,'ACTIVE','ROUND'), (20,2,'Other',4,'ACTIVE','SQUARE')");
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/V15__create_pos_orders.sql"), new ClassPathResource("db/migration/V16__add_sequential_order_numbers.sql"), new ClassPathResource("db/migration/V17__add_daily_order_numbers.sql"), new ClassPathResource("db/migration/V18__drop_order_request_snapshot.sql")).execute(ds);
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V21__add_item_remark.sql")).execute(ds);
         pricing = mock(OrderPricing.class);
         when(pricing.price(eq(1L), any())).thenReturn(new PricedUnit(7L, "TEA", "Tea", new BigDecimal("7.00"), List.of(
                 new OptionSnapshot(2L, 3L, null, "Ice", "Less ice", "INCLUDED", BigDecimal.ZERO))));
@@ -42,6 +43,79 @@ class OrderServiceTest {
         return new CreateRequest(UUID.randomUUID(), 10L, "Serve together", List.of(unit, unit, unit));
     }
     Order create(CreateRequest request) { return tx.execute(status -> service.create(1L, request)); }
+    @Test void editsUnpaidPortionAndAddsIndependentCopiesWithServerPrices() {
+        var saved = create(request());
+        var unit = saved.units().getFirst();
+        var item = new UnitRequest(7L, new BigDecimal("7.00"), List.of(new Selection(2L, List.of(3L))), "No onion");
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.editUnit(2L, unit.id(), new EditUnitRequest(10L, 0, 3, item))));
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.editUnit(1L, unit.id(), new EditUnitRequest(11L, 0, 3, item))));
+        var result = tx.execute(status -> service.editUnit(1L, unit.id(), new EditUnitRequest(10L, 0, 3, item)));
+        assertEquals(5, result.getFirst().units().size());
+        var edited = service.find(1L, saved.id()).units().getFirst();
+        assertEquals(unit.id(), edited.id());
+        assertEquals(1, edited.version());
+        assertEquals("No onion", edited.remark());
+        assertEquals(3, result.getFirst().units().stream().filter(row -> row.remark().equals("No onion")).count());
+        assertEquals(unit.options(), edited.options());
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.editUnit(1L, unit.id(), new EditUnitRequest(10L, 0, 3, item))));
+        jdbc.update("UPDATE pos_order_units SET payment_status = 'PAID' WHERE id = ?", unit.id());
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.editUnit(1L, unit.id(), new EditUnitRequest(10L, 1, 1, item))));
+    }
+    @Test void itemRemarksPersistAndChangedRemarksCannotReuseRequestKey() {
+        var base = request();
+        var unit = base.units().getFirst();
+        var input = new UnitRequest(unit.itemId(), unit.expectedPrice(), unit.selections(), " No onion ");
+        var request = new CreateRequest(base.requestKey(), base.tableId(), base.note(), List.of(input));
+        var saved = create(request);
+        assertEquals("No onion", saved.units().getFirst().remark());
+        assertEquals(saved, create(request));
+        var changed = new UnitRequest(unit.itemId(), unit.expectedPrice(), unit.selections(), "Extra onion");
+        assertThrows(ResponseStatusException.class, () -> create(new CreateRequest(base.requestKey(), base.tableId(), base.note(), List.of(changed))));
+        var transferred = tx.execute(status -> service.transfer(1L, new TransferRequest(10L, 11L, List.of(new UnitVersion(UUID.fromString(saved.units().getFirst().id()), 0)))));
+        assertEquals("No onion", transferred.getFirst().units().getFirst().remark());
+    }
+    @Test void wholeOrderVoidIsAtomicAndRequiresCompleteCurrentPortions() {
+        jdbc.execute("ALTER TABLE pos_order_units ADD COLUMN void_reason VARCHAR(500)");
+        jdbc.execute("ALTER TABLE pos_order_units DROP CONSTRAINT chk_unit_payment");
+        jdbc.execute("ALTER TABLE pos_order_units ADD CONSTRAINT chk_unit_payment CHECK (payment_status IN ('UNPAID', 'PAID', 'VOIDED'))");
+        var saved = create(request());
+        var units = saved.units().stream().map(unit -> new UnitVersion(UUID.fromString(unit.id()), unit.version())).toList();
+        var stale = new ArrayList<>(units);
+        stale.set(1, new UnitVersion(units.get(1).id(), units.get(1).version() + 1));
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.voidOrder(1L, saved.id(), new VoidOrderRequest(10L, "Cancelled", stale))));
+        assertEquals(3, service.list(1L).getFirst().units().size());
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.voidOrder(1L, saved.id(), new VoidOrderRequest(10L, "Cancelled", units.subList(0, 2)))));
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.voidOrder(2L, saved.id(), new VoidOrderRequest(10L, "Cancelled", units))));
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.voidOrder(1L, saved.id(), new VoidOrderRequest(10L, " ", units))));
+        assertTrue(tx.execute(status -> service.voidOrder(1L, saved.id(), new VoidOrderRequest(10L, "Cancelled", units))).isEmpty());
+        assertTrue(service.find(1L, saved.id()).units().stream().allMatch(unit -> unit.paymentStatus().equals("VOIDED")));
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM pos_order_units WHERE void_reason = 'Cancelled'", Integer.class));
+    }
+    @Test void voidPreservesSnapshotAndRemovesPortionFromUnpaidList() {
+        jdbc.execute("ALTER TABLE pos_order_units ADD COLUMN void_reason VARCHAR(500)");
+        jdbc.execute("ALTER TABLE pos_order_units DROP CONSTRAINT chk_unit_payment");
+        jdbc.execute("ALTER TABLE pos_order_units ADD CONSTRAINT chk_unit_payment CHECK (payment_status IN ('UNPAID', 'PAID', 'VOIDED'))");
+        var saved = create(request());
+        var unit = saved.units().getFirst();
+        for (String reason : Arrays.asList(null, "", "   ")) {
+            var invalid = assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.voidUnit(1L, unit.id(), new VoidRequest(10L, unit.version(), reason))));
+            assertEquals(400, invalid.getStatusCode().value());
+        }
+        var result = tx.execute(status -> service.voidUnit(1L, unit.id(), new VoidRequest(10L, unit.version(), " Wrong item ")));
+        assertEquals("Wrong item", jdbc.queryForObject("SELECT void_reason FROM pos_order_units WHERE id = ?", String.class, unit.id()));
+        assertEquals(2, result.getFirst().units().size());
+        var stored = service.find(1L, saved.id()).units().getFirst();
+        assertEquals("VOIDED", stored.paymentStatus());
+        assertEquals(unit.options(), stored.options());
+        assertEquals(unit.price(), stored.price());
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.voidUnit(1L, unit.id(), new VoidRequest(10L, unit.version(), "Wrong item"))));
+        var other = saved.units().get(1);
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.voidUnit(2L, other.id(), new VoidRequest(10L, other.version(), "Wrong item"))));
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.voidUnit(1L, other.id(), new VoidRequest(11L, other.version(), "Wrong item"))));
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.voidUnit(1L, other.id(), new VoidRequest(10L, other.version() + 1, "Wrong item"))));
+        jdbc.update("UPDATE pos_order_units SET payment_status = 'PAID' WHERE id = ?", other.id());
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.voidUnit(1L, other.id(), new VoidRequest(10L, other.version(), "Wrong item"))));
+    }
     @Test void storesThreeIndependentPortionsAndOptionSnapshots() {
         var saved = create(request());
         assertEquals(3, saved.units().size());

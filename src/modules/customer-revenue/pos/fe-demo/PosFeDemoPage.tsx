@@ -25,7 +25,7 @@ import { tableSeats } from '../services/tableSeats'
 import { usePosLayout } from '../services/posLayout'
 import './PosFeDemoPage.css'
 
-type Dish = { id: string; name: string; category: string; price: number; description: string; photo: string | undefined; source: ItemResponse; customization?: string; selection?: ModifierSelection }
+type Dish = { id: string; name: string; category: string; price: number; description: string; photo: string | undefined; source: ItemResponse; customization?: string; remark?: string; selection?: ModifierSelection }
 type DishId = Dish['id']
 type Quantities = Partial<Record<DishId, number>>
 type Ticket = { quantities: Quantities; note: string }
@@ -220,6 +220,21 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
     setAnnouncement('')
   }
 
+  function updateSelectedRemark(remark: string) {
+    if (orderLocked || !selectedDish) return
+    // Give this table's edited line its own identity so other drafts stay intact.
+    const prefix = `remark-line:${table}:`
+    const id = selectedDish.id.startsWith(prefix) ? selectedDish.id : prefix + crypto.randomUUID()
+    setConfigured(current => ({ ...current, [id]: { ...selectedDish, id, remark } }))
+    updateOrder(current => {
+      const quantity = current.draft.quantities[selectedDish.id]
+      if (!quantity) return current
+      return { ...current, draft: { ...current.draft, quantities: replaceDraftLine(current.draft.quantities, selectedDish.id, id, quantity) } }
+    })
+    setSelectedLine(id)
+    setAnnouncement('')
+  }
+
   async function sendOrder() {
     if (savingRef.current || loading || error || (!pendingSubmission && (!count || !table))) return
     savingRef.current = true
@@ -263,6 +278,8 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
               return <div className="waiter-tables__tile" key={row.id}><button className="waiter-tables__card" data-state={state} aria-pressed={selectedTableId === String(row.id)} onClick={() => {
                 if (pendingTableAction) runTableAction(pendingTableAction, row)
                 else setSelectedTableId(String(row.id))
+              }} onDoubleClick={() => {
+                if (!pendingTableAction && !transferTable) runTableAction('add', row)
               }}>
                 <span className="waiter-tables__status"><i aria-hidden="true" />{t('pos.tableState.' + state, { defaultValue: state === 'draft' ? 'Draft' : state === 'ordered' ? 'Ordered' : 'Open' })}</span>
                 <span className="waiter-tables__plan" data-shape={row.shape === 'ROUND' ? 'round' : 'square'}>
@@ -300,9 +317,10 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
     <div className="waiter-demo waiter-demo--ordering">
       {quantityDialogOpen && selectedDish && !orderLocked && <QuantityDialog name={selectedDish.name} quantity={order.draft.quantities[selectedDish.id] ?? 1} onClose={() => setQuantityDialogOpen(false)} onSave={quantity => { setQuantity(quantity); setQuantityDialogOpen(false) }} />}
       {transferTable && <TableTransferDialog catalog={catalog} source={transferTable.source} tables={tables} wholeTable={false} onOrdersChange={setSavedOrders} onClose={() => setTransferTable(null)} />}
-      {customizing && <ItemCustomizationDialog showImages={layout.display === 'image'} key={customizing.id} item={customizing.source} items={itemData} catalog={catalog} initialSelection={customizing.selection} initialQuantity={editingLine ? order.draft.quantities[editingLine] ?? 1 : 1} editing={!!editingLine} onClose={() => { setCustomizing(null); setEditingLine(null) }} onAdd={(result, quantity) => {
-        const id = customizing.source.classAssignments.length ? 'custom:' + result.key : String(customizing.source.id)
-        setConfigured(current => ({ ...current, [id]: { ...customizing, id, price: result.price, customization: result.labels.join('\n'), selection: result.selection } }))
+      {customizing && <ItemCustomizationDialog showImages={layout.display === 'image'} key={customizing.id} item={customizing.source} items={itemData} catalog={catalog} initialRemark={customizing.remark} initialSelection={customizing.selection} initialQuantity={editingLine ? order.draft.quantities[editingLine] ?? 1 : 1} editing={!!editingLine} onClose={() => { setCustomizing(null); setEditingLine(null) }} onAdd={(result, quantity, remark) => {
+        const baseId = customizing.source.classAssignments.length ? 'custom:' + result.key : String(customizing.source.id)
+        const id = remark ? baseId + ':remark:' + JSON.stringify(remark) : baseId
+        setConfigured(current => ({ ...current, [id]: { ...customizing, id, price: result.price, remark, customization: result.labels.join('\n'), selection: result.selection } }))
         updateOrder(current => ({ ...current, draft: { ...current.draft, quantities: replaceDraftLine(current.draft.quantities, editingLine, id, quantity) } }))
         setOrderOpen(true)
         setSelectedLine(id)
@@ -381,7 +399,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
           <button type="button" className="waiter-demo__order-toggle" aria-label={orderOpen ? t('pos.hideOrder', { defaultValue: 'Hide order' }) : t('pos.showOrder', { defaultValue: 'Show order' })} title={orderOpen ? t('pos.hideOrder', { defaultValue: 'Hide order' }) : t('pos.showOrder', { defaultValue: 'Show order' })} aria-expanded={orderOpen} aria-controls="waiter-order-panel" onClick={() => setOrderOpen(open => !open)}>
             <span aria-hidden="true">{(layout.side === 'left') === orderOpen ? '‹' : '›'}</span>
           </button>
-          {savedOrdersOpen ? <SavedOrdersDialog inline tableName={tables.find(row => String(row.id) === table)?.name ?? '—'} orders={tableSavedOrders} onClose={() => setSavedOrdersOpen(false)} /> : <>
+          {savedOrdersOpen ? <SavedOrdersDialog items={itemData} inline catalog={catalog} onOrdersChange={setSavedOrders} tableName={tables.find(row => String(row.id) === table)?.name ?? '—'} orders={tableSavedOrders} onClose={() => setSavedOrdersOpen(false)} /> : <>
           <div className="waiter-demo__order-head">
             <div className="waiter-demo__table-heading"><div id="waiter-order-heading">
               <SidebarSelect id="waiter-table-select" className="waiter-demo__table-picker" label={t('pos.chooseTable')} hideLabel menuPortal scrollSelectedIntoView
@@ -410,7 +428,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                       if (orderLocked || (event.target instanceof Element && event.target.closest('button'))) return
                       setSelectedLine(dish.id)
                     }}>
-                      <button type="button" className="waiter-demo__line-select" disabled={orderLocked} aria-pressed={selectedDish?.id === dish.id} aria-label={t('pos.selectQuantityLine', { name: dish.name })} onClick={() => setSelectedLine(dish.id)}><strong>{dish.name} <span className="waiter-demo__line-quantity">×{quantity}</span></strong>{dish.customization && <small className="waiter-demo__modifiers">{dish.customization}</small>}</button>
+                      <button type="button" className="waiter-demo__line-select" disabled={orderLocked} aria-pressed={selectedDish?.id === dish.id} aria-label={t('pos.selectQuantityLine', { name: dish.name })} onClick={() => setSelectedLine(dish.id)}><strong>{dish.name} <span className="waiter-demo__line-quantity">×{quantity}</span></strong>{dish.remark && <small className="waiter-demo__modifiers">{t('pos.foodRemark')}: {dish.remark}</small>}{dish.customization && <small className="waiter-demo__modifiers">{dish.customization}</small>}</button>
                       <span>{money(dish.price * quantity)}</span>
                       <div className="waiter-demo__line-actions">
                         <button type="button" disabled={orderLocked} aria-label={t('pos.editOrderLine', { name: dish.name })} title={t('pos.editOrderLine', { name: dish.name })} onClick={() => { setEditingLine(dish.id); setCustomizing(dish) }}><IconPencil /></button>
@@ -426,6 +444,10 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
 
           </ScrollArea>
           <div className="waiter-demo__order-footer">
+            {selectedDish && <label className="waiter-demo__item-remark">
+              <span>{t('pos.foodRemark')} · {selectedDish.name}</span>
+              <textarea rows={2} maxLength={500} disabled={orderLocked} value={selectedDish.remark ?? ''} placeholder={t('pos.foodRemarkPlaceholder')} onChange={event => updateSelectedRemark(event.target.value)} />
+            </label>}
             {/* <label className="waiter-demo__note">
               {t('pos.kitchenNote')}
               <textarea disabled={orderLocked} rows={2} maxLength={250} value={order.draft.note} placeholder={t('pos.kitchenNotePlaceholder')} onChange={(event) => {

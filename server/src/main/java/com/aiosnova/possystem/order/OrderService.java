@@ -40,10 +40,12 @@ public class OrderService {
         String orderId = UUID.randomUUID().toString();
         jdbc.update("INSERT INTO pos_orders (id, catalog_id, original_table_id, request_key, kitchen_note, order_code) VALUES (?, ?, ?, ?, ?, ?)",
                 orderId, catalogId, request.tableId(), requestKey, request.note().strip(), numbers.next());
-        for (var unit : units) {
+        for (int index = 0; index < units.size(); index++) {
+            var unit = units.get(index);
+            String remark = request.units().get(index).remark();
             String id = UUID.randomUUID().toString();
-            jdbc.update("INSERT INTO pos_order_units (id, catalog_id, order_id, item_id, item_code, item_name, unit_price, table_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    id, catalogId, orderId, unit.itemId(), unit.code(), unit.name(), unit.price(), request.tableId());
+            jdbc.update("INSERT INTO pos_order_units (id, catalog_id, order_id, item_id, item_code, item_name, unit_price, table_id, item_remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    id, catalogId, orderId, unit.itemId(), unit.code(), unit.name(), unit.price(), request.tableId(), remark == null ? "" : remark.strip());
             for (var option : unit.options()) {
                 jdbc.update("INSERT INTO pos_order_unit_options (catalog_id, unit_id, class_id, option_id, option_item_id, class_name, option_name, pricing_mode, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         catalogId, id, option.classId(), option.optionId(), option.itemId(), option.className(), option.name(), option.pricingMode(), option.price());
@@ -61,6 +63,7 @@ public class OrderService {
         for (int i = 0; i < saved.units().size(); i++) {
             var unit = saved.units().get(i);
             var input = request.units().get(i);
+            if (!unit.remark().equals(input.remark() == null ? "" : input.remark().strip())) return false;
             if (!unit.itemId().equals(input.itemId()) || unit.price().compareTo(input.expectedPrice()) != 0) return false;
             var selected = input.selections().stream()
                     .flatMap(group -> group.optionIds().stream().map(id -> Map.entry(group.classId(), id)))
@@ -103,6 +106,52 @@ public class OrderService {
         return list(catalogId);
     }
 
+    @Transactional
+    public List<Order> voidUnit(Long catalogId, String id, VoidRequest request) {
+        if (request.reason() == null || request.reason().isBlank() || request.reason().length() > 500)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a void reason (maximum 500 characters).");
+        lockCatalog(catalogId);
+        int changed = jdbc.update("""
+                UPDATE pos_order_units SET payment_status = 'VOIDED', void_reason = ?, version = version + 1, updated_at = CURRENT_TIMESTAMP
+                WHERE catalog_id = ? AND id = ? AND table_id = ? AND version = ? AND payment_status = 'UNPAID'
+                """, request.reason() == null ? "" : request.reason().strip(), catalogId, id, request.tableId(), request.version());
+        if (changed != 1) throw conflict("This portion has changed, moved, been paid or voided. Refresh the order.");
+        return list(catalogId);
+    }
+
+    @Transactional
+    public List<Order> voidOrder(Long catalogId, String orderId, VoidOrderRequest request) {
+        lockCatalog(catalogId);
+        var ids = new HashSet<>(jdbc.queryForList("SELECT id FROM pos_order_units WHERE catalog_id = ? AND order_id = ? AND table_id = ? AND payment_status = 'UNPAID'", String.class, catalogId, orderId, request.tableId()));
+        var selected = request.units().stream().map(unit -> unit.id().toString()).toList();
+        if (ids.isEmpty() || selected.size() != new HashSet<>(selected).size() || !ids.equals(new HashSet<>(selected)))
+            throw conflict("The order has changed. Refresh before voiding the whole order.");
+        for (var unit : request.units()) voidUnit(catalogId, unit.id().toString(), new VoidRequest(request.tableId(), unit.version(), request.reason()));
+        return list(catalogId);
+    }
+
+    @Transactional
+    public List<Order> editUnit(Long catalogId, String id, EditUnitRequest request) {
+        lockCatalog(catalogId);
+        var rows = jdbc.queryForList("SELECT order_id, item_id FROM pos_order_units WHERE catalog_id = ? AND id = ? AND table_id = ? AND version = ? AND payment_status = 'UNPAID'", catalogId, id, request.tableId(), request.version());
+        if (rows.isEmpty()) throw conflict("This portion has changed, moved or been paid. Refresh the order.");
+        if (request.quantity() < 1 || request.quantity() > 500 || ((Number) rows.getFirst().get("item_id")).longValue() != request.item().itemId())
+            throw conflict("Select the same item and a quantity from 1 to 500.");
+        var priced = pricing.price(catalogId, request.item());
+        String remark = request.item().remark() == null ? "" : request.item().remark().strip();
+        String orderId = rows.getFirst().get("order_id").toString();
+        int count = jdbc.queryForObject("SELECT COUNT(*) FROM pos_order_units WHERE catalog_id = ? AND order_id = ? AND payment_status = 'UNPAID'", Integer.class, catalogId, orderId);
+        if (count + request.quantity() - 1 > 500) throw conflict("An order can contain at most 500 unpaid portions.");
+        jdbc.update("UPDATE pos_order_units SET item_name = ?, item_code = ?, unit_price = ?, item_remark = ?, version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE catalog_id = ? AND id = ?", priced.name(), priced.code(), priced.price(), remark, catalogId, id);
+        jdbc.update("DELETE FROM pos_order_unit_options WHERE catalog_id = ? AND unit_id = ?", catalogId, id);
+        for (int i = 0; i < request.quantity(); i++) {
+            String unitId = i == 0 ? id : UUID.randomUUID().toString();
+            if (i > 0) jdbc.update("INSERT INTO pos_order_units (id, catalog_id, order_id, item_id, item_code, item_name, unit_price, table_id, item_remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", unitId, catalogId, orderId, priced.itemId(), priced.code(), priced.name(), priced.price(), request.tableId(), remark);
+            for (var option : priced.options()) jdbc.update("INSERT INTO pos_order_unit_options (catalog_id, unit_id, class_id, option_id, option_item_id, class_name, option_name, pricing_mode, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", catalogId, unitId, option.classId(), option.optionId(), option.itemId(), option.className(), option.name(), option.pricingMode(), option.price());
+        }
+        return list(catalogId);
+    }
+
     private void lockCatalog(Long catalogId) {
         var ids = jdbc.queryForList("SELECT id FROM pos_catalogs WHERE id = ? FOR UPDATE", Long.class, catalogId);
         if (ids.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Catalog not found.");
@@ -135,6 +184,6 @@ public class OrderService {
         String id = rs.getString("id");
         return new Unit(id, rs.getLong("unit_number"), rs.getString("order_id"), rs.getLong("item_id"), rs.getString("item_code"), rs.getString("item_name"),
                 rs.getBigDecimal("unit_price"), rs.getLong("table_id"), rs.getString("payment_status"), rs.getString("kitchen_status"),
-                rs.getInt("version"), List.copyOf(options.getOrDefault(id, List.of())));
+                rs.getInt("version"), List.copyOf(options.getOrDefault(id, List.of())), rs.getString("item_remark"));
     }
 }

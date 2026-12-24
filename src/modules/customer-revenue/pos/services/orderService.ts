@@ -2,12 +2,13 @@ import { apiRequest } from '@/services/httpClient'
 import { posOwnerPath, type PosCatalogContext } from './posCatalogService'
 
 export type OrderSelection = { classId: number; optionIds: number[] }
-export type OrderUnitRequest = { itemId: number; expectedPrice: number; selections: OrderSelection[] }
+export type OrderUnitRequest = { itemId: number; expectedPrice: number; selections: OrderSelection[]; remark?: string }
 export type CreateOrderRequest = { requestKey: string; tableId: number; note: string; units: OrderUnitRequest[] }
 export type SavedOrderUnit = {
   id: string; number: number; orderId: string; itemId: number; code: string; name: string; price: number; tableId: number
-  paymentStatus: 'UNPAID' | 'PAID'; kitchenStatus: 'PENDING' | 'PREPARING' | 'READY' | 'SERVED'; version: number
+  paymentStatus: 'UNPAID' | 'PAID' | 'VOIDED'; kitchenStatus: 'PENDING' | 'PREPARING' | 'READY' | 'SERVED'; version: number
   options: { classId: number; optionId: number; itemId: number | null; className: string; name: string; pricingMode: string; price: number }[]
+  remark?: string
 }
 export type SavedOrder = { id: string; number: string; catalogId: number; originalTableId: number; note: string; createdAt: string; units: SavedOrderUnit[] }
 
@@ -25,6 +26,31 @@ export async function fetchOrders(catalog: PosCatalogContext, signal?: AbortSign
 export async function createOrder(catalog: PosCatalogContext, body: CreateOrderRequest) {
   return checked(await apiRequest<SavedOrder>(posOwnerPath(catalog) + '/orders', { method: 'POST', body }), catalog)
 }
+export async function voidOrderUnit(catalog: PosCatalogContext, unit: SavedOrderUnit, reason = '') {
+  if (unit.paymentStatus !== 'UNPAID') throw new Error('Select an unpaid portion.');
+  const orders = await apiRequest<SavedOrder[]>(posOwnerPath(catalog) + '/orders/units/' + encodeURIComponent(unit.id) + '/void', {
+    method: 'POST', body: { tableId: unit.tableId, version: unit.version, reason },
+  })
+  if (!Array.isArray(orders)) throw new Error('Invalid saved orders.')
+  return orders.map(order => checked(order, catalog))
+}
+export async function editSavedOrderUnit(catalog: PosCatalogContext, unit: SavedOrderUnit, item: OrderUnitRequest, quantity: number) {
+  if (unit.paymentStatus !== 'UNPAID' || !Number.isInteger(quantity) || quantity < 1 || quantity > 500) throw new Error('Select an unpaid portion and a quantity from 1 to 500.')
+  const orders = await apiRequest<SavedOrder[]>(posOwnerPath(catalog) + '/orders/units/' + encodeURIComponent(unit.id) + '/edit', {
+    method: 'POST', body: { tableId: unit.tableId, version: unit.version, item, quantity },
+  })
+  if (!Array.isArray(orders)) throw new Error('Invalid saved orders.')
+  return orders.map(order => checked(order, catalog))
+}
+export async function voidSavedOrder(catalog: PosCatalogContext, order: SavedOrder, reason: string) {
+  const units = order.units.filter(unit => unit.paymentStatus === 'UNPAID')
+  if (!units.length || !reason.trim() || units.some(unit => unit.tableId !== units[0].tableId)) throw new Error('Select an unpaid order and a void reason.')
+  const orders = await apiRequest<SavedOrder[]>(posOwnerPath(catalog) + '/orders/' + encodeURIComponent(order.id) + '/void', {
+    method: 'POST', body: { tableId: units[0].tableId, reason: reason.trim(), units: units.map(unit => ({ id: unit.id, version: unit.version })) },
+  })
+  if (!Array.isArray(orders)) throw new Error('Invalid saved orders.')
+  return orders.map(order => checked(order, catalog))
+}
 export async function transferOrderUnit(catalog: PosCatalogContext, unit: SavedOrderUnit, toTableId: number) {
   return transferOrderUnits(catalog, [unit], toTableId)
 }
@@ -39,12 +65,13 @@ export async function transferOrderUnits(catalog: PosCatalogContext, units: Save
   return orders.map(order => checked(order, catalog))
 }
 
-export function orderUnitRequests(lines: { source: { id: number }; price: number; selection?: Record<number, number[]>; quantity: number }[]): OrderUnitRequest[] {
+export function orderUnitRequests(lines: { source: { id: number }; price: number; selection?: Record<number, number[]>; quantity: number; remark?: string }[]): OrderUnitRequest[] {
   const units: OrderUnitRequest[] = []
   for (const line of lines) {
     if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 500 || units.length + line.quantity > 500)
       throw new Error('An order can contain at most 500 portions.')
-    for (let i = 0; i < line.quantity; i++) units.push({ itemId: line.source.id, expectedPrice: line.price / 100,
+    if ((line.remark?.length ?? 0) > 500) throw new Error('Item remarks can contain at most 500 characters.')
+    for (let i = 0; i < line.quantity; i++) units.push({ itemId: line.source.id, expectedPrice: line.price / 100, remark: line.remark?.trim() ?? '',
       selections: Object.entries(line.selection ?? {}).map(([id, ids]) => ({ classId: Number(id), optionIds: [...ids].sort((a, b) => a - b) })).sort((a, b) => a.classId - b.classId) })
   }
   return units

@@ -1,6 +1,7 @@
 package com.aiosnova.possystem.table;
 
 import com.aiosnova.possystem.catalog.PosCatalogService;
+import com.aiosnova.possystem.table.DiningTableService.Position;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.List;
@@ -34,6 +35,15 @@ public class DiningTableController {
     @GetMapping("/{id}")
     public DiningTableService.DiningTable find(@PathVariable String ownerType, @PathVariable Long ownerId, @PathVariable Long id) {
         return service.find(catalogId(ownerType, ownerId), id);
+    }
+    @GetMapping("/layout")
+    public List<DiningTableService.Position> positions(@PathVariable String ownerType, @PathVariable Long ownerId) {
+        return service.positions(catalogId(ownerType, ownerId));
+    }
+    public record LayoutRequest(@NotNull @Size(max=1000) List<@NotNull @Valid Position> positions) {}
+    @PutMapping("/layout")
+    public List<DiningTableService.Position> savePositions(@PathVariable String ownerType, @PathVariable Long ownerId, @Valid @RequestBody LayoutRequest body) {
+        return service.savePositions(catalogId(ownerType, ownerId), body.positions());
     }
     @PostMapping
     public ResponseEntity<DiningTableService.DiningTable> create(@PathVariable String ownerType, @PathVariable Long ownerId, @Valid @RequestBody TableRequest body) {

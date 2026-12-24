@@ -23,6 +23,7 @@ import { CategoryBrowser } from '../components/CategoryBrowser'
 import { type MenuCategory } from '../services/categoryNavigation'
 import { tableSeats } from '../services/tableSeats'
 import { usePosLayout } from '../services/posLayout'
+import { useTablePositions } from '../hooks/useTablePositions'
 import './PosFeDemoPage.css'
 
 type Dish = { id: string; name: string; category: string; price: number; description: string; photo: string | undefined; source: ItemResponse; customization?: string; remark?: string; selection?: ModifierSelection }
@@ -99,6 +100,8 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   const layout = usePosLayout(catalog)
   const [page, setPage] = useState(0)
   const [tables, setTables] = useState<DiningTable[]>([])
+  const [editingPositions, setEditingPositions] = useState(false)
+  const floor = useTablePositions(catalog, tables.length)
   const selectedTable = tables.find(row => String(row.id) === selectedTableId)
   const [itemData, setItemData] = useState<ItemResponse[]>([])
   const [editingLine, setEditingLine] = useState<string | null>(null)
@@ -158,6 +161,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
     else setTransferTable({ source, wholeTable: false })
   }
   function requestTableAction(action: 'add' | 'transfer') {
+    if (editingPositions) return
     if (selectedTable) runTableAction(action, selectedTable)
     else setPendingTableAction(current => current === action ? null : action)
   }
@@ -268,28 +272,38 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
         <div className="waiter-tables__toolbar"><div><h1>{t('pos.tables', { defaultValue: 'Tables' })}</h1><p>{t('pos.chooseTableHint', { defaultValue: 'Choose a table to start or continue an order.' })}</p></div>
           <input type="search" value={tableSearch} onChange={event => setTableSearch(event.target.value)} placeholder={t('pos.searchTables', { defaultValue: 'Search tables…' })} aria-label={t('pos.searchTables', { defaultValue: 'Search tables…' })} />
         </div>
+        {floor.saveFailed && <p role="alert">{t('pos.tableLayoutSaveFailed')}</p>}
+        {floor.loadFailed && <p role="alert">{t('pos.tableLayoutLoadFailed')} <button type="button" onClick={floor.retry}>{t('pos.retry')}</button></p>}
         {loading ? <p role="status">{t('pos.loadingTables', { defaultValue: 'Loading tables…' })}</p>
           : error ? <p role="alert">{t('pos.tablesLoadFailed')} <button onClick={() => setReload(value => value + 1)}>{t('pos.retry')}</button></p>
-          : <div className="waiter-tables__grid">
+          : <div ref={floor.area} className="waiter-tables__grid waiter-tables__floor" data-editing={editingPositions} style={{ height: floor.height }}>
             {tables.filter(row => row.name.toLowerCase().includes(tableSearch.trim().toLowerCase())).map(row => {
               const ticket = orders[String(row.id)]
               const portions = Object.values(ticket?.draft.quantities ?? {}).reduce<number>((sum, n) => sum + (n ?? 0), 0)
               const state = portions ? 'draft' : savedOrders.some(saved => saved.units.some(unit => unit.tableId === row.id)) ? 'ordered' : 'open'
-              return <div className="waiter-tables__tile" key={row.id}><button className="waiter-tables__card" data-state={state} aria-pressed={selectedTableId === String(row.id)} onClick={() => {
+              const index = tables.findIndex(table => table.id === row.id)
+              return <div className="waiter-tables__tile" key={row.id} style={floor.position(String(row.id), index)}
+                onPointerDown={event => { if (editingPositions && !floor.saving) floor.start(event, String(row.id)) }}
+                onPointerMove={event => { if (editingPositions && !floor.saving) floor.move(event) }}
+                onPointerUp={event => floor.end(event)} onPointerCancel={event => floor.end(event, true)}
+                onKeyDown={event => {
+                  if (!editingPositions || floor.saving) return
+                  const offsets: Record<string, [number, number]> = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }
+                  const offset = offsets[event.key]
+                  if (offset) { event.preventDefault(); floor.nudge(String(row.id), index, ...offset) }
+                }}><button className="waiter-tables__card" data-state={state} aria-pressed={selectedTableId === String(row.id)} onClick={() => {
+                if (editingPositions) return
                 if (pendingTableAction) runTableAction(pendingTableAction, row)
                 else setSelectedTableId(String(row.id))
               }} onDoubleClick={() => {
-                if (!pendingTableAction && !transferTable) runTableAction('add', row)
+                if (!editingPositions && !pendingTableAction && !transferTable) runTableAction('add', row)
               }}>
-                <span className="waiter-tables__status"><i aria-hidden="true" />{t('pos.tableState.' + state, { defaultValue: state === 'draft' ? 'Draft' : state === 'ordered' ? 'Ordered' : 'Open' })}</span>
                 <span className="waiter-tables__plan" data-shape={row.shape === 'ROUND' ? 'round' : 'square'}>
                   <svg className="waiter-tables__chairs" viewBox="0 0 136 136" aria-hidden="true">
                     {tableSeats(row.seats, row.shape ?? 'SQUARE').map((seat, index) => <rect key={index} x={-seat.width / 2} y="-3" width={seat.width} height="6" rx="2" transform={`translate(${seat.x} ${seat.y}) rotate(${seat.rotation})`} />)}
                   </svg>
                   <span className="waiter-tables__desk"><strong>{row.name}</strong></span>
                 </span>
-                <span className="waiter-tables__seats">{t('pos.tableSeatCount', { count: row.seats, defaultValue: '{{count}} seats' })} · {t(row.shape === 'ROUND' ? 'pos.roundTable' : 'pos.squareTable')}</span>
-                {portions > 0 && <span className="waiter-tables__draft">{t('pos.tableDraftCount', { count: portions, defaultValue: '{{count}} items in draft' })}</span>}
               </button>
               </div>
             })}
@@ -299,15 +313,20 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
       <footer className="waiter-tables__actions" aria-label={t('pos.tableOperations')}>
         <p role="status">{pendingTableAction ? t('pos.selectTableForPendingAction', { action: t(pendingTableAction === 'add' ? 'pos.addDishes' : 'pos.transferPortions') }) : selectedTable ? t('pos.selectedTableName', { name: selectedTable.name }) : t('pos.tableActionHint')}</p>
         <div className="waiter-tables__action-buttons">
-          <button type="button" disabled={loading || error || !tables.length}
+          <button type="button" disabled={editingPositions || loading || error || !tables.length}
             aria-pressed={pendingTableAction === 'add'} onClick={() => requestTableAction('add')}>
             {t('pos.addDishes')}
           </button>
-          <button type="button" disabled={orderLocked || loading || error || tables.length < 2}
+          <button type="button" disabled={editingPositions || orderLocked || loading || error || tables.length < 2}
             aria-pressed={pendingTableAction === 'transfer'} onClick={() => requestTableAction('transfer')}>
             {t('pos.transferPortions')}
           </button>
           {pendingTableAction && <button type="button" onClick={() => setPendingTableAction(null)}>{t('pos.cancel')}</button>}
+          <button type="button" aria-pressed={editingPositions} disabled={loading || error || floor.loading || floor.saving || floor.loadFailed || !tables.length || !!transferTable} onClick={async () => {
+            if (editingPositions) { if (await floor.persist()) setEditingPositions(false) }
+            else { setEditingPositions(true); setPendingTableAction(null) }
+          }}>{t(floor.saving ? 'pos.savingTableLayout' : editingPositions ? 'pos.finishTableLayout' : 'pos.editTableLayout')}</button>
+          {editingPositions && <button type="button" disabled={floor.saving} onClick={floor.reset}>{t('pos.resetTableLayout')}</button>}
         </div>
       </footer>
     </div>

@@ -539,9 +539,17 @@
 .waiter-tables__toolbar p { margin: 0; color: var(--muted); font-size: 14px; }
 .waiter-tables__toolbar input { width: min(280px, 100%); box-sizing: border-box; padding: 12px 14px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; }
 .waiter-tables__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 210px)); gap: 16px; }
-.waiter-tables__card { display: flex; flex-direction: column; align-items: center; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); text-align: center; cursor: pointer; }
-.waiter-tables__card:hover, .waiter-tables__card:focus-visible { border-color: var(--accent); outline-offset: 3px; }
-.waiter-tables__card[aria-pressed='true'] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); background: var(--tint); }
+.waiter-tables__grid.waiter-tables__floor { position: relative; display: block; min-width: 164px; }
+.waiter-tables__floor > .waiter-tables__tile { position: absolute; width: 164px; height: 164px; }
+.waiter-tables__floor[data-editing='true'] > .waiter-tables__tile { touch-action: none; user-select: none; cursor: grab; border-radius: 16px; outline: 1px dashed var(--line); }
+.waiter-tables__floor[data-editing='true'] .waiter-tables__card { cursor: grab; }
+.waiter-tables__floor[data-editing='true'] > .waiter-tables__tile:active { cursor: grabbing; z-index: 2; }
+.waiter-tables__layout-actions { display: flex; gap: 8px; }
+.waiter-tables__layout-actions button { min-height: 42px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); }
+.waiter-tables__layout-actions button[aria-pressed='true'] { background: var(--tint); border-color: var(--accent); }
+.waiter-tables__card { display: flex; width: 100%; flex-direction: column; align-items: center; padding: 14px 16px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); text-align: center; cursor: pointer; }
+.waiter-tables__card:hover .waiter-tables__desk, .waiter-tables__card:focus-visible .waiter-tables__desk { border-color: var(--accent); }
+.waiter-tables__card[aria-pressed='true'] .waiter-tables__desk { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .waiter-tables__status { display: flex; align-items: center; gap: 6px; align-self: flex-start; color: var(--muted); font-size: 12px; }
 .waiter-tables__status i { width: 6px; height: 6px; border-radius: 50%; background: #45b890; }
 .waiter-tables__card[data-state='draft'] .waiter-tables__status i { background: #e5ae51; }
@@ -563,7 +571,8 @@
   .waiter-tables__desk { width: 80px; height: 80px; }
 }
 
-.waiter-tables__chairs { position: absolute; inset: 0; width: 100%; height: 100%; fill: color-mix(in srgb, var(--accent) 35%, var(--paper)); stroke: var(--line); stroke-width: .6; pointer-events: none; }
+.waiter-tables__chairs { position: absolute; inset: 0; width: 100%; height: 100%; transform: scale(1); transform-origin: center; overflow: visible; fill: color-mix(in srgb, var(--accent) 35%, var(--paper)); stroke: var(--line); stroke-width: .6; pointer-events: none; }
+.waiter-tables__plan { flex-shrink: 0; }
 
 /* Quantity keys stay on the screen-facing outer edge of the order panel. */
 .waiter-demo {

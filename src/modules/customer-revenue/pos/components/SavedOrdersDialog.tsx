@@ -9,7 +9,7 @@ import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import { SidebarSelect } from '@/components/navigation/SidebarSelect'
 import { ApiError } from '@/services/httpClient'
 import '@/components/ui/ModalTemplate.css'
-import { fetchOrders, voidOrderUnit, voidSavedOrder, editSavedOrderUnit, type SavedOrder, type SavedOrderUnit } from '../services/orderService'
+import { fetchVoidReasons, addVoidReason as createVoidReason, fetchOrders, voidOrderUnit, voidSavedOrder, editSavedOrderUnit, type SavedOrder, type SavedOrderUnit } from '../services/orderService'
 import type { PosCatalogContext } from '../services/posCatalogService'
 import './SavedOrdersDialog.css'
 
@@ -37,23 +37,29 @@ export function SavedOrdersDialog({ tableName, orders, onClose, inline = false, 
     finally { busyRef.current = false; setBusy(false) }
   }
   const [voidReason, setVoidReason] = useState('')
-  const reasonKey = `pos-void-reasons:${catalog.type}:${catalog.id}:${catalog.catalogId}`
-  const [customReasons, setCustomReasons] = useState<string[]>(() => {
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem(reasonKey) ?? '[]')
-      return Array.isArray(saved) ? [...new Set(saved.filter((value): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= 500))] : []
-    } catch { return [] }
-  })
+  const [customReasons, setCustomReasons] = useState<string[]>([])
+  const [savingReason, setSavingReason] = useState(false)
+  const reasonSavingRef = useRef(false)
+  useEffect(() => {
+    if (!pendingVoid) return
+    const controller = new AbortController()
+    fetchVoidReasons(catalog, controller.signal).then(rows => { if (!controller.signal.aborted) setCustomReasons(rows) })
+      .catch(() => { if (!controller.signal.aborted) setError(t('pos.voidReasonLoadFailed')) })
+    return () => controller.abort()
+  }, [catalog, !!pendingVoid, t])
   const [addingReason, setAddingReason] = useState(false)
   const [newReason, setNewReason] = useState('')
   const reasons = [...new Set([t('pos.voidReasonWrongItem'), t('pos.voidReasonCancelled'), t('pos.voidReasonUnavailable'), t('pos.voidReasonDuplicate'), ...customReasons])]
-  function addReason() {
+  async function addReason() {
     const reason = newReason.trim()
-    if (!reason || reason.length > 500) return
-    const next = [...new Set([...customReasons, reason])]
-    try { localStorage.setItem(reasonKey, JSON.stringify(next)) }
-    catch { setError(t('pos.voidReasonSaveFailed')); return }
-    setCustomReasons(next); setVoidReason(reason); setNewReason(''); setAddingReason(false); setError('')
+    if (!reason || reason.length > 500 || reasonSavingRef.current) return
+    reasonSavingRef.current = true; setSavingReason(true); setError('')
+    try {
+      const saved = await createVoidReason(catalog, reason)
+      setCustomReasons(current => [...new Set([...current, saved.reason])])
+      setVoidReason(saved.reason); setNewReason(''); setAddingReason(false)
+    } catch { setError(t('pos.voidReasonSaveFailed')) }
+    finally { reasonSavingRef.current = false; setSavingReason(false) }
   }
   async function voidPortion(unit: SavedOrderUnit | SavedOrder) {
     if (busyRef.current || !voidReason.trim()) return
@@ -107,10 +113,10 @@ export function SavedOrdersDialog({ tableName, orders, onClose, inline = false, 
       <div className="pos-void-dialog__reason">
         <div className="pos-void-dialog__reason-picker"><SidebarSelect menuPortal menuMaxHeight={260} className="pos-void-reason-select" label={t('pos.voidReason')} value={voidReason} disabled={busy} onChange={setVoidReason} options={[{ value: '', label: t('pos.selectVoidReason') }, ...reasons.map(reason => ({ value: reason, label: reason }))]} />
           <button type="button" className="pos-void-dialog__add" disabled={busy} aria-label={t('pos.addVoidReason')} title={t('pos.addVoidReason')} aria-expanded={addingReason} onClick={() => { setAddingReason(open => !open); setNewReason('') }}>+</button></div>
-        {addingReason && <div className="pos-void-dialog__new-reason"><input autoFocus aria-label={t('pos.newVoidReason')} placeholder={t('pos.newVoidReason')} maxLength={500} value={newReason} disabled={busy} onChange={event => setNewReason(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addReason() } }} /><button type="button" className="pos-void-dialog__add" disabled={busy || !newReason.trim()} onClick={addReason}>{t('pos.addVoidReason')}</button></div>}
+        {addingReason && <div className="pos-void-dialog__new-reason"><input autoFocus aria-label={t('pos.newVoidReason')} placeholder={t('pos.newVoidReason')} maxLength={500} value={newReason} disabled={busy} onChange={event => setNewReason(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addReason() } }} /><button type="button" className="pos-void-dialog__add" disabled={busy || savingReason || !newReason.trim()} onClick={addReason}>{t('pos.addVoidReason')}</button></div>}
       </div>
     </>}
-      confirmLabel={t('pos.voidPortion')} cancelLabel={t('pos.cancel')} busyLabel={t('pos.voidPortion')} busy={busy} error={error} confirmDisabled={!voidReason.trim()}
+      confirmLabel={t('pos.voidPortion')} cancelLabel={t('pos.cancel')} busyLabel={t('pos.voidPortion')} busy={busy || savingReason} error={error} confirmDisabled={!voidReason.trim()}
       onCancel={() => { if (!busyRef.current) { setPendingVoid(null); setError('') } }} onConfirm={() => pendingVoid ? voidPortion(pendingVoid) : undefined} />
   </>
 }

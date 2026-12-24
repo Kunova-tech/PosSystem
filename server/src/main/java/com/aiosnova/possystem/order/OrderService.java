@@ -152,6 +152,23 @@ public class OrderService {
         return list(catalogId);
     }
 
+    @Transactional(readOnly = true)
+    public List<String> voidReasons(Long catalogId) {
+        return jdbc.queryForList("SELECT reason FROM pos_void_reasons WHERE catalog_id = ? ORDER BY id", String.class, catalogId);
+    }
+
+    @Transactional
+    public String addVoidReason(Long catalogId, String reason) {
+        if (reason == null || reason.isBlank() || reason.length() > 500)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a reason up to 500 characters.");
+        lockCatalog(catalogId);
+        String value = reason.strip();
+        var existing = jdbc.queryForList("SELECT reason FROM pos_void_reasons WHERE catalog_id = ? AND reason = ?", String.class, catalogId, value);
+        if (!existing.isEmpty()) return existing.getFirst();
+        jdbc.update("INSERT INTO pos_void_reasons (catalog_id, reason) VALUES (?, ?)", catalogId, value);
+        return value;
+    }
+
     private void lockCatalog(Long catalogId) {
         var ids = jdbc.queryForList("SELECT id FROM pos_catalogs WHERE id = ? FOR UPDATE", Long.class, catalogId);
         if (ids.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Catalog not found.");

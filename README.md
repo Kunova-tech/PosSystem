@@ -135,15 +135,18 @@ migrations; the picker uses database IDs.
 ## Standalone POS demo
 
 Run `npm.cmd run dev` and open http://localhost:5175/pos.
-Configure `VITE_POS_USERNAME=admin` and `VITE_POS_PASSWORD=123456` in `.env`.
-Missing credentials disable demo login. Restart Vite after changing them, or
-rebuild for deployment. These values are public in the frontend build.
-This is a frontend demo credential check, not
-server authentication or company authorization. Refreshing requires login again.
-Set `VITE_POS_CATALOG_ID` in `.env` to an existing `pos_catalogs.id` and restart
-Vite (rebuild for deployment). The catalog determines the company/group; this
-entry does not use the management sidebar selection. Start the database backend
-on port 8080. The build includes both `index.html` and `posfedemo.html`.
+Configure `VITE_POS_USERNAME`, `VITE_POS_PASSWORD` and `VITE_POS_CATALOG_ID`
+in the backend process environment. On EC2, use `/etc/possystem/backend.env`
+and restart `possystem-backend` after changes; no frontend rebuild is needed.
+Despite their legacy names, these settings are read only by the backend.
+The standalone entry posts credentials to `/api/pos-entry/login` and receives
+only the configured catalog ID on success. Missing settings disable login.
+Use an existing `pos_catalogs.id`; this entry ignores the management sidebar
+selection. Refreshing requires login again. This demo entry check does not add
+sessions or account authorization to the existing catalog APIs.
+For local development, start the backend on port 8080 with those environment
+variables set (Vite's `.env` does not configure the Java process).
+The build includes both `index.html` and `posfedemo.html`.
 Vite dev and preview serve `/pos` and `/pos/` using the standalone
 HTML entry. Production hosts must internally rewrite those paths to
 `/posfedemo.html`; see `deploy/nginx-api.conf.example` for Nginx configuration.

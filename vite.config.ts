@@ -37,6 +37,10 @@ export default defineConfig({
   port: 5175,
   strictPort: true,
   proxy: {
+    '/api/pos-entry': {
+      target: 'http://localhost:8080',
+      changeOrigin: true,
+    },
     '/api/pos-catalogs': {
       target: 'http://localhost:8080',
       changeOrigin: true,

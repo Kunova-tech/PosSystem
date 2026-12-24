@@ -2,6 +2,10 @@ import { apiRequest } from '@/services/httpClient'
 import { posOwnerPath, type PosCatalogContext } from './posCatalogService'
 
 export type OrderSelection = { classId: number; optionIds: number[] }
+export const fetchVoidReasons = (catalog: PosCatalogContext, signal?: AbortSignal) =>
+  apiRequest<string[]>(posOwnerPath(catalog) + '/orders/void-reasons', { signal, cache: 'no-store' })
+export const addVoidReason = (catalog: PosCatalogContext, reason: string) =>
+  apiRequest<{ reason: string }>(posOwnerPath(catalog) + '/orders/void-reasons', { method: 'POST', body: { reason } })
 export type OrderUnitRequest = { itemId: number; expectedPrice: number; selections: OrderSelection[]; remark?: string }
 export type CreateOrderRequest = { requestKey: string; tableId: number; note: string; units: OrderUnitRequest[] }
 export type SavedOrderUnit = {

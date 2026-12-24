@@ -1,6 +1,7 @@
 package com.aiosnova.possystem.table;
 
 import java.util.List;
+import jakarta.validation.constraints.*;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,6 +18,27 @@ public class DiningTableService {
     public record DiningTable(Long id, String name, int seats, String status, TableShape shape) {}
     private final JdbcTemplate jdbc;
     public DiningTableService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    public record Position(@NotNull @Positive Long id, @NotNull @DecimalMin("0") @DecimalMax("1") Double x,
+                           @NotNull @DecimalMin("0") @DecimalMax("10000") Double y) {}
+
+    public List<Position> positions(Long catalogId) {
+        return jdbc.query("SELECT id, layout_x, layout_y FROM dining_tables WHERE catalog_id = ? AND layout_x IS NOT NULL AND layout_y IS NOT NULL ORDER BY id",
+                (rs, row) -> new Position(rs.getLong("id"), rs.getDouble("layout_x"), rs.getDouble("layout_y")), catalogId);
+    }
+    @Transactional
+    public List<Position> savePositions(Long catalogId, List<Position> positions) {
+        jdbc.queryForList("SELECT id FROM pos_catalogs WHERE id = ? FOR UPDATE", Long.class, catalogId);
+        var ids = new java.util.HashSet<Long>();
+        for (var position : positions) {
+            if (position == null || position.id() == null || position.x() == null || position.y() == null ||
+                    !Double.isFinite(position.x()) || !Double.isFinite(position.y()) || position.x() < 0 || position.x() > 1 || position.y() < 0 || position.y() > 10000 || !ids.add(position.id()))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid table positions.");
+            find(catalogId, position.id());
+        }
+        jdbc.update("UPDATE dining_tables SET layout_x = NULL, layout_y = NULL WHERE catalog_id = ?", catalogId);
+        for (var position : positions) jdbc.update("UPDATE dining_tables SET layout_x = ?, layout_y = ? WHERE catalog_id = ? AND id = ?", position.x(), position.y(), catalogId, position.id());
+        return positions(catalogId);
+    }
 
     public List<DiningTable> list(Long catalogId) {
         return jdbc.query("SELECT id, name, seats, status, shape FROM dining_tables WHERE catalog_id = ? ORDER BY id",

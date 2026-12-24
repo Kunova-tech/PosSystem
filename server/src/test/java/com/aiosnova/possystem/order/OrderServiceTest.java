@@ -43,6 +43,17 @@ class OrderServiceTest {
         return new CreateRequest(UUID.randomUUID(), 10L, "Serve together", List.of(unit, unit, unit));
     }
     Order create(CreateRequest request) { return tx.execute(status -> service.create(1L, request)); }
+    @Test void voidReasonsPersistDeduplicateAndStayWithinCatalog() {
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V23__create_void_reasons.sql")).execute(jdbc.getDataSource());
+        assertEquals("Wrong item", tx.execute(status -> service.addVoidReason(1L, " Wrong item ")));
+        assertEquals("Wrong item", tx.execute(status -> service.addVoidReason(1L, "Wrong item")));
+        assertEquals(List.of("Wrong item"), service.voidReasons(1L));
+        assertTrue(service.voidReasons(2L).isEmpty());
+        assertEquals("Wrong item", tx.execute(status -> service.addVoidReason(2L, "Wrong item")));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM pos_void_reasons", Integer.class));
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.addVoidReason(1L, " ")));
+        assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.addVoidReason(1L, "x".repeat(501))));
+    }
     @Test void editsUnpaidPortionAndAddsIndependentCopiesWithServerPrices() {
         var saved = create(request());
         var unit = saved.units().getFirst();

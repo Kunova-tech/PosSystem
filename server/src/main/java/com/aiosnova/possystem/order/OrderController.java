@@ -28,6 +28,16 @@ public class OrderController {
     public ResponseEntity<Order> find(@PathVariable String ownerType, @PathVariable Long ownerId, @PathVariable UUID id) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.find(catalog(ownerType, ownerId), id.toString()));
     }
+    @GetMapping("/void-reasons")
+    public ResponseEntity<List<String>> voidReasons(@PathVariable String ownerType, @PathVariable Long ownerId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.voidReasons(catalog(ownerType, ownerId)));
+    }
+    public record ReasonRequest(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=500) String reason) {}
+    public record ReasonResponse(String reason) {}
+    @PostMapping("/void-reasons")
+    public ResponseEntity<ReasonResponse> addVoidReason(@PathVariable String ownerType, @PathVariable Long ownerId, @Valid @RequestBody ReasonRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new ReasonResponse(orders.addVoidReason(catalog(ownerType, ownerId), request.reason())));
+    }
     @PostMapping
     public ResponseEntity<Order> create(@PathVariable String ownerType, @PathVariable Long ownerId, @Valid @RequestBody CreateRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.create(catalog(ownerType, ownerId), request));

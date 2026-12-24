@@ -42,10 +42,8 @@ public class OrderService {
                 orderId, catalogId, request.tableId(), requestKey, request.note().strip(), numbers.next());
         for (int index = 0; index < units.size(); index++) {
             var unit = units.get(index);
-            String remark = request.units().get(index).remark();
             String id = UUID.randomUUID().toString();
-            jdbc.update("INSERT INTO pos_order_units (id, catalog_id, order_id, item_id, item_code, item_name, unit_price, table_id, item_remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    id, catalogId, orderId, unit.itemId(), unit.code(), unit.name(), unit.price(), request.tableId(), remark == null ? "" : remark.strip());
+            insertUnit(catalogId, orderId, id, request.tableId(), unit, request.units().get(index));
             for (var option : unit.options()) {
                 jdbc.update("INSERT INTO pos_order_unit_options (catalog_id, unit_id, class_id, option_id, option_item_id, class_name, option_name, pricing_mode, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         catalogId, id, option.classId(), option.optionId(), option.itemId(), option.className(), option.name(), option.pricingMode(), option.price());
@@ -54,7 +52,16 @@ public class OrderService {
         return find(catalogId, orderId);
     }
 
-    // Compare immutable order details, so retries still work after transfers,
+    private void insertUnit(Long catalogId, String orderId, String id, Long tableId, PricedUnit unit, UnitRequest input) {
+        jdbc.update("""
+                INSERT INTO pos_order_units
+                    (id, catalog_id, order_id, item_id, item_code, item_name, unit_price, table_id, item_remark, open_item_fields)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, id, catalogId, orderId, unit.itemId(), unit.code(), unit.name(), unit.price(), tableId,
+                input.remark() == null ? "" : input.remark().strip(), OpenItemFields.fromValidated(input).name());
+    }
+
+    // Compare saved order details, so retries still work after transfers,
     // payment, or menu changes without storing a second copy of the request.
     private boolean matchesRequest(Order saved, CreateRequest request) {
         if (!saved.originalTableId().equals(request.tableId())
@@ -65,6 +72,17 @@ public class OrderService {
             var input = request.units().get(i);
             if (!unit.remark().equals(input.remark() == null ? "" : input.remark().strip())) return false;
             if (!unit.itemId().equals(input.itemId()) || unit.price().compareTo(input.expectedPrice()) != 0) return false;
+            // Older units have no field marker. Keep comparing the values we can verify.
+            if (unit.openItemFields() != null && !unit.openItemFields().matches(input)) return false;
+            if (input.openItemName() != null && !unit.name().equals(input.openItemName().strip())) return false;
+            if (input.openItemPrice() != null) {
+                // Recover the original base from the snapshot, even if menu prices have since changed.
+                var total = input.openItemPrice();
+                for (var option : unit.options()) {
+                    if ("ADDITIONAL_PRICE".equals(option.pricingMode())) total = total.add(option.price());
+                }
+                if (total.compareTo(unit.price()) != 0) return false;
+            }
             var selected = input.selections().stream()
                     .flatMap(group -> group.optionIds().stream().map(id -> Map.entry(group.classId(), id)))
                     .toList();
@@ -142,11 +160,16 @@ public class OrderService {
         String orderId = rows.getFirst().get("order_id").toString();
         int count = jdbc.queryForObject("SELECT COUNT(*) FROM pos_order_units WHERE catalog_id = ? AND order_id = ? AND payment_status = 'UNPAID'", Integer.class, catalogId, orderId);
         if (count + request.quantity() - 1 > 500) throw conflict("An order can contain at most 500 unpaid portions.");
-        jdbc.update("UPDATE pos_order_units SET item_name = ?, item_code = ?, unit_price = ?, item_remark = ?, version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE catalog_id = ? AND id = ?", priced.name(), priced.code(), priced.price(), remark, catalogId, id);
+        jdbc.update("""
+                UPDATE pos_order_units SET item_name = ?, item_code = ?, unit_price = ?, item_remark = ?,
+                    open_item_fields = ?, version = version + 1, updated_at = CURRENT_TIMESTAMP
+                WHERE catalog_id = ? AND id = ?
+                """, priced.name(), priced.code(), priced.price(), remark,
+                OpenItemFields.fromValidated(request.item()).name(), catalogId, id);
         jdbc.update("DELETE FROM pos_order_unit_options WHERE catalog_id = ? AND unit_id = ?", catalogId, id);
         for (int i = 0; i < request.quantity(); i++) {
             String unitId = i == 0 ? id : UUID.randomUUID().toString();
-            if (i > 0) jdbc.update("INSERT INTO pos_order_units (id, catalog_id, order_id, item_id, item_code, item_name, unit_price, table_id, item_remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", unitId, catalogId, orderId, priced.itemId(), priced.code(), priced.name(), priced.price(), request.tableId(), remark);
+            if (i > 0) insertUnit(catalogId, orderId, unitId, request.tableId(), priced, request.item());
             for (var option : priced.options()) jdbc.update("INSERT INTO pos_order_unit_options (catalog_id, unit_id, class_id, option_id, option_item_id, class_name, option_name, pricing_mode, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", catalogId, unitId, option.classId(), option.optionId(), option.itemId(), option.className(), option.name(), option.pricingMode(), option.price());
         }
         return list(catalogId);
@@ -199,8 +222,10 @@ public class OrderService {
     }
     private Unit unit(ResultSet rs, Map<String, List<OptionSnapshot>> options) throws SQLException {
         String id = rs.getString("id");
+        String fields = rs.getString("open_item_fields");
         return new Unit(id, rs.getLong("unit_number"), rs.getString("order_id"), rs.getLong("item_id"), rs.getString("item_code"), rs.getString("item_name"),
                 rs.getBigDecimal("unit_price"), rs.getLong("table_id"), rs.getString("payment_status"), rs.getString("kitchen_status"),
-                rs.getInt("version"), List.copyOf(options.getOrDefault(id, List.of())), rs.getString("item_remark"));
+                rs.getInt("version"), List.copyOf(options.getOrDefault(id, List.of())), rs.getString("item_remark"),
+                fields == null ? null : OpenItemFields.valueOf(fields));
     }
 }

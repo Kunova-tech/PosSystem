@@ -10,6 +10,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.h2.jdbcx.JdbcConnectionPool;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -30,8 +31,12 @@ class OrderServiceTest {
         jdbc.execute("CREATE TABLE dining_tables (id BIGINT PRIMARY KEY, catalog_id BIGINT, name VARCHAR(80), seats INT, status VARCHAR(8), shape VARCHAR(8))");
         jdbc.update("INSERT INTO pos_catalogs VALUES (1), (2)");
         jdbc.update("INSERT INTO dining_tables VALUES (10,1,'A',4,'ACTIVE','SQUARE'), (11,1,'B',4,'ACTIVE','ROUND'), (20,2,'Other',4,'ACTIVE','SQUARE')");
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V15__create_pos_orders.sql"), new ClassPathResource("db/migration/V16__add_sequential_order_numbers.sql"), new ClassPathResource("db/migration/V17__add_daily_order_numbers.sql"), new ClassPathResource("db/migration/V18__drop_order_request_snapshot.sql")).execute(ds);
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V21__add_item_remark.sql")).execute(ds);
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V15__create_pos_orders.sql"),
+                new ClassPathResource("db/migration/V16__add_sequential_order_numbers.sql"),
+                new ClassPathResource("db/migration/V17__add_daily_order_numbers.sql"),
+                new ClassPathResource("db/migration/V18__drop_order_request_snapshot.sql"),
+                new ClassPathResource("db/migration/V21__add_item_remark.sql"),
+                new ClassPathResource("db/migration/V25__record_order_unit_open_item_fields.sql")).execute(ds);
         pricing = mock(OrderPricing.class);
         when(pricing.price(eq(1L), any())).thenReturn(new PricedUnit(7L, "TEA", "Tea", new BigDecimal("7.00"), List.of(
                 new OptionSnapshot(2L, 3L, null, "Ice", "Less ice", "INCLUDED", BigDecimal.ZERO))));
@@ -145,6 +150,140 @@ class OrderServiceTest {
         var changed = new CreateRequest(request.requestKey(), 11L, request.note(), request.units());
         assertThrows(ResponseStatusException.class, () -> create(changed));
     }
+    @Test void savedOpenItemEditsAndCopiesKeepRemarksAndManualPricesTogether() {
+        var options = request().units().getFirst().selections();
+        var total = new BigDecimal("43.00");
+        var base = new BigDecimal("38.00");
+        var original = new UnitRequest(7L, total, options, "Fish", base, " Steamed ");
+        when(pricing.price(eq(1L), any())).thenReturn(new PricedUnit(7L, "OPEN", "Fish", total, List.of(
+                new OptionSnapshot(2L, 3L, null, "Side", "Rice", "ADDITIONAL_PRICE", new BigDecimal("5.00")))));
+        var request = new CreateRequest(UUID.randomUUID(), 10L, "", List.of(original));
+        var saved = create(request);
+        assertEquals("Steamed", saved.units().getFirst().remark());
+        assertEquals(saved, create(request));
+        var changed = new UnitRequest(7L, total, options, "Fish", base, "No onion");
+        assertRetryConflict(request, List.of(changed));
+        var orders = tx.execute(status -> service.editUnit(1L, saved.units().getFirst().id(),
+                new EditUnitRequest(10L, 0, 2, changed)));
+        assertEquals(2, orders.getFirst().units().size());
+        for (var unit : orders.getFirst().units()) {
+            assertEquals("Fish", unit.name());
+            assertEquals("No onion", unit.remark());
+            assertEquals(total, unit.price());
+            assertEquals(OpenItemFields.NAME_AND_PRICE, unit.openItemFields());
+            assertEquals(saved.units().getFirst().options(), unit.options());
+        }
+    }
+
+    @Test void retryChecksOpenItemNameAndBaseAgainstOriginalSnapshot() {
+        var key = UUID.randomUUID();
+        var selection = request().units().getFirst().selections();
+        var amount = new BigDecimal("7.50");
+        when(pricing.price(eq(1L), any())).thenReturn(new PricedUnit(7L, "TEA", "Custom", amount, List.of(
+                new OptionSnapshot(2L, 3L, null, "Ice", "Less ice", "ADDITIONAL_PRICE", new BigDecimal("0.50")))));
+        var unit = new UnitRequest(7L, amount, selection, "Custom", new BigDecimal("7"));
+        var original = new CreateRequest(key, 10L, "", List.of(unit));
+        var saved = create(original);
+        assertEquals("Custom", saved.units().getFirst().name());
+        assertEquals(saved, create(original));
+        for (var changed : List.of(new UnitRequest(7L, amount, selection, "Changed", unit.openItemPrice()),
+                new UnitRequest(7L, amount, selection, "Custom", amount))) {
+            assertThrows(ResponseStatusException.class, () -> create(new CreateRequest(key, 10L, "", List.of(changed))));
+        }
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM pos_order_units", Integer.class));
+    }
+
+    @Test void retryCannotDropNameOrPriceEvenWhenTheyMatchTheMenu() {
+        var unit = request().units().getFirst();
+        var amount = unit.expectedPrice();
+        var options = unit.selections();
+        var original = new CreateRequest(UUID.randomUUID(), 10L, "", List.of(
+                new UnitRequest(7L, amount, options, "Tea", amount)));
+        var saved = create(original);
+        var equivalent = new UnitRequest(7L, amount, options, " Tea ", new BigDecimal("7"));
+        assertEquals(saved, create(new CreateRequest(original.requestKey(), 10L, "", List.of(equivalent))));
+        for (var changed : List.of(unit, new UnitRequest(7L, amount, options, null, amount),
+                new UnitRequest(7L, amount, options, "Tea", null))) {
+            assertRetryConflict(original, List.of(changed));
+        }
+        assertEquals(saved, service.find(1L, saved.id()));
+        verify(pricing, times(1)).price(eq(1L), any());
+    }
+
+    @Test void retryDistinguishesRegularPriceOnlyAndNamedPortionsOfTheSameItem() {
+        var regular = request().units().getFirst();
+        var priceOnly = new UnitRequest(7L, regular.expectedPrice(), regular.selections(), null, regular.expectedPrice());
+        var named = new UnitRequest(7L, regular.expectedPrice(), regular.selections(), "Tea", regular.expectedPrice());
+        for (var first : List.of(regular, priceOnly)) {
+            var original = new CreateRequest(UUID.randomUUID(), 10L, "", List.of(first));
+            var saved = create(original);
+            assertRetryConflict(original, List.of(named));
+            assertRetryConflict(original, List.of(new UnitRequest(7L, regular.expectedPrice(), regular.selections(), "Tea", null)));
+            assertRetryConflict(original, List.of(first == regular ? priceOnly : regular));
+            assertEquals(saved, create(original));
+        }
+        var mixed = new CreateRequest(UUID.randomUUID(), 10L, "", List.of(priceOnly, named));
+        var saved = create(mixed);
+        assertEquals(List.of(OpenItemFields.PRICE_ONLY, OpenItemFields.NAME_AND_PRICE),
+                saved.units().stream().map(Unit::openItemFields).toList());
+        assertRetryConflict(mixed, List.of(named, priceOnly));
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM pos_orders", Integer.class));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM pos_order_units", Integer.class));
+    }
+
+    @Test void fieldMarkerIsConstrainedAndNotIncludedInOrderJson() {
+        var saved = create(request());
+        assertEquals(OpenItemFields.NONE, saved.units().getFirst().openItemFields());
+        var json = new tools.jackson.databind.ObjectMapper().valueToTree(saved.units().getFirst());
+        assertTrue(json.has("price"));
+        assertFalse(json.has("openItemFields"));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
+                "UPDATE pos_order_units SET open_item_fields = 'UNKNOWN' WHERE order_id = ?", saved.id()));
+    }
+
+    @Test void legacyUnitsUseSavedValuesWithoutConsultingCurrentMenu() {
+        var regular = request().units().getFirst();
+        var named = new UnitRequest(7L, regular.expectedPrice(), regular.selections(), "Tea", regular.expectedPrice());
+        var original = new CreateRequest(UUID.randomUUID(), 10L, "", List.of(named));
+        var saved = create(original);
+        jdbc.update("UPDATE pos_order_units SET open_item_fields = NULL WHERE order_id = ?", saved.id());
+        when(pricing.price(any(), any())).thenThrow(new IllegalStateException("Changed menu"));
+        assertEquals(saved.id(), create(original).id());
+        assertEquals(saved.id(), create(new CreateRequest(original.requestKey(), 10L, "", List.of(regular))).id());
+        assertRetryConflict(original, List.of(new UnitRequest(7L, named.expectedPrice(), named.selections(),
+                "Different", named.openItemPrice())));
+        assertRetryConflict(original, List.of(new UnitRequest(7L, named.expectedPrice(), named.selections(),
+                "Tea", BigDecimal.ONE)));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM pos_orders", Integer.class));
+    }
+
+    @Test void concurrentDifferentFieldsOnOneKeySaveOnlyTheWinningRequest() throws Exception {
+        var regular = request().units().getFirst();
+        var priceOnly = new UnitRequest(7L, regular.expectedPrice(), regular.selections(), null, regular.expectedPrice());
+        var key = UUID.randomUUID();
+        var start = new CyclicBarrier(2);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var attempts = List.of(regular, priceOnly).stream().map(unit -> executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                try {
+                    create(new CreateRequest(key, 10L, "", List.of(unit)));
+                    return 200;
+                } catch (ResponseStatusException e) {
+                    return e.getStatusCode().value();
+                }
+            })).toList();
+            assertEquals(Set.of(200, 409), Set.of(attempts.getFirst().get(10, TimeUnit.SECONDS),
+                    attempts.getLast().get(10, TimeUnit.SECONDS)));
+        }
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM pos_orders", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM pos_order_units", Integer.class));
+    }
+
+    private void assertRetryConflict(CreateRequest original, List<UnitRequest> units) {
+        var retry = new CreateRequest(original.requestKey(), original.tableId(), original.note(), units);
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> create(retry)).getStatusCode().value());
+    }
+
     @Test void retryRejectsChangedOrderDetails() {
         var request = request();
         create(request);

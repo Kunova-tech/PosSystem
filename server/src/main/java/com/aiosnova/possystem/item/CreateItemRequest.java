@@ -56,6 +56,7 @@ public record CreateItemRequest(
 
         @NotNull
         Boolean openItem,
+        Boolean allowNameOverride,
 
         @NotEmpty
         List<@NotNull @Valid ItemPriceRequest> prices,

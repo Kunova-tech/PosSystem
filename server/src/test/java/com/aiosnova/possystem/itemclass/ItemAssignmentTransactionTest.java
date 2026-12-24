@@ -47,16 +47,16 @@ class ItemAssignmentTransactionTest {
         var service = (ItemService) proxy.getProxy();
 
         var current = new Item(10L, 1L, null, "TEA", "Tea", "Tea", null, null, null,
-                null, "CUP", BigDecimal.ZERO, null, false, false, false, ProductMode.ITEM, "ACTIVE", null, null);
+                null, "CUP", BigDecimal.ZERO, null, false, false, false, false, ProductMode.ITEM, "ACTIVE", null, null);
         var row = new ItemClassAssignmentRequest(7L, 0, 2, 0, PricingMode.INCLUDED);
         var request = new UpdateItemRequest("TEA", "Tea", "New description", null, null, null, null,
-                "CUP", BigDecimal.ZERO, BigDecimal.ZERO, null, null, false, false, false, "ACTIVE",
+                "CUP", BigDecimal.ZERO, BigDecimal.ZERO, null, null, false, false, false, false, "ACTIVE",
                 List.of(new ItemPriceRequest(null, "Regular", BigDecimal.ONE, true)), ProductMode.ITEM, List.of(row));
         when(items.lockActiveCatalog(1L)).thenReturn(true);
         when(items.findById(1L, 10L)).thenReturn(Optional.of(current));
         when(items.update(any())).thenReturn(1);
         when(assignments.availability(1L, Set.of(7L))).thenReturn(List.of(
-                new Availability(7L, ItemClassType.ITEM, "ACTIVE", 1)));
+                new Availability(7L, ItemClassType.ITEM, "ACTIVE", 1, 0)));
         when(assignments.links(1L)).thenReturn(List.of(new Link(10L, 7L, false), new Link(10L, 7L, true)));
 
         assertThrows(ResponseStatusException.class, () -> service.update(1L, 10L, request));

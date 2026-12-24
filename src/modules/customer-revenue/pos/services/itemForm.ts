@@ -25,6 +25,7 @@ export type ItemDraft = {
   weighingItem: boolean
   lotTracking: boolean
   openItem: boolean
+  allowNameOverride: boolean
   status: ItemStatus
   prices: PriceDraft[]
   productMode: ProductMode
@@ -64,7 +65,7 @@ export function normalizeItemQuantity(value: string): string | null {
 export function newItemDraft(defaultPriceName = 'Regular'): ItemDraft {
   return {
     code: '', name: '', description: '', longDescription: '', shortDescription: '', kitchenDescription: '', barcode: '',
-    uomCode: '', itemQuantity: '0', originalItemQuantity: null, kitchenQueue: '', categoryId: '', weighingItem: false, lotTracking: false, openItem: false, status: 'ACTIVE',
+    uomCode: '', itemQuantity: '0', originalItemQuantity: null, kitchenQueue: '', categoryId: '', weighingItem: false, lotTracking: false, openItem: false, allowNameOverride: false, status: 'ACTIVE',
     prices: [{ key: 'new-0', id: null, priceName: defaultPriceName, amount: '', isDefault: true }],
     productMode: 'ITEM', classAssignments: [],
   }
@@ -76,7 +77,7 @@ export function itemToDraft(item: ItemResponse): ItemDraft {
     shortDescription: item.shortDescription ?? '', kitchenDescription: item.kitchenDescription ?? '', barcode: item.barcode ?? '',
     uomCode: item.uomCode, itemQuantity: String(item.itemQuantity), originalItemQuantity: item.itemQuantity,
     kitchenQueue: item.kitchenQueue ?? '', categoryId: item.categoryId === null ? '' : String(item.categoryId),
-    weighingItem: item.weighingItem, lotTracking: item.lotTracking, openItem: item.openItem, status: item.status,
+    weighingItem: item.weighingItem, lotTracking: item.lotTracking, openItem: item.openItem, allowNameOverride: item.allowNameOverride ?? false, status: item.status,
     productMode: item.productMode,
     classAssignments: item.classAssignments.map(row => ({
       classId: row.classId, minSelection: String(row.minSelection), maxSelection: String(row.maxSelection),
@@ -155,6 +156,7 @@ export function itemUpdateBody(body: ItemFormRequest, original: ItemResponse): U
 }
 
 export function buildItemRequest(draft: ItemDraft, classes?: Map<number, ItemClass>): ItemFormRequest {
+  if (draft.productMode === 'CHOOSER' && draft.openItem) throw new ItemFormError('pos.chooserOpenConflict')
   const limits = { code: 50, name: 150, description: 150, longDescription: 255, shortDescription: 180, kitchenDescription: 300, barcode: 50, uomCode: 20, kitchenQueue: 50 } as const
   if (!draft.code.trim() || !draft.name.trim() || !draft.description.trim() || !draft.uomCode.trim()) throw new ItemFormError('pos.enterAnItemCodeNameDescriptionAndUOMCode')
   const itemQuantity = normalizeItemQuantity(draft.itemQuantity)
@@ -191,7 +193,7 @@ export function buildItemRequest(draft: ItemDraft, classes?: Map<number, ItemCla
     uomCode: draft.uomCode.trim(), itemQuantity: Number(itemQuantity),
     expectedItemQuantity: draft.originalItemQuantity ?? undefined,
     kitchenQueue: optional(draft.kitchenQueue), categoryId: draft.categoryId ? Number(draft.categoryId) : null,
-    weighingItem: draft.weighingItem, lotTracking: draft.lotTracking, openItem: draft.openItem, status: draft.status, prices,
+    weighingItem: draft.weighingItem, lotTracking: draft.lotTracking, openItem: draft.openItem, allowNameOverride: draft.openItem && draft.allowNameOverride, status: draft.status, prices,
     productMode: draft.productMode, classAssignments: buildAssignments(draft, classes),
   }
 }

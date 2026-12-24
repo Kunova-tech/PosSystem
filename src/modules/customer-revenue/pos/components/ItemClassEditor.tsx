@@ -11,7 +11,7 @@ import { ApiError } from '@/services/httpClient'
 import type { PosCatalogContext } from '../services/posCatalogService'
 import { buildClassRequest, classToDraft, newClassOptions, type OptionDraft } from '../services/itemClassForm'
 import { saveItemClass, type ClassDetail, type ClassType, type SelectableItem } from '../services/itemClassService'
-import type { ItemResponse } from '../services/itemService'
+import { isOpenItemPricingConflict, type ItemResponse } from '../services/itemService'
 import { useRowReorder } from '../hooks/useRowReorder'
 
 type Props = {
@@ -107,7 +107,8 @@ export function ItemClassEditor({ catalog, detail, items: products, selectable, 
       if (!controller.signal.aborted) onSaved(saved)
     } catch (e) {
       if (!controller.signal.aborted) {
-        setError(e instanceof ApiError && e.status === 409 ? 'pos.classConflict' : 'pos.classSaveFailed')
+        setError(isOpenItemPricingConflict(e) ? 'pos.openItemPricingConflict'
+          : e instanceof ApiError && e.status === 409 ? 'pos.classConflict' : 'pos.classSaveFailed')
       }
     } finally {
       write.current = null

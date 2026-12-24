@@ -11,6 +11,7 @@ export const worker = setupWorker(
     http.all('/api/companies/*', () => passthrough()),
     http.all('/api/groups/*', () => passthrough()),
     http.all('/api/pos-catalogs/*', () => passthrough()),
+    http.all('/api/pos-entry/*', () => passthrough()),
 
   ...previewHandlers, ...authHandlers, ...identityHandlers,
   ...agentHandlers, ...knowledgeHandlers, ...activityHandlers,

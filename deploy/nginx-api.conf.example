@@ -1,5 +1,13 @@
 # Insert INSIDE the existing HTTPS server block for possystem.aiosnova.com.
 # Preserve the /api prefix (proxy_pass intentionally has no trailing slash).
+location = /pos {
+    rewrite ^ /posfedemo.html last;
+}
+
+location = /pos/ {
+    rewrite ^ /posfedemo.html last;
+}
+
 location /api/ {
     # Match the 50,000,000-byte catalog image limit.
     client_max_body_size 50m;

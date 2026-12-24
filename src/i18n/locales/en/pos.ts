@@ -1,4 +1,13 @@
 export const pos: Record<string, string> = {
+  "pos.entryUsername": "Username",
+  "pos.entryPassword": "Password",
+  "pos.entryUsernameRequired": "Please enter your username.",
+  "pos.entryPasswordRequired": "Please enter your password.",
+  "pos.entryInvalidCredentials": "Incorrect username or password.",
+  "pos.entryLoginNotConfigured": "POS demo login is not configured. Please contact the administrator.",
+  "pos.entryLogout": "Sign out",
+  "pos.entryCatalogNotConfigured": "The POS catalog is not configured correctly. Please contact the administrator.",
+  "pos.entryCatalogLoadFailed": "Could not load the POS catalog. Please retry or contact the administrator.",
   "pos.editTableLayout": "Arrange tables",
   "pos.finishTableLayout": "Done",
   "pos.resetTableLayout": "Reset positions",

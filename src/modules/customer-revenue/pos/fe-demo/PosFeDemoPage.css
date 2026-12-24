@@ -273,6 +273,9 @@
 .waiter-demo__saved-units small { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 .waiter-demo__saved-units button { padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--tint); color: var(--ink); white-space: nowrap; }
 .waiter-demo__order-footer { display: grid; gap: 10px; padding: 12px 18px 17px; border-top: 1px solid var(--line); }
+.waiter-demo__item-remark { display: grid; gap: 7px; min-width: 0; font-size: 12px; }
+.waiter-demo__item-remark > span { color: var(--muted); overflow-wrap: anywhere; }
+.waiter-demo__item-remark textarea { box-sizing: border-box; width: 100%; min-height: 68px; max-height: 120px; resize: vertical; font: inherit; }
 .waiter-demo__order-footer div { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .waiter-demo__order-footer strong { font-size: 20px; }
 .waiter-demo__order-footer button {

@@ -1,0 +1,1 @@
+ALTER TABLE pos_order_units ADD COLUMN item_remark VARCHAR(500) NOT NULL DEFAULT '';

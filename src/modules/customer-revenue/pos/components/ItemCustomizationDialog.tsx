@@ -7,9 +7,11 @@ import type { PosCatalogContext } from '../services/posCatalogService'
 import './ItemCustomizationDialog.css'
 
 type Result = ReturnType<typeof customizeItem>
-export function ItemCustomizationDialog({ item, items, catalog, onClose, onAdd, initialSelection = {}, initialQuantity = 1, editing = false, showImages = true }: {
+export function ItemCustomizationDialog({ item, items, catalog, onClose, onAdd, initialSelection = {}, initialQuantity = 1, initialRemark = '', editing = false, showImages = true, busy = false, saveError = '' }: {
   item: ItemResponse; items: ItemResponse[]; catalog: PosCatalogContext
-  onClose: () => void; onAdd: (result: Result, quantity: number) => void
+  onClose: () => void; onAdd: (result: Result, quantity: number, remark: string) => void
+  initialRemark?: string
+  busy?: boolean; saveError?: string
   showImages?: boolean; initialSelection?: ModifierSelection; initialQuantity?: number; editing?: boolean
 }) {
   const { t } = useTranslation()
@@ -17,6 +19,7 @@ export function ItemCustomizationDialog({ item, items, catalog, onClose, onAdd, 
   const [groups, setGroups] = useState<ModifierGroup[]>([])
   const [selection, setSelection] = useState<ModifierSelection>(initialSelection)
   const [quantity, setQuantity] = useState(initialQuantity)
+  const [remark, setRemark] = useState(initialRemark)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
@@ -39,6 +42,7 @@ export function ItemCustomizationDialog({ item, items, catalog, onClose, onAdd, 
   }, [item, catalog, retry])
   const result = customizeItem(item, groups, selection, items)
   function submit() {
+    if (busy) return
     setAttempted(true)
     setSubmitMessage('')
     if (loading) { setSubmitMessage(t('pos.loadingClasses')); return }
@@ -49,7 +53,7 @@ export function ItemCustomizationDialog({ item, items, catalog, onClose, onAdd, 
       if (fieldset) { fieldset.scrollIntoView({ block: 'nearest' }); fieldset.focus({ preventScroll: true }) }
       return
     }
-    onAdd(result, quantity)
+    onAdd(result, quantity, remark.trim())
   }
   const money = (cents: number) => `RM ${(cents / 100).toFixed(2)}`
   return <dialog ref={dialog} className="pos-customize" data-images={showImages} aria-labelledby="pos-customize-title" onCancel={event => { event.preventDefault(); onClose() }}>
@@ -90,10 +94,12 @@ export function ItemCustomizationDialog({ item, items, catalog, onClose, onAdd, 
             {(!options.length || detail.status !== 'ACTIVE') && <p role="alert">{t('pos.modifierUnavailable')}</p>}
           </fieldset>
         })}
+        <label className="pos-customize__remark">{t('pos.foodRemark')}<textarea rows={3} maxLength={500} value={remark} onChange={event => setRemark(event.target.value)} placeholder={t('pos.foodRemarkPlaceholder')} /></label>
       </div>
     </div>
+    {saveError && <p role="alert">{saveError}</p>}
     <footer><span>{money(result.price * quantity)}</span>
       <div className="pos-customize__quantity"><button type="button" disabled={quantity <= 1} aria-label={t('pos.decreaseQuantity')} onClick={() => setQuantity(value => value - 1)}>−</button><span aria-live="polite">{quantity}</span><button type="button" aria-label={t('pos.increaseQuantity')} onClick={() => setQuantity(value => value + 1)}>+</button></div>
-      <button type="button" onClick={submit}>{t(editing ? 'pos.saveOrderLine' : 'pos.addCustomizedItem')}</button></footer>
+      <button type="button" disabled={busy} onClick={submit}>{t(editing ? 'pos.saveOrderLine' : 'pos.addCustomizedItem')}</button></footer>
   </dialog>
 }

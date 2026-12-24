@@ -24,6 +24,16 @@ test('oversized or invalid orders are rejected before submission', () => {
   for (const quantity of [0, -1, .5, 501]) assert.throws(() => service.orderUnitRequests([{ source: { id: 7 }, price: 100, quantity }]))
   assert.throws(() => service.orderUnitRequests([{ source: { id: 7 }, price: 100, quantity: 300 }, { source: { id: 8 }, price: 100, quantity: 300 }]))
 })
+test('free text remarks travel with each portion and keep distinct instructions', () => {
+  const units = service.orderUnitRequests([
+    { source: { id: 7 }, price: 100, quantity: 2, remark: ' No onion ' },
+    { source: { id: 7 }, price: 100, quantity: 1, remark: 'Extra onion' },
+  ])
+  assert.equal(units[0].remark, 'No onion')
+  assert.equal(units[1].remark, 'No onion')
+  assert.equal(units[2].remark, 'Extra onion')
+  assert.throws(() => service.orderUnitRequests([{ source: { id: 7 }, price: 100, quantity: 1, remark: 'x'.repeat(501) }]))
+})
 
 function transferFixture() {
   const calls = []

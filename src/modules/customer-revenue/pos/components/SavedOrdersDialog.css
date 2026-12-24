@@ -8,6 +8,51 @@
 .pos-saved-orders .pos-saved-orders__body { display: grid; gap: 12px; padding: 18px 22px; max-height: calc(100dvh - 230px); overflow-y: auto; }
 .pos-saved-orders > footer { border-top: 1px solid var(--line); }
 .pos-saved-orders footer strong { font-size: 22px; }
+.pos-saved-orders .pos-saved-orders__body summary { position: relative; min-height: 30px; padding-right: 40px; line-height: 30px; }
+.pos-saved-orders .pos-saved-orders__body summary > .pos-saved-orders__void-order { position: absolute; right: 0; top: 0; float: none; display: grid; place-items: center; box-sizing: border-box; width: 30px; height: 30px; padding: 6px; margin: 0; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; appearance: none; }
+.pos-saved-orders__void-order svg { width: 16px; height: 16px; }
+.pos-saved-orders .pos-saved-orders__body summary > .pos-saved-orders__void-order:hover:not(:disabled) { color: var(--color-danger, #e67986); border-color: currentColor; }
+.pos-void-dialog__reason { display: grid; gap: 8px; margin-top: 16px; font-size: var(--text-sm); }
+.pos-void-dialog__reason textarea { box-sizing: border-box; width: 100%; min-height: 96px; padding: 12px; resize: vertical; font: inherit; }
+.pos-void-dialog__reason-picker { display: flex; align-items: flex-end; gap: 8px; }
+.pos-void-dialog__reason-picker > .sidebar-select { flex: 1; min-width: 0; }
+.pos-void-dialog__new-reason { display: flex; gap: 8px; align-items: center; }
+.pos-void-dialog__new-reason input { flex: 1; min-width: 0; padding: 10px 12px; font: inherit; }
+.pos-void-dialog__add { min-width: 42px; min-height: 42px; padding: 8px 12px; border: 1px solid var(--glass-edge); border-radius: 12px; background: var(--glass-active); color: var(--glass-active-ink); cursor: pointer; white-space: nowrap; }
+.pos-void-dialog__add:disabled { opacity: .5; cursor: default; }
+.ui-confirm-dialog.ui-glass-form-dialog.pos-void-dialog { overflow: visible; }
+.pos-void-dialog > .ui-confirm-dialog__copy { overflow: visible; }
+.ui-confirm-dialog.ui-glass-form-dialog.pos-void-dialog {
+  display: flex; flex-direction: column; align-items: stretch; gap: 0;
+  width: min(800px, calc(100vw - 32px)); padding: 0; overflow: hidden;
+  border-radius: 28px; text-align: start;
+}
+.ui-confirm-dialog.pos-void-dialog > .app-modal-template__header {
+  display: flex; align-items: center; justify-content: space-between;
+  align-self: stretch; width: auto; margin: 0; padding: 24px;
+  border-bottom: 1px solid var(--glass-edge);
+}
+.ui-confirm-dialog.pos-void-dialog .app-modal-template__heading { display: flex; align-items: center; gap: 12px; }
+.ui-confirm-dialog.pos-void-dialog .ui-confirm-dialog__icon {
+  display: grid; place-items: center; width: 40px; height: 40px; margin: 0;
+  border: 1px solid var(--glass-edge); border-radius: 13px;
+  background: var(--glass-active); color: var(--glass-active-ink);
+}
+.ui-confirm-dialog.pos-void-dialog .app-modal-template__close { width: 40px; height: 40px; border-radius: 13px; }
+.ui-confirm-dialog.pos-void-dialog > .ui-confirm-dialog__copy { align-self: stretch; margin: 0; padding: 24px; }
+.ui-confirm-dialog.pos-void-dialog .ui-confirm-dialog__body { text-align: start; }
+.ui-confirm-dialog.pos-void-dialog > .ui-confirm-dialog__actions {
+  display: flex; align-self: stretch; justify-content: flex-end; gap: 8px;
+  width: auto; margin: 0; padding: 16px 24px;
+  border-top: 1px solid var(--glass-edge); background: var(--glass-hover);
+}
+.pos-saved-orders__options { display: grid; gap: 4px; padding: 0; border: 0; background: transparent; }
+.pos-saved-orders__options small { white-space: normal; }
+.pos-saved-orders .waiter-demo__saved-units > li > .pos-saved-orders__unit-actions { display: grid; grid-template-columns: 30px 30px; gap: 6px; align-items: center; justify-content: end; flex-shrink: 0; }
+.pos-saved-orders__unit-actions > strong { grid-column: 1 / -1; justify-self: end; white-space: nowrap; }
+.pos-saved-orders .pos-saved-orders__unit-actions button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; background: transparent; color: var(--muted); }
+.pos-saved-orders__unit-actions button svg { width: 16px; height: 16px; }
+.pos-saved-orders .pos-saved-orders__unit-actions button:hover:not(:disabled) { color: var(--color-danger, #e67986); border-color: currentColor; }
 .pos-saved-orders--inline { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-column: 1; grid-row: 1 / -1; width: 100%; min-width: 0; min-height: 0; max-height: none; border: 0; background: transparent; }
 .pos-saved-orders--inline > header, .pos-saved-orders--inline > footer { padding: 17px 18px; gap: 8px; }
 .pos-saved-orders--inline h2 { font-size: 18px; }

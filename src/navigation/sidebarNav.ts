@@ -85,20 +85,20 @@ export const floorManagementLink: SidebarLink = {
 }
 export const posSidebarLinks = [posTerminalLink, posFeDemoLink, floorManagementLink]
 const posTabs = [
-  posTerminalLink,
+  { ...posTerminalLink, label: 'Dashboard' },
   ...[
     'Categories',
     'Items',
     'Item Classes',
     'Orders',
     'Payments',
-    'Refunds',
-    'Discounts',
-    'Promotions',
-    'Membership',
-    'Shifts',
-    'Cash Drawer',
-    'Outlets',
+    // 'Refunds',
+    // 'Discounts',
+    // 'Promotions',
+    // 'Membership',
+    // 'Shifts',
+    // 'Cash Drawer',
+    // 'Outlets',
   ].map((label) => link(label, posPath)),
 ]
 

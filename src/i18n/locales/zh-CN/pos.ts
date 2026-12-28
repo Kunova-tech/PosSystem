@@ -1,4 +1,20 @@
 export const pos: Record<string, string> = {
+  "pos.tableBackgroundUpload": "上传背景图",
+  "pos.tableBackgroundRemove": "移除背景图",
+  "pos.tableBackgroundUploading": "上传中…",
+  "pos.tableBackgroundInvalid": "请选择有效的 PNG、JPEG 或 WebP 图片，大小不超过 10 MB。",
+  "pos.backgroundCropTitle": "裁剪桌台背景图",
+  "pos.backgroundCropHint": "拖动照片或使用方向键调整位置，可放大或缩小，照片外的空白区域填充白色。",
+  "pos.backgroundCropScreen": "图片画布 · {{width}} × {{height}}（默认保留原图比例）",
+  "pos.backgroundCropWidth": "宽度（像素）",
+  "pos.backgroundCropHeight": "高度（像素）",
+  "pos.backgroundCropPreview": "背景图裁剪预览",
+  "pos.backgroundCropZoom": "缩放",
+  "pos.backgroundCropReset": "重置",
+  "pos.backgroundCropApply": "应用背景图",
+  "pos.backgroundCropFailed": "图片裁剪失败，请选择其他照片。",
+  "pos.tableBackgroundLoadFailed": "背景图加载失败，请检查网络及服务器的 S3 配置后重试。",
+  "pos.tableBackgroundSaveFailed": "无法保存或移除背景图，请检查服务器的 S3 配置后重试。",
   "pos.entryUsername": "用户名",
   "pos.entryPassword": "密码",
   "pos.entryUsernameRequired": "请输入用户名。",
@@ -500,5 +516,7 @@ export const pos: Record<string, string> = {
   "pos.removePriceNumber": "移除价格 {{number}}",
   "pos.permanentlyDeleteNameCodeFromThisCompanyThisCannotBeUndone": "确定从此目录永久删除{{name}}（{{code}}）？此操作无法撤销。",
   "pos.removeNameCodeFromTheCatalogItsRecordAndPricesWillBeKept": "确定从目录中移除{{name}}（{{code}}）？其记录和价格将会保留。",
-  "pos.expandPOSMenu": "展开收银菜单"
+  "pos.expandPOSMenu": "展开收银菜单",
+  "pos.tableDisplaySize": "桌台大小",
+  "pos.tableSizeSaveFailed": "无法保存桌台大小，请重试。"
 }

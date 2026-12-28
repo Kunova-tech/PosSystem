@@ -96,6 +96,9 @@ public class OrderService {
     public List<Order> list(Long catalogId) { return load(catalogId, null); }
 
     @Transactional(readOnly = true)
+    public List<Order> history(Long catalogId) { return load(catalogId, null, true); }
+
+    @Transactional(readOnly = true)
     public Order find(Long catalogId, String orderId) {
         return load(catalogId, orderId).stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found."));
     }
@@ -202,13 +205,16 @@ public class OrderService {
     private ResponseStatusException conflict(String message) { return new ResponseStatusException(HttpStatus.CONFLICT, message); }
 
     private List<Order> load(Long catalogId, String orderId) {
-        String clause = orderId == null ? " AND payment_status = 'UNPAID'" : " AND order_id = ?";
+        return load(catalogId, orderId, false);
+    }
+    private List<Order> load(Long catalogId, String orderId, boolean history) {
+        String clause = orderId == null ? (history ? "" : " AND payment_status = 'UNPAID'") : " AND order_id = ?";
         Object[] args = orderId == null ? new Object[] {catalogId} : new Object[] {catalogId, orderId};
         var options = new HashMap<String, List<OptionSnapshot>>();
         jdbc.query("""
                 SELECT o.* FROM pos_order_unit_options o JOIN pos_order_units u ON o.unit_id = u.id AND o.catalog_id = u.catalog_id
                 WHERE u.catalog_id = ?
-                """ + (orderId == null ? " AND u.payment_status = 'UNPAID'" : " AND u.order_id = ?") + " ORDER BY o.id",
+                """ + (orderId == null ? (history ? "" : " AND u.payment_status = 'UNPAID'") : " AND u.order_id = ?") + " ORDER BY o.id",
                 (org.springframework.jdbc.core.RowCallbackHandler) rs -> options.computeIfAbsent(rs.getString("unit_id"), ignored -> new ArrayList<>()).add(
                         new OptionSnapshot(rs.getLong("class_id"), rs.getLong("option_id"), rs.getObject("option_item_id", Long.class),
                                 rs.getString("class_name"), rs.getString("option_name"), rs.getString("pricing_mode"), rs.getBigDecimal("price"))), args);

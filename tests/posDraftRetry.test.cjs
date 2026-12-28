@@ -35,6 +35,10 @@ test('failed submission preserves the draft and retry clears only the submitted 
   const controls = new Map()
   function jsx(type, props) {
     if (typeof type === 'function') return React.createElement(type, props)
+    if (type?.$$typeof === Symbol.for('react.memo')) {
+      if (props.dish) controls.set('pos.addDish', { disabled: props.disabled, onClick: () => props.onAdd(props.dish) })
+      return null
+    }
     if (props.onAdd) controls.set('dialog', props)
     if (props.id === 'waiter-table-select') controls.set('table', props)
     if (type === 'button') controls.set(props['aria-label'] || React.Children.toArray(props.children)[0], props)
@@ -49,7 +53,9 @@ test('failed submission preserves the draft and retry clears only the submitted 
     '@/stores/companyStore': { useCompanyStore: () => 'Test' },
     '@/services/httpClient': { ApiError: class extends Error {} },
     '../hooks/usePosCatalog': { usePosCatalog: () => ({ catalog }) },
-    '../hooks/useTablePositions': { useTablePositions: () => ({}) },
+    '../hooks/useTablePositions': { useTablePositions: () => ({ viewport: { current: null } }) },
+    '../hooks/useTableBackground': { useTableBackground: () => ({}) },
+    '../hooks/useTableSize': { useTableSize: () => ({ percent: 100 }) },
     '../services/posCatalogService': { posOwnerKey: () => 'test' },
     '../services/posLayout': { usePosLayout: () => ({ rows: 2, columns: 2 }) },
     '../services/itemService': { fetchItems: async () => [item], isOpenItemPricingConflict: () => false },

@@ -53,11 +53,10 @@ function QuantityDialog({ name, quantity, onClose, onSave }: { name: string; qua
   </dialog>
 }
 
-function DishPhoto({ src, category = false }: { src: string | undefined; category?: boolean }) {
+function DishPhoto({ src, name }: { src: string | undefined; name: string }) {
   const [failed, setFailed] = useState(false)
-  if (category && failed) return null
-  return <span className={category ? 'waiter-demo__category-photo' : 'waiter-demo__photo'} aria-hidden="true">
-    {!src || failed ? '🍴' : <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />}
+  return <span className="waiter-demo__photo" aria-hidden="true">
+    {!src || failed ? <span className="waiter-demo__photo-initial">{[...name.trim()][0]?.toUpperCase()}</span> : <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />}
   </span>
 }
 
@@ -180,6 +179,10 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   useEffect(() => { setSelectedLine(null); setQuantityDialogOpen(false) }, [table])
   const count = draftDishes.reduce((sum, dish) => sum + (order.draft.quantities[dish.id] ?? 0), 0)
   const total = draftDishes.reduce((sum, dish) => sum + dish.price * (order.draft.quantities[dish.id] ?? 0), 0)
+  const orderedQuantities = new Map<number, number>()
+  for (const dish of draftDishes) orderedQuantities.set(dish.source.id, (orderedQuantities.get(dish.source.id) ?? 0) + (quantities[dish.id] ?? 0))
+  const unpaidUnits = tableSavedOrders.flatMap(saved => saved.units).filter(unit => unit.paymentStatus === 'UNPAID')
+  const unpaidTotal = unpaidUnits.reduce((sum, unit) => sum + Math.round(unit.price * 100), 0)
   const query = search.trim().toLowerCase()
 
   const dishes = menu.filter((dish) =>
@@ -342,7 +345,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   return (
     <div className="waiter-demo waiter-demo--ordering">
       {quantityDialogOpen && selectedDish && !orderLocked && <QuantityDialog name={selectedDish.name} quantity={order.draft.quantities[selectedDish.id] ?? 1} onClose={() => setQuantityDialogOpen(false)} onSave={quantity => { setQuantity(quantity); setQuantityDialogOpen(false) }} />}
-      {transferTable && <TableTransferDialog catalog={catalog} source={transferTable.source} tables={tables} wholeTable={false} onOrdersChange={setSavedOrders} onClose={() => setTransferTable(null)} />}
+      {transferTable && <TableTransferDialog catalog={catalog} source={transferTable.source} tables={tables} wholeTable={transferTable.wholeTable} onOrdersChange={setSavedOrders} onClose={() => setTransferTable(null)} />}
       {customizing && <ItemCustomizationDialog showImages={layout.display === 'image'} key={customizing.id} item={customizing.source} items={itemData} catalog={catalog} initialRemark={customizing.remark} initialName={customizing.name} initialBasePrice={customizing.basePrice} initialSelection={customizing.selection} initialQuantity={editingLine ? order.draft.quantities[editingLine] ?? 1 : 1} editing={!!editingLine} onClose={() => { setCustomizing(null); setEditingLine(null) }} onAdd={(result, quantity, remark) => {
         // Open lines keep their own identity, including across tables and edits.
         const baseId = customizing.source.classAssignments.length ? 'custom:' + result.key : String(customizing.source.id)
@@ -364,31 +367,15 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
           <div><strong>{restaurantName || '—'}</strong><span>{t('pos.waiterOrdering')}</span></div>
         </div>
 
+        <input className="waiter-demo__header-search" type="search" aria-label={t('pos.searchDishes')} placeholder={t('pos.searchDishesPlaceholder')} value={search} onChange={(event) => setSearch(event.target.value)} />
         <div className="waiter-demo__header-actions">
-
           <LanguageToggle />
           <ThemeToggle />
         </div>
       </header>
 
       <main className="waiter-demo__workspace" data-order-open={orderOpen} data-category-position={layout.categoryPosition} data-category-display={layout.categoryDisplay} data-total-side={layout.side} data-display={layout.display} data-descriptions={layout.descriptions} style={{ '--pos-font-size': layout.fontSize + 'px', '--pos-columns': layout.columns, '--pos-rows': layout.rows } as CSSProperties}>
-        <section className="waiter-demo__quantity-rail" hidden={!orderOpen} aria-label={t('pos.quickQuantity')}>
-          <strong>{t('pos.quantity')}</strong>
-          <span className="waiter-demo__quantity-target" title={selectedDish?.name}>{selectedDish?.name ?? t('pos.selectQuantityItem')}</span>
-          <div className="waiter-demo__quantity-keys">
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(quantity => <button type="button" key={quantity}
-              disabled={!selectedDish || orderLocked || loading || error}
-              aria-pressed={!!selectedDish && order.draft.quantities[selectedDish.id] === quantity}
-              aria-label={t('pos.setItemQuantity', { name: selectedDish?.name ?? '', quantity })}
-              onClick={() => setQuantity(quantity)}>{quantity}</button>)}
-            <button type="button" disabled={!selectedDish || orderLocked || loading || error} onClick={() => setQuantityDialogOpen(true)}>{t('pos.moreQuantity')}</button>
-          </div>
-        </section>
         <section className="waiter-demo__menu" aria-label={t('pos.menu')}>
-          <div className="waiter-demo__menu-head">
-            {/* <div><h1 id="waiter-menu-heading">{t('pos.menu')}</h1><p>Taking an order for {tableName}</p></div> */}
-            <input type="search" aria-label={t('pos.searchDishes')} placeholder={t('pos.searchDishesPlaceholder')} value={search} onChange={(event) => setSearch(event.target.value)} />
-          </div>
           <CategoryBrowser categories={categories} selected={category} position={layout.categoryPosition} showImages={layout.categoryDisplay === 'image'} catalog={catalog} onSelect={setCategory} />
           <div className="waiter-demo__menu-scroll" data-empty={!loading && !error && entries.length === 0} role="region" aria-label={t('pos.dishes')}>
             <div className="waiter-demo__dishes">
@@ -396,7 +383,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                 if (entry.kind === 'category') return (
                   <button className="waiter-demo__dish waiter-demo__subcategory" key={'category-' + entry.value.id} type="button" disabled={loading || error} onClick={() => setCategory(entry.value.id)}>
                     <span className="waiter-demo__subcategory-art">
-                      <DishPhoto src={categoryImagePath(catalog, entry.value.id)} />
+                      <DishPhoto src={categoryImagePath(catalog, entry.value.id)} name={entry.value.name} />
                     </span>
                     <span className="waiter-demo__subcategory-footer">
                       <strong>{entry.value.name}</strong>
@@ -405,14 +392,16 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                   </button>
                 )
                 const dish = entry.value
+                const ordered = orderedQuantities.get(dish.source.id) ?? 0
                 return (
-                <button className="waiter-demo__dish" data-selected={selectedDish?.source.id === dish.source.id} key={'item-' + dish.id} type="button" disabled={!table || loading || error || orderLocked} onClick={() => { if (dish.source.openItem || dish.source.classAssignments.length) { setEditingLine(null); setCustomizing(dish) } else changeQuantity(dish.id, 1) }} aria-label={t('pos.addDish', { name: dish.name, price: dish.source.openItem ? t('pos.openEditablePrice') : money(dish.price) })}>
-                  <DishPhoto src={dish.photo} />
+                <button className="waiter-demo__dish" data-selected={selectedDish?.source.id === dish.source.id} data-ordered={ordered > 0} aria-description={ordered ? t('pos.orderedQuantity', { count: ordered }) : undefined} key={'item-' + dish.id} type="button" disabled={!table || loading || error || orderLocked} onClick={() => { if (dish.source.openItem || dish.source.classAssignments.length) { setEditingLine(null); setCustomizing(dish) } else changeQuantity(dish.id, 1) }} aria-label={t('pos.addDish', { name: dish.name, price: dish.source.openItem ? t('pos.openEditablePrice') : money(dish.price) })}>
+                  <DishPhoto src={dish.photo} name={dish.name} />
                   <span className="waiter-demo__dish-info">
                     <strong>{dish.name}</strong>
                     {layout.descriptions && <span className="waiter-demo__muted" title={dish.description}>{dish.description}</span>}
-                    <span className="waiter-demo__dish-bottom">{dish.source.openItem && !dish.price ? t('pos.openEnterPrice') : money(dish.price)}<span aria-hidden="true">{dish.source.openItem ? <IconPencil /> : '+'}</span></span>
+                    <span className="waiter-demo__dish-bottom">{dish.source.openItem && !dish.price ? t('pos.openEnterPrice') : money(dish.price)}{dish.source.openItem && <span aria-hidden="true"><IconPencil /></span>}</span>
                   </span>
+                  {ordered > 0 && <span className="waiter-demo__dish-quantity" aria-hidden="true">{ordered}</span>}
                 </button>
               )})}
             </div>
@@ -456,8 +445,9 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                       if (orderLocked || (event.target instanceof Element && event.target.closest('button'))) return
                       setSelectedLine(dish.id)
                     }}>
-                      <button type="button" className="waiter-demo__line-select" disabled={orderLocked} aria-pressed={selectedDish?.id === dish.id} aria-label={t('pos.selectQuantityLine', { name: dish.name })} onClick={() => setSelectedLine(dish.id)}><strong>{dish.name} <span className="waiter-demo__line-quantity">×{quantity}</span></strong>{dish.remark && <small className="waiter-demo__modifiers">{t('pos.foodRemark')}: {dish.remark}</small>}{dish.customization && <small className="waiter-demo__modifiers">{dish.customization}</small>}</button>
-                      <span>{money(dish.price * quantity)}</span>
+                      <DishPhoto src={dish.photo} name={dish.name} />
+                      <button type="button" className="waiter-demo__line-select" disabled={orderLocked} aria-pressed={selectedDish?.id === dish.id} aria-label={t('pos.selectQuantityLine', { name: dish.name })} onClick={() => setSelectedLine(dish.id)}><strong>{dish.name}</strong><small className="waiter-demo__line-quantity">{quantity} × {money(dish.price)}</small>{dish.remark && <small className="waiter-demo__modifiers">{t('pos.foodRemark')}: {dish.remark}</small>}{dish.customization && <small className="waiter-demo__modifiers">{dish.customization}</small>}</button>
+                      <span className="waiter-demo__line-total">{money(dish.price * quantity)}</span>
                       <div className="waiter-demo__line-actions">
                         <button type="button" disabled={orderLocked} aria-label={t('pos.editOrderLine', { name: dish.name })} title={t('pos.editOrderLine', { name: dish.name })} onClick={() => { setEditingLine(dish.id); setCustomizing(dish) }}><IconPencil /></button>
                         <button type="button" disabled={orderLocked} aria-label={t('pos.deleteOrderLine', { name: dish.name })} title={t('pos.deleteOrderLine', { name: dish.name })} onClick={() => {
@@ -470,14 +460,21 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                 })}
               </ul>
             )}
-
-
-
           </ScrollArea>
+          <div className="waiter-demo__quantity-keys" role="group" aria-label={t('pos.quickQuantity')}>
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(quantity => <button type="button" key={quantity}
+              disabled={!selectedDish || orderLocked || loading || error}
+              aria-pressed={!!selectedDish && order.draft.quantities[selectedDish.id] === quantity}
+              aria-label={t('pos.setItemQuantity', { name: selectedDish?.name ?? '', quantity })}
+              onClick={() => setQuantity(quantity)}>{quantity}</button>)}
+            <button type="button" data-key="increase" disabled={!selectedDish || orderLocked || loading || error} aria-label={t('pos.increaseQuantity')} onClick={() => selectedDish && changeQuantity(selectedDish.id, 1)}>+</button>
+            <button type="button" data-key="decrease" disabled={!selectedDish || orderLocked || loading || error} aria-label={t('pos.decreaseQuantity')} onClick={() => selectedDish && changeQuantity(selectedDish.id, -1)}>−</button>
+            <button type="button" data-key="more" disabled={!selectedDish || orderLocked || loading || error} onClick={() => setQuantityDialogOpen(true)}>{t('pos.moreQuantity')}</button>
+          </div>
           <div className="waiter-demo__order-footer">
             {selectedDish && <label className="waiter-demo__item-remark">
               <span>{t('pos.foodRemark')} · {selectedDish.name}</span>
-              <textarea rows={2} maxLength={500} disabled={orderLocked} value={selectedDish.remark ?? ''} placeholder={t('pos.foodRemarkPlaceholder')} onChange={event => updateSelectedRemark(event.target.value)} />
+              <textarea rows={1} maxLength={500} disabled={orderLocked} value={selectedDish.remark ?? ''} placeholder={t('pos.foodRemarkPlaceholder')} onChange={event => updateSelectedRemark(event.target.value)} />
             </label>}
             {/* <label className="waiter-demo__note">
               {t('pos.kitchenNote')}
@@ -499,12 +496,25 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
         <div className="waiter-tables__action-buttons">
           <button type="button" onClick={() => chooseTable('')}>{t('pos.tables')}</button>
           <button type="button" aria-expanded={savedOrdersOpen} aria-controls="waiter-saved-orders"
-            aria-pressed={savedOrdersOpen} onClick={() => { setSavedOrdersOpen(open => !open); setOrderOpen(true) }}>{t(savedOrdersOpen ? 'pos.currentOrder' : 'pos.savedOrders')}</button>
+            aria-pressed={savedOrdersOpen} onClick={() => { setSavedOrdersOpen(open => !open); setOrderOpen(true) }}>{t(savedOrdersOpen ? 'pos.currentOrder' : 'pos.savedOrders')}{!savedOrdersOpen && unpaidUnits.length > 0 && ` (${unpaidUnits.length})`}</button>
           <button type="button" disabled={orderLocked || loading || error || tables.length < 2 || !tables.some(row => String(row.id) === table)}
             onClick={() => {
               const source = tables.find(row => String(row.id) === table)
               if (source) setTransferTable({ source, wholeTable: false })
             }}>{t('pos.transferPortions')}</button>
+          <button type="button" disabled={orderLocked || loading || error || tables.length < 2 || !unpaidUnits.length}
+            onClick={() => {
+              const source = tables.find(row => String(row.id) === table)
+              if (source) setTransferTable({ source, wholeTable: true })
+            }}>{t('pos.transferWholeTable')}</button>
+          <span className="waiter-tables__action-divider" aria-hidden="true" />
+          {/* No backend yet: keep these visible but disabled until billing is implemented. */}
+          <button type="button" disabled title={t('pos.featureUnavailable')}>{t('pos.separateBill')}</button>
+          <button type="button" disabled title={t('pos.featureUnavailable')}>{t('pos.discountBill')}</button>
+          <button type="button" disabled title={t('pos.featureUnavailable')}>{t('pos.printBill')}</button>
+          <button type="button" disabled={loading || error || !unpaidUnits.length} aria-controls="waiter-saved-orders"
+            onClick={() => { setSavedOrdersOpen(true); setOrderOpen(true) }}>{t('pos.voidPortion')}</button>
+          <button type="button" className="waiter-tables__payment" disabled title={t('pos.featureUnavailable')}>{t('pos.payment')}<small>{money(unpaidTotal)}</small></button>
         </div>
       </footer>
     </div>

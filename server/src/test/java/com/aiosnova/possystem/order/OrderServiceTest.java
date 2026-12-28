@@ -141,6 +141,17 @@ class OrderServiceTest {
         assertEquals(saved, service.find(1L, saved.id()));
         assertThrows(ResponseStatusException.class, () -> service.find(2L, saved.id()));
     }
+    @Test void historyIncludesPaidOrdersAndKeepsCatalogsSeparate() {
+        var saved = create(request());
+        jdbc.update("UPDATE pos_order_units SET payment_status = 'PAID' WHERE order_id = ?", saved.id());
+        assertTrue(service.list(1L).isEmpty());
+        var history = service.history(1L);
+        assertEquals(1, history.size());
+        assertEquals(saved.id(), history.getFirst().id());
+        assertEquals(3, history.getFirst().units().size());
+        assertTrue(history.getFirst().units().stream().allMatch(unit -> unit.paymentStatus().equals("PAID")));
+        assertTrue(service.history(2L).isEmpty());
+    }
     @Test void retryReturnsOriginalPortionIdsEvenWhenPricesHaveChanged() {
         var request = request();
         var saved = create(request);

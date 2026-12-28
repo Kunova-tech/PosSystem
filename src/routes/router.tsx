@@ -25,6 +25,7 @@ const RolesAndAccessPage = lazyPage(() => import('@/modules/core/identity/pages/
 const ActivityPage = lazyPage(() => import('@/modules/core/identity/pages/ActivityPage').then(module => module.ActivityPage))
 const PosLayoutPage = lazyPage(() => import('@/modules/customer-revenue/pos/pages/PosLayoutPage').then(module => module.PosLayoutPage))
 const TablesPage = lazyPage(() => import('@/modules/customer-revenue/pos/pages/TablesPage').then(module => module.TablesPage))
+const OrdersPage = lazyPage(() => import('@/modules/customer-revenue/pos/pages/OrdersPage').then(module => module.OrdersPage))
 const ItemsPage = lazyPage(() => import('@/modules/customer-revenue/pos/pages/ItemsPage').then(module => module.ItemsPage))
 const ItemClassesPage = lazyPage(() => import('@/modules/customer-revenue/pos/pages/ItemClassesPage').then(module => module.ItemClassesPage))
 const PosFeDemoPage = lazyPage(() => import('@/modules/customer-revenue/pos/fe-demo/PosFeDemoPage').then(module => module.PosFeDemoPage))
@@ -84,6 +85,7 @@ export function AppRouter() {
             <Route path="/customer-revenue/floor-management/tables" element={<Navigate to="/customer-revenue/management/tables" replace />} />
             <Route element={<PosCatalogRoute />}>
               <Route path="/customer-revenue/pos/categories" element={<CategoriesPage />} />
+              <Route path="/customer-revenue/pos/orders" element={<OrdersPage />} />
               <Route path="/customer-revenue/management/tables" element={<TablesPage />} />
               <Route path="/customer-revenue/management/pos-layout" element={<PosLayoutPage />} />
               <Route path="/customer-revenue/pos/items" element={<ItemsPage />} />

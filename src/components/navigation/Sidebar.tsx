@@ -727,7 +727,7 @@ export function Sidebar() {
           <section className="sidebar__section sidebar__pos-section" aria-label="POS">
             {posSidebarLinks.map((item) => {
               const ItemIcon = item === posFeDemoLink ? IconLayout : PosIcon
-              const label = navLabel(item)
+              const label = item.path === '/customer-revenue/pos/pos-terminal' ? 'POS' : navLabel(item)
               return (
                 <GlassNavLink
                   key={item.id}

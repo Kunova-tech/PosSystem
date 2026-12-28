@@ -1,0 +1,28 @@
+.pos-order-chit-dialog { width: min(100%, 32rem); }
+.pos-order-chit-dialog .pos-details__body { background: #e7e7e7; padding: 20px; }
+.pos-order-chit { padding: 28px 22px; color: #171717; background: #fff; box-shadow: 0 3px 14px #0002; font: 13px/1.6 'Courier New', monospace; overflow-wrap: anywhere; }
+.pos-order-chit__heading { display: grid; gap: 8px; text-align: center; padding-bottom: 18px; }
+.pos-order-chit__heading h3 { margin: 0; font-size: 16px; letter-spacing: .12em; }
+.pos-order-chit__heading > strong { font-size: 22px; }
+.pos-order-chit__meta { margin: 0; padding: 12px 0; border-block: 1px dashed #777; }
+.pos-order-chit__meta > div, .pos-order-chit__totals > div { display: flex; justify-content: space-between; gap: 12px; }
+.pos-order-chit__meta dt { flex-shrink: 0; }
+.pos-order-chit__meta dd { margin: 0; text-align: right; }
+.pos-order-chit__items { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.pos-order-chit__items th { padding: 10px 0; border-bottom: 1px dashed #777; text-align: left; }
+.pos-order-chit__items td { padding: 12px 0; vertical-align: top; border-bottom: 1px dashed #ccc; }
+.pos-order-chit__items :is(th,td):first-child { width: 38px; }
+.pos-order-chit__items :is(th,td):last-child { width: 76px; text-align: right; }
+.pos-order-chit__items td:nth-child(2) { padding-right: 8px; }
+.pos-order-chit__items small { display: block; font: inherit; font-size: 11px; }
+.pos-order-chit__items tr[data-voided='true'] .pos-order-chit__item-name { text-decoration: line-through; }
+.pos-order-chit__remark { font-weight: bold; white-space: pre-wrap; }
+.pos-order-chit__note { padding: 12px 0; border-bottom: 1px dashed #777; }
+.pos-order-chit__note p { margin: 4px 0 0; white-space: pre-wrap; }
+.pos-order-chit__totals { padding-top: 14px; }
+.pos-order-chit__total { margin-top: 8px; font-size: 18px; }
+.pos-order-chit__totals > p { margin: 18px 0 0; padding-top: 12px; border-top: 1px dashed #777; font-size: 11px; text-align: center; }
+@media (max-width: 480px) {
+  .pos-order-chit-dialog .pos-details__body { padding: 10px; }
+  .pos-order-chit { padding: 20px 12px; }
+}

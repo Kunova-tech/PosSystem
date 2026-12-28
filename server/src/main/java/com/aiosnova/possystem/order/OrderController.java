@@ -28,6 +28,10 @@ public class OrderController {
     public ResponseEntity<Order> find(@PathVariable String ownerType, @PathVariable Long ownerId, @PathVariable UUID id) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.find(catalog(ownerType, ownerId), id.toString()));
     }
+    @GetMapping("/history")
+    public ResponseEntity<List<Order>> history(@PathVariable String ownerType, @PathVariable Long ownerId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.history(catalog(ownerType, ownerId)));
+    }
     @GetMapping("/void-reasons")
     public ResponseEntity<List<String>> voidReasons(@PathVariable String ownerType, @PathVariable Long ownerId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.voidReasons(catalog(ownerType, ownerId)));

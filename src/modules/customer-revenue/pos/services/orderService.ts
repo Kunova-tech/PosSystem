@@ -27,6 +27,11 @@ export async function fetchOrders(catalog: PosCatalogContext, signal?: AbortSign
   if (!Array.isArray(orders)) throw new Error('Invalid saved orders.')
   return orders.map(order => checked(order, catalog))
 }
+export async function fetchOrderHistory(catalog: PosCatalogContext, signal?: AbortSignal) {
+  const orders = await apiRequest<SavedOrder[]>(posOwnerPath(catalog) + '/orders/history', { cache: 'no-store', signal })
+  if (!Array.isArray(orders)) throw new Error('Invalid saved orders.')
+  return orders.map(order => checked(order, catalog))
+}
 export async function createOrder(catalog: PosCatalogContext, body: CreateOrderRequest) {
   return checked(await apiRequest<SavedOrder>(posOwnerPath(catalog) + '/orders', { method: 'POST', body }), catalog)
 }

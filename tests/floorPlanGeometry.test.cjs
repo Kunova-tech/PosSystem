@@ -9,6 +9,27 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/modules/customer-reve
 }).outputText, result)
 const { fitFloorPlan, floorDragPoint, floorTileSize } = result.exports
 
+test('background proportions stay fixed when table size or count changes', () => {
+  for (const size of [98.4, 164, 328]) {
+    const canvas = fitFloorPlan(1920, 730, 1.68, 100, size, true)
+    assert.ok(Math.abs(canvas.width / canvas.height - 1.68) < 1e-8)
+    assert.ok(canvas.width * canvas.scale <= 1920)
+    assert.ok(canvas.height * canvas.scale <= 730)
+  }
+})
+
+test('table size changes spacing and keeps enlarged tables inside drag boundaries', () => {
+  for (const percent of [60, 80, 100, 120, 150, 200]) {
+    const size = floorTileSize * percent / 100
+    const canvas = fitFloorPlan(1024, 592, 16 / 9, 80, size)
+    assert.ok(canvas.columns * (size + 16) <= canvas.width)
+    assert.ok(Math.ceil(80 / canvas.columns) * (size + 16) <= canvas.height)
+    const edge = floorDragPoint(0, 0, 99999, 99999, canvas.scale, canvas.height, size)
+    assert.equal(edge.x, 1)
+    assert.equal(edge.y, Math.min(canvas.height - size, 10000))
+  }
+})
+
 test('the complete shared canvas fits desktop, tablet and phone in both orientations', () => {
   for (const [w, h] of [[1920, 900], [1024, 592], [390, 640], [844, 214]]) {
     for (const aspect of [16 / 9, 4 / 3, 9 / 16]) {

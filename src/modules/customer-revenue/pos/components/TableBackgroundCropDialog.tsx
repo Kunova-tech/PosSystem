@@ -10,15 +10,7 @@ export function TableBackgroundCropDialog({ source, error, busy, onSave, onCance
   const { t } = useTranslation()
   const dialog = useRef<HTMLDialogElement>(null)
   const photo = useRef<HTMLImageElement>(null)
-  const [screen, setScreen] = useState(() => {
-    let chromeHeight = 176
-    try {
-      const saved = JSON.parse(sessionStorage.getItem('pos-table-viewport') || 'null')
-      if (saved && Number.isFinite(saved.chromeHeight) && saved.chromeHeight >= 0) chromeHeight = saved.chromeHeight
-    } catch { /* Use the default table header and footer allowance. */ }
-    const viewport = document.querySelector('.waiter-demo--tables > .waiter-tables')?.getBoundingClientRect()
-    return { width: Math.round(viewport?.width || window.innerWidth), height: Math.max(1, Math.round(viewport?.height || window.innerHeight - chromeHeight)) }
-  })
+  const [screen, setScreen] = useState(() => ({ width: source.width, height: source.height }))
   const aspect = screen.width / screen.height
   const [zoom, setZoom] = useState(1)
   const [center, setCenter] = useState({ x: .5, y: .5 })
@@ -98,6 +90,6 @@ export function TableBackgroundCropDialog({ source, error, busy, onSave, onCance
       </label>
       {(error || exportError) && <p role="alert">{t(error || 'pos.backgroundCropFailed')}</p>}
     </div>
-    <footer><Button disabled={busy} variant="secondary" onClick={() => { setZoom(1); setCenter({ x: .5, y: .5 }); setExportError(false) }}>{t('pos.backgroundCropReset')}</Button><Button disabled={busy} variant="secondary" onClick={onCancel}>{t('pos.cancel')}</Button><Button disabled={busy} onClick={save}>{t('pos.backgroundCropApply')}</Button></footer>
+    <footer><Button disabled={busy} variant="secondary" onClick={() => { setScreen({ width: source.width, height: source.height }); setZoom(1); setCenter({ x: .5, y: .5 }); setExportError(false) }}>{t('pos.backgroundCropReset')}</Button><Button disabled={busy} variant="secondary" onClick={onCancel}>{t('pos.cancel')}</Button><Button disabled={busy} onClick={save}>{t('pos.backgroundCropApply')}</Button></footer>
   </dialog>
 }

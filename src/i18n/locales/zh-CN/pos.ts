@@ -5,7 +5,7 @@ export const pos: Record<string, string> = {
   "pos.tableBackgroundInvalid": "请选择有效的 PNG、JPEG 或 WebP 图片，大小不超过 10 MB。",
   "pos.backgroundCropTitle": "裁剪桌台背景图",
   "pos.backgroundCropHint": "拖动照片或使用方向键调整位置，可放大或缩小，照片外的空白区域填充白色。",
-  "pos.backgroundCropScreen": "桌台区域，不含顶部与底部 · {{width}} × {{height}}（可调整）",
+  "pos.backgroundCropScreen": "图片画布 · {{width}} × {{height}}（默认保留原图比例）",
   "pos.backgroundCropWidth": "宽度（像素）",
   "pos.backgroundCropHeight": "高度（像素）",
   "pos.backgroundCropPreview": "背景图裁剪预览",
@@ -516,5 +516,7 @@ export const pos: Record<string, string> = {
   "pos.removePriceNumber": "移除价格 {{number}}",
   "pos.permanentlyDeleteNameCodeFromThisCompanyThisCannotBeUndone": "确定从此目录永久删除{{name}}（{{code}}）？此操作无法撤销。",
   "pos.removeNameCodeFromTheCatalogItsRecordAndPricesWillBeKept": "确定从目录中移除{{name}}（{{code}}）？其记录和价格将会保留。",
-  "pos.expandPOSMenu": "展开收银菜单"
+  "pos.expandPOSMenu": "展开收银菜单",
+  "pos.tableDisplaySize": "桌台大小",
+  "pos.tableSizeSaveFailed": "无法保存桌台大小，请重试。"
 }

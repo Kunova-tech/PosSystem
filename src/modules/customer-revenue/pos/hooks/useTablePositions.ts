@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type PointerEvent, type CSSProperties } fr
 import type { PosCatalogContext } from '../services/posCatalogService'
 import { fetchTablePositions, saveTablePositions } from '../services/tableService'
 
-import { fitFloorPlan, floorDragPoint, floorTileSize as size } from '../services/floorPlanGeometry'
+import { fitFloorPlan, floorDragPoint, floorTileSize } from '../services/floorPlanGeometry'
 
 type Point = { x: number; y: number }
-export function useTablePositions(catalog: PosCatalogContext, count: number, aspect = 16 / 9) {
+export function useTablePositions(catalog: PosCatalogContext, count: number, aspect = 16 / 9, size = floorTileSize, preserveAspect = false) {
   const area = useRef<HTMLDivElement>(null)
   const viewport = useRef<HTMLElement>(null)
   const [available, setAvailable] = useState({ width: 1, height: 1 })
@@ -41,10 +41,10 @@ export function useTablePositions(catalog: PosCatalogContext, count: number, asp
     observer.observe(element)
     return () => observer.disconnect()
   })
-  const { width, height, columns, scale } = fitFloorPlan(available.width, available.height, aspect, count)
+  const { width, height, columns, scale } = fitFloorPlan(available.width, available.height, aspect, count, size, preserveAspect)
   function position(id: string, index: number): CSSProperties {
     const point = positions[id]
-    return { left: point ? point.x * Math.max(0, width - size) : (index % columns) * (size + 16), top: point ? Math.max(0, Math.min(height - size, point.y)) : Math.floor(index / columns) * 180 }
+    return { width: size, height: size, left: point ? point.x * Math.max(0, width - size) : (index % columns) * (size + 16), top: Math.max(0, Math.min(height - size, point ? point.y : Math.floor(index / columns) * (size + 16))) }
   }
   function save(next: Record<string, Point>) {
     setPositions(next)
@@ -77,7 +77,7 @@ export function useTablePositions(catalog: PosCatalogContext, count: number, asp
     move(event: PointerEvent<HTMLDivElement>) {
       const current = drag.current
       if (!current || current.pointer !== event.pointerId) return
-      const point = floorDragPoint(current.left, current.top, event.clientX - current.startX, event.clientY - current.startY, scale, height)
+      const point = floorDragPoint(current.left, current.top, event.clientX - current.startX, event.clientY - current.startY, scale, height, size)
       setPositions(old => ({ ...old, [current.id]: point }))
     },
     end(event: PointerEvent<HTMLDivElement>, cancel = false) {

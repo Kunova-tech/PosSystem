@@ -5,7 +5,7 @@ export const pos: Record<string, string> = {
   "pos.tableBackgroundInvalid": "Choose a valid PNG, JPEG or WebP image up to 10 MB.",
   "pos.backgroundCropTitle": "Crop table background",
   "pos.backgroundCropHint": "Drag the photo or use arrow keys to reposition it. Zoom out to leave white space around the photo.",
-  "pos.backgroundCropScreen": "Table area, excluding header and footer · {{width}} × {{height}} (adjustable)",
+  "pos.backgroundCropScreen": "Image canvas · {{width}} × {{height}} (original proportions by default)",
   "pos.backgroundCropWidth": "Width (px)",
   "pos.backgroundCropHeight": "Height (px)",
   "pos.backgroundCropPreview": "Background crop preview",
@@ -516,5 +516,7 @@ export const pos: Record<string, string> = {
   "pos.removePriceNumber": "Remove price {{number}}",
   "pos.permanentlyDeleteNameCodeFromThisCompanyThisCannotBeUndone": "Permanently delete {{name}} ({{code}}) from this catalog? This cannot be undone.",
   "pos.removeNameCodeFromTheCatalogItsRecordAndPricesWillBeKept": "Remove {{name}} ({{code}}) from the catalog? Its record and prices will be kept.",
-  "pos.expandPOSMenu": "Expand POS menu"
+  "pos.expandPOSMenu": "Expand POS menu",
+  "pos.tableDisplaySize": "Table size",
+  "pos.tableSizeSaveFailed": "Could not save the table size. Please retry."
 }

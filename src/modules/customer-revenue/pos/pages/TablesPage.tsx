@@ -7,6 +7,7 @@ import { TextField } from '@/components/ui/TextField'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { PosDetailsDialog } from '../components/PosDetailsDialog'
 import { usePosCatalog } from '../hooks/usePosCatalog'
+import { useTableSize, tableSizeOptions } from '../hooks/useTableSize'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import { fetchTables, saveTable, deleteTable, type DiningTable, type TableDraft } from '../services/tableService'
 import { TablePagination } from '@/components/ui/TablePagination'
@@ -31,6 +32,7 @@ export function TablesPage() {
 
 function TableDirectory({ catalog }: { catalog: PosCatalogContext }) {
   const { t } = useTranslation()
+  const tableSize = useTableSize(catalog)
   const [rows, setRows] = useState<DiningTable[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -117,7 +119,8 @@ function TableDirectory({ catalog }: { catalog: PosCatalogContext }) {
   return <main className="pos-tables pos-categories">
     <TablePanel className="pos-categories__panel" inert={open || !!viewing || !!deleting}>
       <TableToolbar search={<SearchField aria-label={t('pos.searchTables')} placeholder={t('pos.searchTables')} value={query} onChange={event => setQuery(event.target.value)} />}
-        actions={<Button disabled={loading || !!error || updatingId !== null} onClick={() => edit()}><IconPlus />{t('pos.addTable')}</Button>} />
+        actions={<><label className="pos-tables__size">{t('pos.tableDisplaySize')} <select value={tableSize.percent} onChange={event => tableSize.change(Number(event.target.value))}>{tableSizeOptions.map(value => <option key={value} value={value}>{value}%</option>)}</select></label><Button disabled={loading || !!error || updatingId !== null} onClick={() => edit()}><IconPlus />{t('pos.addTable')}</Button></>} />
+      {tableSize.saveFailed && <p role="alert">{t('pos.tableSizeSaveFailed')}</p>}
       {statusError && <div className="pos-categories__drag-error" role="alert">{statusError}</div>}
       <div ref={pages.tableRef} className="pos-categories__table-wrap"><table className="pos-categories__table pos-tables__table"><thead><tr><th>{t('pos.tableName')}</th><th>{t('pos.seats')}</th><th>{t('pos.tableShape')}</th><th scope="col"><span className="ui-column-heading">{t('pos.status')}<ColumnFilter id="pos-table-status-filter" label={t('pos.status')} value={statusFilter} onChange={setStatusFilter} options={[{ value: 'all', label: t('pos.allStatuses') }, { value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive') }]} /></span></th><th scope="col"><span className="sr-only">{t('pos.actions')}</span></th></tr></thead>
         <tbody>{pages.rows.map(row => <tr key={row.id}><td><strong>{row.name}</strong></td><td>{row.seats}</td><td>{t(row.shape === 'ROUND' ? 'pos.roundTable' : 'pos.squareTable')}</td><td><button type="button" role="switch" aria-label={t('pos.nameActive', { name: row.name })} aria-checked={row.status === 'ACTIVE'} aria-busy={updatingId === row.id} disabled={updatingId !== null || busy} className={`pos-categories__status pos-categories__status--${row.status === 'ACTIVE' ? 'active' : 'inactive'}`} onClick={() => void toggleStatus(row)}>

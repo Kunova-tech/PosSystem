@@ -24,6 +24,7 @@ import { categoryNavigation, matchesCategory, type MenuCategory } from '../servi
 import { tableSeats } from '../services/tableSeats'
 import { usePosLayout } from '../services/posLayout'
 import { useTablePositions } from '../hooks/useTablePositions'
+import { useTableSize } from '../hooks/useTableSize'
 import { useTableBackground } from '../hooks/useTableBackground'
 import { TableBackgroundControls } from '../components/TableBackgroundControls'
 import './PosFeDemoPage.css'
@@ -102,7 +103,8 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   const [tables, setTables] = useState<DiningTable[]>([])
   const [editingPositions, setEditingPositions] = useState(false)
   const tableBackground = useTableBackground(catalog)
-  const floor = useTablePositions(catalog, tables.length, tableBackground.aspect)
+  const tableSize = useTableSize(catalog)
+  const floor = useTablePositions(catalog, tables.length, tableBackground.aspect, 164 * tableSize.percent / 100, !!tableBackground.image)
   const tableViewport = floor.viewport
   useEffect(() => {
     const element = tableViewport.current
@@ -334,7 +336,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                   lastTableTap.current = event.detail !== 0 ? { id: row.id, time: now } : null
                   setSelectedTableId(String(row.id))
                 }
-              }}>
+              }} style={{ transform: `scale(${tableSize.percent / 100})`, transformOrigin: 'top left', width: 164, height: 164 }}>
                 <span className="waiter-tables__plan" data-shape={row.shape === 'ROUND' ? 'round' : 'square'}>
                   <svg className="waiter-tables__chairs" viewBox="0 0 136 136" aria-hidden="true">
                     {tableSeats(row.seats, row.shape ?? 'SQUARE').map((seat, index) => <rect key={index} x={-seat.width / 2} y="-3" width={seat.width} height="6" rx="2" transform={`translate(${seat.x} ${seat.y}) rotate(${seat.rotation})`} />)}
@@ -359,11 +361,11 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
             aria-pressed={pendingTableAction === 'transfer'} onClick={() => requestTableAction('transfer')}>
             {t('pos.transferPortions')}
           </button>
-          {pendingTableAction && <button type="button" onClick={() => setPendingTableAction(null)}>{t('pos.cancel')}</button>}
           <button type="button" aria-pressed={editingPositions} disabled={loading || error || floor.loading || floor.saving || floor.loadFailed || !!transferTable} onClick={async () => {
             if (editingPositions) { if (await floor.persist()) setEditingPositions(false) }
             else { setEditingPositions(true); setPendingTableAction(null) }
           }}>{t(floor.saving ? 'pos.savingTableLayout' : editingPositions ? 'pos.finishTableLayout' : 'pos.editTableLayout')}</button>
+          {editingPositions && <button type="button" disabled={floor.saving} onClick={() => { floor.reset(); setEditingPositions(false) }}>{t('pos.cancel')}</button>}
           {editingPositions && <button type="button" disabled={floor.saving} onClick={floor.reset}>{t('pos.resetTableLayout')}</button>}
           {editingPositions && <TableBackgroundControls background={tableBackground} />}
         </div>

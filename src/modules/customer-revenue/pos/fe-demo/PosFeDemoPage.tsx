@@ -24,6 +24,8 @@ import { type MenuCategory } from '../services/categoryNavigation'
 import { tableSeats } from '../services/tableSeats'
 import { usePosLayout } from '../services/posLayout'
 import { useTablePositions } from '../hooks/useTablePositions'
+import { useTableBackground } from '../hooks/useTableBackground'
+import { TableBackgroundControls } from '../components/TableBackgroundControls'
 import './PosFeDemoPage.css'
 
 type Dish = { id: string; name: string; category: string; price: number; description: string; photo: string | undefined; source: ItemResponse; customization?: string; remark?: string; selection?: ModifierSelection }
@@ -93,15 +95,29 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   }
   const [transferTable, setTransferTable] = useState<{ source: DiningTable; wholeTable: boolean } | null>(null)
   const [selectedTableId, setSelectedTableId] = useState('')
+  const lastTableTap = useRef<{ id: number; time: number } | null>(null)
   const [pendingTableAction, setPendingTableAction] = useState<'add' | 'transfer' | null>(null)
-  const [tableSearch, setTableSearch] = useState('')
+  const [tableSearch] = useState('')
   const [orderOpen, setOrderOpen] = useState(true)
   const [savedOrdersOpen, setSavedOrdersOpen] = useState(false)
   const layout = usePosLayout(catalog)
   const [page, setPage] = useState(0)
   const [tables, setTables] = useState<DiningTable[]>([])
   const [editingPositions, setEditingPositions] = useState(false)
-  const floor = useTablePositions(catalog, tables.length)
+  const tableBackground = useTableBackground(catalog)
+  const floor = useTablePositions(catalog, tables.length, tableBackground.aspect)
+  const tableViewport = floor.viewport
+  useEffect(() => {
+    const element = tableViewport.current
+    if (!element) return
+    const observer = new ResizeObserver(() => {
+      const rect = element.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
+      try { sessionStorage.setItem('pos-table-viewport', JSON.stringify({ width: rect.width, height: rect.height, chromeHeight: window.innerHeight - rect.height })) } catch { /* Optional crop sizing hint. */ }
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  })
   const selectedTable = tables.find(row => String(row.id) === selectedTableId)
   const [itemData, setItemData] = useState<ItemResponse[]>([])
   const [editingLine, setEditingLine] = useState<string | null>(null)
@@ -262,21 +278,27 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   }
 
   if (!table) return (
-    <div className="waiter-demo waiter-demo--tables">
+    <div className="waiter-demo waiter-demo--tables" data-background={Boolean(tableBackground.image)}>
       {transferTable && <TableTransferDialog catalog={catalog} source={transferTable.source} tables={tables} wholeTable={transferTable.wholeTable} onOrdersChange={setSavedOrders} onClose={() => setTransferTable(null)} />}
       <header className="waiter-demo__header">
         <div className="waiter-demo__identity">{back}<div><strong>{restaurantName || '—'}</strong><span>{t('pos.chooseTable', { defaultValue: 'Select a table' })}</span></div></div>
-        <div className="waiter-demo__header-actions"><LanguageToggle /><ThemeToggle /></div>
-      </header>
-      <main className="waiter-tables">
-        <div className="waiter-tables__toolbar"><div><h1>{t('pos.tables', { defaultValue: 'Tables' })}</h1><p>{t('pos.chooseTableHint', { defaultValue: 'Choose a table to start or continue an order.' })}</p></div>
-          <input type="search" value={tableSearch} onChange={event => setTableSearch(event.target.value)} placeholder={t('pos.searchTables', { defaultValue: 'Search tables…' })} aria-label={t('pos.searchTables', { defaultValue: 'Search tables…' })} />
+        <div className="waiter-demo__header-actions">
+          <LanguageToggle /><ThemeToggle />
         </div>
-        {floor.saveFailed && <p role="alert">{t('pos.tableLayoutSaveFailed')}</p>}
-        {floor.loadFailed && <p role="alert">{t('pos.tableLayoutLoadFailed')} <button type="button" onClick={floor.retry}>{t('pos.retry')}</button></p>}
+      </header>
+      <main ref={tableViewport} className="waiter-tables">
+        <div className="waiter-tables__alerts">
+          {tableBackground.error && <p role="alert">{t(tableBackground.error)}</p>}
+          {floor.saveFailed && <p role="alert">{t('pos.tableLayoutSaveFailed')}</p>}
+          {floor.loadFailed && <p role="alert">{t('pos.tableLayoutLoadFailed')} <button type="button" onClick={floor.retry}>{t('pos.retry')}</button></p>}
+        </div>
+        {/* <div className="waiter-tables__toolbar"><div><h1>{t('pos.tables', { defaultValue: 'Tables' })}</h1><p>{t('pos.chooseTableHint', { defaultValue: 'Choose a table to start or continue an order.' })}</p></div>
+          <input type="search" value={tableSearch} onChange={event => setTableSearch(event.target.value)} placeholder={t('pos.searchTables', { defaultValue: 'Search tables…' })} aria-label={t('pos.searchTables', { defaultValue: 'Search tables…' })} />
+        </div> */}
         {loading ? <p role="status">{t('pos.loadingTables', { defaultValue: 'Loading tables…' })}</p>
           : error ? <p role="alert">{t('pos.tablesLoadFailed')} <button onClick={() => setReload(value => value + 1)}>{t('pos.retry')}</button></p>
-          : <div ref={floor.area} className="waiter-tables__grid waiter-tables__floor" data-editing={editingPositions} style={{ height: floor.height }}>
+          : <div className="waiter-tables__canvas-frame" style={{ width: floor.width * floor.scale, height: floor.height * floor.scale }}>
+            <div ref={floor.area} className="waiter-tables__grid waiter-tables__floor" data-editing={editingPositions} style={{ ...tableBackground.style, width: floor.width, height: floor.height, transform: `scale(${floor.scale})` }}>
             {tables.filter(row => row.name.toLowerCase().includes(tableSearch.trim().toLowerCase())).map(row => {
               const ticket = orders[String(row.id)]
               const portions = Object.values(ticket?.draft.quantities ?? {}).reduce<number>((sum, n) => sum + (n ?? 0), 0)
@@ -291,12 +313,22 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
                   const offsets: Record<string, [number, number]> = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }
                   const offset = offsets[event.key]
                   if (offset) { event.preventDefault(); floor.nudge(String(row.id), index, ...offset) }
-                }}><button className="waiter-tables__card" data-state={state} aria-pressed={selectedTableId === String(row.id)} onClick={() => {
-                if (editingPositions) return
-                if (pendingTableAction) runTableAction(pendingTableAction, row)
-                else setSelectedTableId(String(row.id))
-              }} onDoubleClick={() => {
-                if (!editingPositions && !pendingTableAction && !transferTable) runTableAction('add', row)
+                }}><button className="waiter-tables__card" data-state={state} aria-pressed={selectedTableId === String(row.id)} onClick={event => {
+                if (editingPositions || transferTable) { lastTableTap.current = null; return }
+                if (pendingTableAction) {
+                  lastTableTap.current = null
+                  runTableAction(pendingTableAction, row)
+                  return
+                }
+                const now = performance.now()
+                const previous = lastTableTap.current
+                if (event.detail !== 0 && previous?.id === row.id && now - previous.time <= 450) {
+                  lastTableTap.current = null
+                  runTableAction('add', row)
+                } else {
+                  lastTableTap.current = event.detail !== 0 ? { id: row.id, time: now } : null
+                  setSelectedTableId(String(row.id))
+                }
               }}>
                 <span className="waiter-tables__plan" data-shape={row.shape === 'ROUND' ? 'round' : 'square'}>
                   <svg className="waiter-tables__chairs" viewBox="0 0 136 136" aria-hidden="true">
@@ -307,6 +339,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
               </button>
               </div>
             })}
+            </div>
           </div>}
         {!loading && !error && !tables.some(row => row.name.toLowerCase().includes(tableSearch.trim().toLowerCase())) && <p className="waiter-tables__empty">{t('pos.noTablesFound', { defaultValue: 'No tables found.' })}</p>}
       </main>
@@ -322,11 +355,12 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
             {t('pos.transferPortions')}
           </button>
           {pendingTableAction && <button type="button" onClick={() => setPendingTableAction(null)}>{t('pos.cancel')}</button>}
-          <button type="button" aria-pressed={editingPositions} disabled={loading || error || floor.loading || floor.saving || floor.loadFailed || !tables.length || !!transferTable} onClick={async () => {
+          <button type="button" aria-pressed={editingPositions} disabled={loading || error || floor.loading || floor.saving || floor.loadFailed || !!transferTable} onClick={async () => {
             if (editingPositions) { if (await floor.persist()) setEditingPositions(false) }
             else { setEditingPositions(true); setPendingTableAction(null) }
           }}>{t(floor.saving ? 'pos.savingTableLayout' : editingPositions ? 'pos.finishTableLayout' : 'pos.editTableLayout')}</button>
           {editingPositions && <button type="button" disabled={floor.saving} onClick={floor.reset}>{t('pos.resetTableLayout')}</button>}
+          {editingPositions && <TableBackgroundControls background={tableBackground} />}
         </div>
       </footer>
     </div>

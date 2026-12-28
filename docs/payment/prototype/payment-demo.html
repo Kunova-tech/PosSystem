@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>AIOS NOVA | Payment prototype</title>
+<style>
+body{margin:0;padding:clamp(4px,1vw,16px);background:#0e1120}
+button:enabled,summary,select{cursor:pointer}
+#nova-pay .bigline{font-size:19px;font-weight:700}
+#nova-pay{color-scheme:dark;--bg:#101427;--box:#1a2036;--tile:#252d47;--line:#353e58;--text:#f3f5ff;--soft:#a8b3d0;--lav:#c4b6ff;--sel:#302e51;--mint:#72e1bf;--radius:18px;background:radial-gradient(ellipse at bottom right,#28214d,transparent 59%),var(--bg);border-radius:20px;container-type:inline-size;color:var(--text);font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#nova-pay *{box-sizing:border-box;min-width:0}
+#nova-pay :is(button,input,select){font:inherit;color:inherit;background:var(--tile);border:1px solid var(--line);border-radius:11px;min-height:40px;padding:8px 12px;max-width:100%}
+#nova-pay button{display:inline-flex;justify-content:center;align-items:center;gap:7px;font-weight:600;transition:background .15s,border-color .15s}
+#nova-pay button:enabled:hover{border-color:var(--lav);background-color:#373e60}
+#nova-pay button:active{transform:translateY(1px)}
+#nova-pay button:disabled{opacity:.4;cursor:default}
+#nova-pay button:focus-visible,#nova-pay input:focus-visible{outline:2px solid var(--lav);outline-offset:2px}
+#nova-pay :is(h1,h2,h3,p){margin:0;font-family:inherit;line-height:1.35;color:inherit}
+#nova-pay h1{font-size:22px;font-weight:650}
+#nova-pay h2{font-size:17px;font-weight:650}
+#nova-pay small,#nova-pay .sub{color:var(--soft);font-size:12px}
+#nova-pay svg{flex:none;vertical-align:middle}
+#nova-pay .flex,#nova-pay .spread,#nova-pay .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#nova-pay .spread,#nova-pay .top{justify-content:space-between}
+#nova-pay .top{padding:15px 90px 15px 20px;border-bottom:1px solid var(--line);background:#141a30;border-radius:20px 20px 0 0}
+#nova-pay .brand{font-size:13px;letter-spacing:2px;font-weight:800;gap:8px}
+#nova-pay .brand span{font-weight:500;letter-spacing:0;font-size:12px;padding-left:13px;border-left:1px solid var(--line);margin-left:6px;color:var(--soft)}
+#nova-pay .ghost{background:transparent;border-color:transparent;color:var(--soft);font-size:13px;padding:6px 9px}
+#nova-pay .active,#nova-pay .method[aria-pressed=true]{background:var(--sel);border-color:#8576cb;color:var(--lav)}
+#nova-pay .top .active{border-color:transparent}
+#nova-pay .badge{border-radius:7px;background:#253e40;color:var(--mint);padding:4px 9px;font-size:12px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+#nova-pay .top .badge{background:#2c3150;color:#cdc4fa}
+#nova-pay .stage{padding:18px;display:grid;grid-template-columns:1.24fr 1fr;gap:16px}
+#nova-pay .box{background:var(--box);border:1px solid var(--line);border-radius:var(--radius);padding:19px;display:flex;flex-direction:column;gap:15px}
+#nova-pay .titleicon{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;color:var(--lav);background:#383658}
+#nova-pay .muted{color:var(--soft)}
+#nova-pay .lav{color:var(--lav)}
+#nova-pay .mint{color:var(--mint)}
+#nova-pay .billtop{padding-bottom:14px;border-bottom:1px solid var(--line)}
+#nova-pay .group{display:grid;gap:7px}
+#nova-pay .groupname{font-size:12px;color:var(--soft);letter-spacing:.3px;padding:1px 2px}
+#nova-pay .foodrow{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto 73px;gap:8px;border-radius:13px;border:1px solid var(--line);background:#20273e;padding:9px 10px;min-height:68px}
+#nova-pay .picked{background:linear-gradient(102deg,#333054,#292b4b);border-color:#71669e}
+#nova-pay .foodbtn{justify-content:flex-start;text-align:left;background:none;border:0;padding:0;gap:10px;line-height:1.35}
+#nova-pay .foodbtn:hover:enabled{background:transparent;color:var(--lav)}
+#nova-pay .foodbtn small{display:block;font-weight:400;margin-top:4px}
+#nova-pay .foodpic{width:43px;height:43px;flex:none;background:#13192aa6;border-radius:12px;display:grid;place-items:center}
+#nova-pay .tick{border:1.5px solid #72809d;border-radius:6px;width:19px;height:19px;display:inline-grid;place-items:center;flex:none}
+#nova-pay .picked .tick{background:var(--lav);border-color:var(--lav);color:#231d3e}
+#nova-pay .step{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px}
+#nova-pay .step button,#nova-pay .mini{min-height:30px;padding:4px 7px;border-radius:8px;background:#ffffff0a;border-color:#ffffff24}
+#nova-pay .step span{text-align:center;min-width:31px}
+#nova-pay .num{text-align:right;font-weight:650;white-space:nowrap}
+#nova-pay .summary{margin-top:auto;border-top:1px solid var(--line);padding-top:13px;display:grid;gap:8px}
+#nova-pay .due{background:linear-gradient(105deg,#38345f,#282a4e);border:1px solid #514d7a;border-radius:14px;padding:16px 17px;position:relative;overflow:hidden;isolation:isolate}
+#nova-pay .due:after{content:"";width:170px;height:170px;position:absolute;border-radius:50%;border:1px solid #cfc3ff27;box-shadow:0 0 0 17px #b59aff0b,0 0 0 34px #b59aff0b,0 0 0 51px #b59aff0b;right:-50px;bottom:-98px;z-index:-1}
+#nova-pay .big{font-size:34px;font-weight:700;letter-spacing:-1px;line-height:1.3}
+#nova-pay .big span{font-size:17px;letter-spacing:0;margin-right:5px;color:var(--lav)}
+#nova-pay .methods,#nova-pay .pad,#nova-pay .quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#nova-pay .method{flex-direction:column;gap:5px;font-size:13px;padding:10px 4px;position:relative}
+#nova-pay .method[aria-pressed=true]:after{content:"✓";font-size:11px;position:absolute;right:7px;top:4px}
+#nova-pay .inputline{display:flex;align-items:center;gap:8px;border:1px solid #7872a4;background:#12182c;border-radius:12px;padding:0 12px}
+#nova-pay .inputline:focus-within{border-color:var(--lav)}
+#nova-pay .inputline input,#nova-pay .amount-value{text-align:right;flex:1;font-size:23px;font-weight:650;letter-spacing:.4px;padding:7px 0;border:0;background:none;min-height:46px}
+#nova-pay button.inputline{width:100%;color:var(--text);justify-content:space-between}
+#nova-pay button.inputline:hover{background:var(--sel);border-color:var(--lav)}
+#nova-pay .side.compact{align-self:start}
+#nova-pay .quick{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#nova-pay .quick button{font-size:12px;color:var(--lav);min-height:35px;padding:6px 2px}
+#nova-pay .pad button{font-size:19px;min-height:43px;padding:5px;background:#262e48}
+#nova-pay .pad button[aria-pressed=true]{border-color:var(--lav);color:var(--lav);background:var(--sel)}
+#nova-pay .primary{background:linear-gradient(105deg,#b8a4ff,#a899f5);color:#181634;border:0;width:100%;min-height:51px;font-size:16px;font-weight:700}
+#nova-pay .primary:hover:enabled{filter:brightness(1.08)}
+#nova-pay .smallstack{display:grid;gap:9px}
+#nova-pay .portion{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#20283e}
+#nova-pay .end{margin-top:auto;display:grid;gap:10px}
+#nova-pay .error{color:#ffb69b;font-size:13px}
+#nova-pay .scenario{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#1c223b;padding:9px 18px;font-size:13px;color:var(--lav);border-bottom:1px solid var(--line)}
+#nova-pay .scenario select{min-height:35px;font-weight:600;color:var(--text);padding:5px 9px}
+#nova-pay .pending{background:var(--box)}
+#nova-pay .pending .big{margin-top:10px}
+#nova-pay .pending-icon{display:grid;place-items:center;margin:4px auto 16px;border-radius:50%;width:62px;height:62px;background:var(--sel);color:var(--lav);font-size:32px}
+#nova-pay .pending-icon.warn{color:#ffce81;background:#433649}
+#nova-pay .pending-icon.bad{color:#ffadac;background:#492c40}
+#nova-pay .spin{height:27px;width:27px;border:3px solid #675f90;border-top-color:var(--lav);border-radius:50%;animation:pay-spin .85s linear infinite}
+#nova-pay .pending-note{padding:12px 14px;background:var(--tile);border-radius:12px;color:var(--text);font-size:13px;line-height:1.65}
+#nova-pay .pending .primary:disabled{opacity:.72}
+@keyframes pay-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#nova-pay .spin{animation:none}}
+#nova-pay .full{margin:18px 18px 0}
+#nova-pay .area{padding:1px 0 18px}
+#nova-pay .paper{color-scheme:light;background:#fffdf8;color:#242539;width:100%;padding:26px 25px 20px;border-radius:6px;font-size:14px;box-shadow:0 12px 32px #0004;display:grid;gap:16px;position:relative}
+#nova-pay .paper:after{content:"";position:absolute;inset:auto 4px -6px;height:7px;background:linear-gradient(135deg,#fffdf8 50%,transparent 51%) 0 0/14px 7px,linear-gradient(225deg,#fffdf8 50%,transparent 51%) 0 0/14px 7px}
+#nova-pay .paper h2{font-size:21px;letter-spacing:2px;font-weight:800}
+#nova-pay .slip-title{font-size:11px;letter-spacing:3px;color:#626277;margin-top:4px}
+#nova-pay .slip-meta{display:grid;gap:4px;color:#55576b;font-size:12px}
+#nova-pay .slip-meta b{font-weight:550;color:#313346}
+#nova-pay .slip-lines{border-collapse:collapse;width:100%;font:inherit;color:inherit}
+#nova-pay .slip-lines :is(th,td){text-align:right;vertical-align:top;padding:9px 0 7px 7px;white-space:nowrap;border:0;background:none;color:inherit}
+#nova-pay .slip-lines th{border-block:1px dashed #b4b4be;font-size:12px;color:#55576b;font-weight:600}
+#nova-pay .slip-lines :is(th,td):first-child{text-align:left;white-space:normal;padding-left:0}
+#nova-pay .slip-lines tr+tr td{border-top:1px solid #eceaf0}
+#nova-pay .slip-order{font:11px/1.5 Consolas,monospace;color:#67677a}
+#nova-pay .slip-total{border-block:1px solid #bbbcc6;padding:10px 0;margin-top:-10px;font-weight:650}
+#nova-pay .slip-total b{font-size:25px;letter-spacing:-.6px}
+#nova-pay .slip-paid{font-weight:650;font-size:12px;display:inline-flex;align-items:center;gap:4px;color:#14634f}
+#nova-pay .cash-summary{display:grid;gap:4px;background:#f1f1ed;border-radius:7px;padding:9px 12px}
+#nova-pay .change{font-weight:650;font-size:16px}
+#nova-pay .paper footer{font-size:12px;color:#55576b}
+@container(max-width:400px){#nova-pay .slip-lines{font-size:12px}#nova-pay .slip-lines :is(th,td){padding-left:4px}#nova-pay .slip-lines th{font-size:11px}}
+#nova-pay .paper .sub{color:#636477}
+#nova-pay .paper .rule{border-top:1px dashed #bab7ba;padding-top:12px}
+#nova-pay .paper .code{font:13px/1.5 Consolas,monospace}
+#nova-pay .center{text-align:center}
+#nova-pay .manage{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;align-items:start}
+#nova-pay .manage-list{display:grid;gap:9px}
+#nova-pay .manage-row{display:grid;grid-template-columns:25px 40px minmax(0,1fr) auto auto;gap:11px;align-items:center;padding:13px 12px;background:#20283f;border-radius:13px;border:1px solid var(--line)}
+#nova-pay .manage-row.chosen{border-color:#9688d5;background:var(--sel)}
+#nova-pay .manage-row.inactive{background:#171e32;color:var(--soft)}
+#nova-pay .manage-row.drag-before{box-shadow:0 -3px var(--lav)}
+#nova-pay .manage-row.drag-after{box-shadow:0 3px var(--lav)}
+#nova-pay .sort-pair{display:grid;gap:2px}
+#nova-pay .sort-pair button{padding:0;min-height:24px;border:0;border-radius:6px;background:#ffffff08;color:var(--soft)}
+#nova-pay .sort-pair button:last-child svg{transform:rotate(180deg)}
+#nova-pay .manage-type{display:grid;place-items:center;background:#343656;color:var(--lav);width:40px;height:40px;border-radius:12px}
+#nova-pay .manage-type.cash{background:#203e40;color:var(--mint)}
+#nova-pay .manage-type.qr{background:#223b57;color:#96caff}
+#nova-pay .manage-name{display:grid;gap:3px}
+#nova-pay .manage-name[draggable=true]{cursor:grab}
+#nova-pay .switch{padding:3px;background:transparent;border:none;gap:7px;font-size:12px;color:var(--soft)}
+#nova-pay .switch i{width:36px;height:21px;border-radius:14px;padding:3px;background:#535e76;display:flex}
+#nova-pay .switch i:after{content:"";border-radius:50%;background:#dce1f3;width:15px;height:15px}
+#nova-pay .switch[aria-checked=true]{color:var(--lav)}
+#nova-pay .switch[aria-checked=true] i{justify-content:flex-end;background:#7664be}
+#nova-pay .manage-side{background:#141b30;border-radius:14px;padding:17px;display:grid;gap:15px;border:1px solid var(--line)}
+#nova-pay .manage .primary{min-height:42px;font-size:14px}
+#nova-pay .manage-add{background:var(--sel);border-color:#8275c4;color:var(--lav)}
+#nova-pay .manage-side .method{min-height:72px;overflow-wrap:anywhere}
+#nova-pay .manage-side input[type=text]{width:100%;margin-top:6px}
+#nova-pay .type-options{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#nova-pay .type-options label{position:relative;display:flex;gap:7px;align-items:center;padding:11px;border-radius:10px;background:var(--tile);border:1px solid var(--line);font-size:13px}
+#nova-pay .type-options input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0}
+#nova-pay .type-options label:has(:checked){border-color:#ac99ff;background:var(--sel);color:var(--lav)}
+#nova-pay .type-options label:has(:checked):after{content:"✓";margin-left:auto}
+#nova-pay .type-options label:focus-within{outline:2px solid var(--lav)}
+#nova-pay .manage-actions{display:grid;grid-template-columns:auto 1fr;gap:8px}
+#nova-pay .manage-feedback{font-size:13px;min-height:20px}
+@container(max-width:850px){#nova-pay .manage{grid-template-columns:1fr}#nova-pay .manage.side-edit .manage-side{grid-row:1}}
+@container(max-width:510px){#nova-pay .manage-row{grid-template-columns:27px 1fr auto;gap:6px;padding:10px}#nova-pay .sort-pair{grid-row:1/3}#nova-pay .manage-type{display:none}#nova-pay .manage-name{grid-column:2}#nova-pay .switch{grid-column:2;justify-self:start}#nova-pay .manage-row .mini{grid-column:3;grid-row:1/3}#nova-pay .manage-side{padding:10px}}
+@media(pointer:coarse){#nova-pay .sort-pair button,#nova-pay .manage-row .mini{min-height:44px;min-width:44px}#nova-pay .manage-row{grid-template-columns:44px minmax(0,1fr) auto auto}#nova-pay .manage-type{display:none}}
+@container(max-width:510px){#nova-pay .manage-row{grid-template-columns:44px 1fr auto}}
+#nova-pay .visit{padding:18px;display:grid;gap:16px}
+#nova-pay .visit .stage{padding:0;align-items:start}
+#nova-pay .visit-state{font-size:13px;padding:4px 10px;background:var(--sel);border-radius:8px;font-weight:600}
+#nova-pay .visit-summary{background:linear-gradient(110deg,#28294c,#1e2741);padding:17px 20px;border-radius:var(--radius);border:1px solid #414569;display:grid;gap:14px}
+#nova-pay .visit-track{height:5px;background:#494e70;border-radius:10px;overflow:hidden}
+#nova-pay .visit-track div{height:100%;background:var(--mint);border-radius:inherit}
+#nova-pay .visit-money{display:grid;gap:5px;width:min(100%,225px)}
+#nova-pay .visit-receipt{background:#141c31;border:1px solid var(--line);border-radius:13px;display:grid;gap:10px;padding:14px 14px 5px}
+#nova-pay .visit-receipt .sub{font-size:13px}
+#nova-pay .visit-foot{border-top:1px dashed var(--line);padding-top:4px}
+#nova-pay .visit .bill .primary{margin-top:2px}
+@container(max-width:550px){#nova-pay .visit{padding:10px;gap:10px}#nova-pay .visit-money{width:100%}#nova-pay .visit-summary{padding:14px}}
+#nova-pay .result-wrap{padding:clamp(10px,3cqi,30px);display:grid;justify-items:center}
+#nova-pay .result{width:min(100%,500px);padding:clamp(16px,3cqi,28px);gap:16px;background:radial-gradient(ellipse at 50% 0,#203944,transparent 53%),var(--box)}
+#nova-pay .slip-wrap{width:min(100%,435px);display:grid;gap:12px}
+#nova-pay .slip-wrap button{justify-self:start}
+#nova-pay .approved{display:grid;place-items:center;margin:5px auto 12px;border-radius:50%;width:62px;height:62px;background:var(--mint);color:var(--bg);box-shadow:0 0 0 7px #72e1bf14}
+#nova-pay .approved svg{stroke-width:2.7}
+#nova-pay .result-caption{margin-top:19px;font-weight:600}
+#nova-pay .result-value{font-size:clamp(34px,6cqi,54px);font-weight:700;line-height:1.25;letter-spacing:-1px}
+#nova-pay .result-value span{font-size:.46em;letter-spacing:0}
+#nova-pay .result-links{display:flex;gap:10px;flex-wrap:wrap}
+#nova-pay .result-links button{flex:1 1 115px;min-height:43px}
+@media(prefers-reduced-motion:no-preference){
+ #nova-pay .approved{animation:nova-confirm .38s ease-out}
+ #nova-pay .approved path{stroke-dasharray:28;animation:nova-tick .38s ease-out}
+}
+@keyframes nova-confirm{from{transform:scale(.7);opacity:0}70%{transform:scale(1.07)}to{transform:scale(1);opacity:1}}
+@keyframes nova-tick{from{stroke-dashoffset:28}to{stroke-dashoffset:0}}
+#nova-pay .empty{margin:auto;text-align:center;padding:32px 0}
+#nova-pay .empty h2{margin:10px 0}
+#nova-pay .listbtn{width:100%;justify-content:space-between;text-align:left;padding:14px}
+#nova-pay .history-tools{display:grid;grid-template-columns:1.5fr 1fr 1fr auto;gap:8px}
+#nova-pay .history-tools :is(input,select){width:100%;background:#151c31;font-size:13px}
+#nova-pay .history-shell{width:min(100%,1200px);margin:auto;padding:18px}
+#nova-pay .history-shell .box{gap:18px}
+#nova-pay .history-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.14fr);gap:24px;align-items:start}
+#nova-pay .history-list{display:grid;gap:3px}
+#nova-pay button.record{display:grid;grid-template-columns:1fr auto;justify-content:stretch;gap:5px 10px;text-align:left;background:transparent;padding:11px 13px;border:1px solid transparent;border-bottom-color:var(--line);border-radius:9px;font-size:14px}
+#nova-pay button.record:hover{background:var(--tile)}
+#nova-pay button.record[aria-pressed=true]{background:var(--sel);border-color:#897aca;box-shadow:inset 3px 0 var(--lav)}
+#nova-pay button.record[aria-pressed=true] .rec-id{color:var(--lav)}
+#nova-pay .record b,#nova-pay .record small:last-child{text-align:right}
+#nova-pay .record small{font-weight:450}
+#nova-pay .record-day{font-size:12px;color:var(--soft);margin:6px 0 2px}
+#nova-pay .history-info{display:grid;gap:18px;padding:21px;background:#141b30;border-radius:14px;border:1px solid var(--line)}
+#nova-pay .history-info .big{font-size:32px;margin:5px 0}
+#nova-pay .history-info .portion{display:grid;gap:12px;padding:15px}
+#nova-pay .history-info details{font-size:13px}
+#nova-pay .history-info summary{color:var(--lav);padding:6px 0;font-weight:550}
+#nova-pay .history-info details[open] summary{margin-bottom:6px}
+#nova-pay .history-info .raw-lines{border-top:1px solid var(--line);padding-top:6px}
+#nova-pay .history-info .spread b{font-variant-numeric:tabular-nums}
+#nova-pay .history-info .receipt-link{color:var(--lav);background:var(--sel);font-size:13px;padding:8px 12px}
+#nova-pay .history-info .sub{font-weight:450}
+#nova-pay .history-total{margin-top:9px;color:var(--soft);font-size:12px}
+#nova-pay .history-page{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:9px;font-size:13px}
+@container(max-width:500px){#nova-pay .history-shell{padding:8px}#nova-pay button.record{padding:10px 6px}}
+@container(max-width:750px){#nova-pay .history-layout{grid-template-columns:1fr}#nova-pay .history-tools{grid-template-columns:1fr 1fr}#nova-pay .history-tools input{grid-column:1/-1}#nova-pay .history-tools button{grid-column:1/-1}#nova-pay .history-info{padding:12px}}
+@container(max-width:420px){#nova-pay .history-tools{grid-template-columns:1fr}#nova-pay .record{padding:9px}}
+#nova-pay .form{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+#nova-pay .form label{flex:1 1 140px}
+#nova-pay .form input,#nova-pay .form select{width:100%;margin-top:4px}
+#nova-pay .form button{width:auto;min-height:40px;font-size:14px}
+#nova-pay .press{display:inline-flex;gap:5px;align-items:center}
+#nova-pay .bill{gap:17px}
+#nova-pay .side{gap:13px}
+#nova-pay .side h2{font-size:15px}
+#nova-pay .iconbtn{min-height:32px;padding:4px 7px}
+#nova-pay .line{border-top:1px solid var(--line);padding-top:12px}
+@container(max-width:890px){#nova-pay .stage{padding:12px;gap:10px;grid-template-columns:1.15fr 1fr}#nova-pay .box{padding:13px}#nova-pay .foodpic{display:none}#nova-pay .top{padding-left:13px;gap:7px}#nova-pay .foodrow{padding:9px;grid-template-columns:minmax(0,1fr) auto 63px}#nova-pay .brand span{display:none}}
+@container(max-width:720px){#nova-pay .stage{grid-template-columns:1fr}#nova-pay .top{padding:15px}#nova-pay .brand{width:100%;padding-right:80px}#nova-pay .top .flex{gap:3px}#nova-pay .foodpic{display:grid}#nova-pay .top button{padding:6px}#nova-pay .bill{gap:12px}}
+@container(max-width:460px){#nova-pay .foodpic{display:none}#nova-pay .stage{padding:8px}#nova-pay .foodrow{grid-template-columns:1fr auto}#nova-pay .foodrow .step{grid-row:2;grid-column:1/-1;justify-content:flex-end}#nova-pay .box{padding:12px}#nova-pay .full{margin:8px}#nova-pay .paper{padding:16px 12px}#nova-pay .method{font-size:12px}#nova-pay .brand span{display:none}#nova-pay .titleicon{display:none}#nova-pay .top .badge{font-size:11px}}
+@media(pointer:coarse){#nova-pay button,#nova-pay .step button,#nova-pay .quick button{min-height:44px}#nova-pay .step button{min-width:44px}}
+</style>
+</head>
+<body>
+<div id="nova-pay" aria-label="AIOS NOVA · 餐桌结账"></div>
+<script>
+(()=>{
+const root=document.getElementById('nova-pay')
+const glyph={table:'M3 5h18v5H3z M5 10v10m14-10v10M5 15h14',bill:'M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2z M9 9h6M9 13h6',pay:'M3 7h18v13H3z M6 7V4h12v3M3 12h18m-5 4h2',gear:'M3 7h6m4 0h8M3 17h10m4 0h4M13 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',cash:'M2 5h20v14H2z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M5 9h1m12 6h1',card:'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M2 9h20M6 15h4',qr:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM21 14v3m-7 4h3m4 0h.1',other:'M3 6h16v14H3zM3 6l14-3v3M15 11h6v5h-6z',plus:'M5 12h14M12 5v14',minus:'M5 12h14',check:'M4 12l5 5L20 6',right:'M4 12h16m-6-6 6 6-6 6',back:'M20 12H4m6-6-6 6 6 6',erase:'M9 5h12v14H9l-7-7zM12 9l6 6m0-6-6 6',x:'M6 6l12 12M18 6 6 18',up:'M5 15l7-7 7 7',edit:'M4 16l12-12 4 4L8 20H4zM13 7l4 4',done:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7'}
+const icon=(k,n=17)=>'<svg aria-hidden="true" width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+glyph[k]+'"/></svg>'
+const art=[
+'<ellipse cx="22" cy="26" rx="20" ry="14" fill="#a8c3d0"/><ellipse cx="22" cy="24" rx="19" ry="13" fill="#f7eaca"/><circle cx="15" cy="21" r="10" fill="#fff8e6"/><path d="M7 30q2-8 11-5l2 7z" fill="#68ac6e"/><path d="M19 30l5-14q3-5 10-2l4 9q2 5-9 9z" fill="#c76c36"/><path d="M24 18l11 5m-13 0 11 5m-12 0 7 3" stroke="#ffbc62" stroke-width="3"/>',
+'<path d="M26 17L31 4h7" fill="none" stroke="#c9eeff" stroke-width="3"/><path d="M10 12h24l-4 27H14z" fill="#dc5256"/><path d="M12 26q9-9 20-5-9 0-19 10" fill="#fff1da"/><rect x="8" y="10" width="28" height="5" rx="2" fill="#f0efff"/><path d="M14 16l3 20" stroke="#ff9890" stroke-width="2"/>',
+'<ellipse cx="22" cy="24" rx="21" ry="13" fill="#baceda"/><path d="M29 23L41 14v18z" fill="#f5905a"/><path d="M4 23Q17 6 33 23 17 40 4 23" fill="#ea8858"/><path d="M15 17l4 10m2-11 4 10" stroke="#ffcf82" stroke-width="2"/><circle cx="10" cy="22" r="1.6" fill="#422937"/><circle cx="30" cy="12" r="6" fill="#ffdd6c" stroke="#fff0ac" stroke-width="2"/><path d="M10 35q8-7 17 0" fill="#64af78"/>',
+'<path d="M10 10h24l-3 30H13z" fill="#ffdda0"/><path d="M12 16h20l-3 22H15z" fill="#d38134"/><circle cx="31" cy="12" r="8" fill="#ffe076" stroke="#fff4bc" stroke-width="2"/><path d="M18 25L11 3" stroke="#c4e9cb" stroke-width="3"/><path d="M19 19l5-1 1 5-5 1zm2 10h6v5h-6" fill="#fff4cc" opacity=".7"/>',
+'<path d="M11 21h22L22 42z" fill="#e6a05a"/><path d="M16 25l10 8m2-8-9 8" stroke="#ffc989" stroke-width="2"/><circle cx="22" cy="16" r="12" fill="#ffaaaf"/><rect x="9" y="18" width="26" height="6" rx="3" fill="#ffd9cc"/><circle cx="21" cy="6" r="4" fill="#db4d5e"/>']
+const food=[['海南鸡饭','少饭 · 酱汁分开',1200],['可口可乐','少冰',300],['非洲鱼','清蒸 · 时价',3800],['柠檬冰茶','少糖',500],['迷你甜筒','店家赠送',0]]
+const pic=i=>'<span class="foodpic"><svg width="37" height="37" viewBox="0 0 44 44" aria-hidden="true">'+art[i]+'</svg></span>'
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const money=n=>'RM '+(n/100).toFixed(2),sum=(a,f)=>a.reduce((n,x)=>n+f(x),0)
+const btn=(act,txt,cls='',attr='')=>'<button type="button" class="cursor-interaction '+cls+'" data-do="'+act+'" '+attr+'>'+txt+'</button>'
+const row=(l,r,cls='')=>'<div class="spread '+cls+'"><span>'+l+'</span><b>'+r+'</b></div>'
+const initial=()=>({screen:'pay',items:[[0,1,1,1],[1,3,2,1],[2,1,0,2],[3,1,0,2],[4,1,0,2]],methods:[['现金','cash',true],['银行卡','card',true],['DuitNow QR','qr',true]],receipts:[],parts:[],method:0,amount:'',index:0,batch:2})
+let s=initial(),editing=-1,overwrite=false
+const due=()=>sum(s.items,x=>x[2]*food[x[0]][2]),balance=()=>sum(s.items,x=>x[1]*food[x[0]][2]),count=()=>sum(s.items,x=>x[2]),left=()=>due()-sum(s.parts,x=>x.applied)
+function head(){
+ const nav=[['table','table','餐桌'],['pay','pay','结账'],['history','bill','付款记录'],['methods','gear','付款方式']]
+ return '<div class="top"><div class="flex brand"><svg width="30" height="28" viewBox="0 0 32 26"><path d="M3 20L10 6 21 20 29 5" stroke="#ae98ff" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 6l11 14" stroke="#ded6ff" stroke-width="6" stroke-linecap="round"/></svg> AIOS NOVA <span>Acme Retail</span></div><div class="flex">'+nav.map(([to,k,label])=>btn('nav:'+to,icon(k)+label,'ghost '+((s.screen==='receipt'?'history':s.screen)===to?'active':''))).join('')+'<span class="badge">模拟收款</span></div></div>'
+}
+function bill(overview=false){
+ const all=s.items.every(x=>x[1]===x[2]),qty=sum(s.items,x=>x[1])
+ let out='<section class="box bill"><div class="spread billtop"><div class="flex"><div class="titleicon">'+icon('table',24)+'</div><div><h1>Table 01</h1><span class="sub">堂食 · '+qty+' 份待结账</span></div></div>'+btn('add',icon('plus',15)+'加单')+'</div>'
+ if(overview)out='<section class="box bill">'+(s.parts.length?'<fieldset disabled style="border:0;padding:0;margin:0;display:grid;gap:12px">':'')
+ if(overview&&!qty)return out+'<div class="empty mint">'+icon('done',42)+'<h2>本桌已结清</h2><span class="sub">没有待结账商品</span></div></section>'
+ if(!qty)return out+'<div class="empty mint">'+icon('done',42)+'<h2>本桌已结清</h2>'+btn('nav:history','查看收据','ghost')+'</div></section>'
+ out+='<div class="spread"><h2>'+(overview?'待结账 · '+qty+' 份':'选择结账商品')+'</h2>'+(overview&&s.parts.length?'':btn('all',all?'取消全选':'全选','ghost lav'))+'</div>'
+ for(const g of new Set(s.items.map(x=>x[3]))){
+ out+='<div class="group">'+row('订单 #'+String(g).padStart(4,'0'),g===1?'12:06':g===2?'12:18':'加单','groupname')
+ s.items.forEach(([i,q,n,b],id)=>{
+ if(g!==b)return
+ const [name,note,cost]=food[i]
+ out+='<div class="foodrow '+(n?'picked':'')+'">'+btn('pick:'+id,'<span class="tick">'+(n?icon(n<q?'minus':'check',15):'')+'</span>'+pic(i)+'<span>'+name+'<small>'+note+(q>1?' · '+money(cost)+'/份':'')+'</small></span>','foodbtn','aria-pressed="'+(n===0?'false':n===q?'true':'mixed')+'"')+(q>1?'<div class="step">'+btn('minus:'+id,icon('minus',14),'','aria-label="少选一份'+name+'" '+(!n?'disabled':''))+'<span>'+n+' / '+q+'</span>'+btn('plus:'+id,icon('plus',14),'','aria-label="多选一份'+name+'" '+(n===q?'disabled':''))+'</div>':'<span></span>')+'<span class="num '+(!cost?'mint':'')+'">'+(cost?money((n||q)*cost):'赠送')+'</span></div>'
+ })
+ out+='</div>'
+ }
+ if(overview)return out+(s.parts.length?'</fieldset>':'')+btn(count()?'nav:pay':'payRemaining',s.parts.length?'继续本次收款':count()?'继续结账 · '+count()+' 份 · '+money(due()):'结账全部剩余商品 · '+money(balance()),'primary')+'</section>'
+ return out+'<div class="summary">'+row('本桌未付',money(balance()),'muted')+row('本次结账 · '+count()+' 份',money(due()),'lav')+row('结账后剩余',money(balance()-due()))+'</div></section>'
+}
+function action(){
+ const m=s.methods[s.method],cash=m[1]==='cash',dueNow=left(),value=Math.round(Number(s.amount||0)*100)
+ const wrong=value>dueNow&&!cash,partial=value>0&&value<dueNow
+ const line=wrong?'<span class="error" role="alert">非现金金额不可超过剩余应付</span>':row(partial?'还需支付':cash?'找零':'本次付款',money(partial?dueNow-value:cash?Math.max(0,value-dueNow):value),partial?'lav':'mint')
+ return line+btn('apply',(partial?icon('plus')+'添加'+esc(m[0])+' '+money(value):'确认收款 '+money(dueNow)+' '+icon('right')),'primary',wrong||!value?'disabled':'')
+}
+function quickCash(cents){
+ const steps=cents<5000?[5,10,20,50,100]:[5,10,50,100]
+ const choices=new Set(steps.map(step=>(Math.floor(cents/(step*100))+1)*step))
+ for(let next=Math.floor(cents/10000)*100+100;choices.size<3;next+=100)choices.add(next)
+ return [...choices].sort((a,b)=>a-b).slice(0,3)
+}
+function payment(){
+ const compact=['card','qr'].includes(s.methods[s.method][1])&&!s.padOpen
+ let out='<section class="box side'+(compact?' compact':'')+'"><div class="due">'+row(s.parts.length?'剩余应收':'本次应收',count()+' 份','lav')+'<div class="big"><span>RM</span>'+(left()/100).toFixed(2)+'</div></div>'
+ if(!count())return out+'<div class="empty muted">'+icon('bill',38)+'<h2>'+(s.items.length?'请选择商品':'暂无待付商品')+'</h2></div></section>'
+ if(!due())return out+'<div class="portion">'+row('零元结账','店家赠送','mint')+'</div><div class="end">'+btn('free','确认零元结账 '+icon('right'),'primary')+'</div></section>'
+ if(s.parts.length)out+='<div class="smallstack">'+s.parts.map((x,i)=>'<div class="spread portion"><span class="press">'+icon(x.type)+esc(x.name)+'</span><div class="flex">'+money(x.applied)+btn('undo:'+i,icon('x',15),'mini','aria-label="移除此笔付款"')+'</div></div>').join('')+'</div>'
+ const cash=s.methods[s.method][1]==='cash'
+ out+='<h2>'+(s.parts.length?'下一笔付款方式':'付款方式')+'</h2><div class="methods">'+s.methods.map(([label,type,active],i)=>active?btn('method:'+i,icon(type,23)+esc(label),'method','aria-pressed="'+(i===s.method)+'"'):'').join('')+'</div>'
+ out+='<div class="smallstack">'+row(cash?'实收现金':'付款金额',cash?'现金找零':'人工确认','muted')
+ if(compact)out+=btn('openPad','<b class="lav">RM</b><span class="amount-value">'+displayAmount()+'</span><span class="lav">'+icon('edit',17)+'</span>','inputline','aria-expanded="false" aria-label="修改付款金额 RM '+displayAmount()+'"')
+ else out+='<div class="inputline"><b class="lav">RM</b><input aria-label="收款金额" inputmode="'+(s.padOpen?'none':'decimal')+'" autocomplete="off" id="nova-amount" value="'+displayAmount()+'">'+(s.padOpen?btn('closePad','收起','mini','aria-expanded="true"'):'')+'</div>'
+ if(cash)out+='<div class="quick">'+btn('exact','刚好')+quickCash(left()).map(n=>btn('quick:'+n,'RM '+n)).join('')+'</div>'
+ out+='</div>'
+ if(!compact)out+=keypad()
+ return out+'<div id="nova-action" class="end" aria-live="polite">'+action()+'</div></section>'
+}
+function success(){
+ const r=s.receipts[s.index],qty=sum(s.items,x=>x[1]),paidQty=sum(r.lines,x=>x[1])
+ const change=sum(r.parts,x=>x.type==='cash'?x.received-x.applied:0)
+ const cash=r.parts.some(x=>x.type==='cash')
+ const hero=change?'请找零':cash?'本次已付 · 无需找零':r.total?'本次已付':'店家赠送'
+ const detail=r.parts.map(x=>row('<span class="press">'+icon(x.type,19)+esc(x.name)+(x.type==='cash'?'实收':'')+'</span>',money(x.received))).join('')
+ const table=qty?row('Table 01 · 还有 '+qty+' 份待结账',money(balance()),'portion lav'):row('Table 01','本桌已结清','portion mint')
+ const links=btn('slip',icon('bill')+'查看收据')+(qty?btn('nav:table',icon('table')+'返回餐桌'):'')
+ return '<div class="result-wrap"><section class="box result">'+
+ '<div class="spread"><span class="sub">'+r.no+'</span><span class="sub">'+r.time+'</span></div>'+
+ '<div class="center" role="status"><div class="approved">'+icon('check',34)+'</div><h1>'+(r.total?'收款成功':'零元结账完成')+'</h1>'+
+ '<div class="result-caption '+(change?'mint':'lav')+'">'+hero+'</div><div class="result-value '+(change?'mint':'')+'"><span>RM</span> '+((change||r.total)/100).toFixed(2)+'</div></div>'+
+ '<div class="summary">'+(cash?row('本次应收 · '+paidQty+' 份',money(r.total),'muted'):row('本次结账',paidQty+' 份','muted'))+detail+'</div>'+table+
+ (r.notice?'<div class="pending-note" role="status">'+esc(r.notice)+' · '+esc(r.requestId)+'</div>':'')+
+ '<div class="result-links">'+links+'</div>'+btn(qty?'nav:pay':'nav:table',qty?'继续结账 '+icon('right'):'返回餐桌','primary')+'</section></div>'
+}
+function receipt(){
+ const r=(s.screen==='slip'?s.receipts:records())[s.index],fromSuccess=s.screen==='slip'
+ const back=s.screen==='visitSlip'?btn('nav:table',icon('back')+'返回餐桌','ghost'):btn(fromSuccess?'nav:success':'nav:history',icon('back')+(fromSuccess?'返回结账结果':'返回付款记录'),'ghost')
+ const qty=sum(r.lines,x=>x[1])
+ const lines=r.lines.map(([i,n,g,name=food[i][0],note=food[i][1],price=food[i][2]])=>
+   '<tr><td><strong>'+esc(name)+'</strong><div class="sub">'+esc(note)+'</div><div class="slip-order">#'+String(g).padStart(4,'0')+'</div></td><td>'+n+'</td><td>'+(price/100).toFixed(2)+'</td><td><b>'+(price*n/100).toFixed(2)+'</b></td></tr>').join('')
+ const tenders=r.parts.map(x=>row('<span class="press">'+icon(x.type,16)+esc(x.name)+'</span>',money(x.applied))).join('')
+ const cash=r.parts.filter(x=>x.type==='cash')
+ const received=sum(cash,x=>x.received),change=received-sum(cash,x=>x.applied)
+ const cashDetail=cash.length?'<div class="cash-summary">'+row('现金实收',money(received),'sub')+row('现金找零',money(change),'change')+'</div>':''
+ return '<div class="result-wrap"><div class="slip-wrap"><div class="spread">'+back+'<span class="sub">模拟收据</span></div>'+
+ '<article class="paper" aria-label="销售收据"><header class="center"><h2>ACME RETAIL</h2><div class="slip-title">SALES RECEIPT</div></header>'+
+ '<div class="slip-meta">'+row('收据编号',esc(r.no))+row('结账时间',esc(r.time))+row('堂食 · Table 01','收银员 · Demo User')+'</div>'+
+ '<table class="slip-lines" aria-label="本次结账商品，金额单位 RM"><thead><tr><th>商品</th><th>数量</th><th>单价</th><th>小计 (RM)</th></tr></thead><tbody>'+lines+'</tbody></table>'+
+ '<div class="slip-total">'+row('合计 · '+qty+' 份',money(r.total))+'</div>'+
+ '<div class="smallstack"><div class="spread"><strong>付款明细</strong><span class="slip-paid">'+icon('check',14)+(r.total?'已付清':'零元结账')+'</span></div>'+
+ (r.parts.length?tenders:row('店家赠送','无需付款'))+cashDetail+'</div>'+
+ '<footer class="center rule">谢谢惠顾 · Thank you</footer></article></div></div>'
+}
+function tableOverview(){
+ const start=s.visitStart||0,settled=s.receipts.slice(start)
+ const qty=sum(s.items,x=>x[1]),paidQty=sum(settled,r=>sum(r.lines,x=>x[1]))
+ const paid=sum(settled,r=>r.total),remaining=balance(),total=paid+remaining
+ const status=!qty?'已结清':settled.length?'部分结账':'用餐中'
+ const progress=total?paid/total:qty?0:1
+ const header='<div class="spread"><div class="flex"><div class="titleicon">'+icon('table',24)+'</div><h1>Table 01</h1><span class="visit-state '+(qty?'lav':'mint')+'">'+status+'</span></div>'+btn('add',icon('plus')+(qty?'加单':'新一桌点餐'))+'</div>'
+ const summary='<div class="visit-summary" aria-live="polite"><div class="spread"><div><div class="sub">剩余应收 · '+qty+' 份</div><div class="big">'+money(remaining)+'</div></div><div class="visit-money">'+row('本桌合计',money(total))+row('已结账',money(paid),'mint')+'</div></div><div class="visit-track" aria-hidden="true"><div style="width:'+100*progress+'%"></div></div></div>'
+ const cards=settled.map((r,i)=>{
+   const lines=r.lines.map(([id,n,g,name=food[id][0],note,price=food[id][2]])=>row(esc(name)+' × '+n,money(n*price),'sub')).join('')
+   const methods=r.parts.length?r.parts.map(p=>esc(p.name)).join(' + '):'店家赠送'
+   return '<section class="visit-receipt">'+row('<span class="press mint">'+icon('check',16)+r.time.slice(-5)+' · '+methods+'</span>',money(r.total))+lines+'<div class="spread visit-foot"><span class="sub">'+r.no+'</span>'+btn('visitSlip:'+(start+i),icon('bill',15)+'查看收据','ghost lav')+'</div></section>'
+ }).reverse().join('')
+ const right='<section class="box visit-paid"><div class="spread"><h2>已结账 · '+paidQty+' 份</h2><span class="sub">'+settled.length+' 张收据</span></div>'+(cards||'<div class="empty muted">本桌还没有已结账的商品</div>')+'</section>'
+ return '<div class="visit">'+header+summary+'<div class="stage">'+bill(true)+right+'</div></div>'
+}
+function panel(title,html){return '<div class="area"><section class="box full"><div class="spread billtop"><h1>'+title+'</h1>'+btn(s.screen==='add'&&s.addFromTable?'nav:table':'nav:pay',icon('back')+(s.screen==='add'&&s.addFromTable?'返回餐桌':'返回结账'),'ghost')+'</div>'+html+'</section></div>'}
+const kindLabels={cash:'现金',card:'银行卡',qr:'扫码',other:'其他'}
+let previewMethod=-1,methodMessage='',dragMethod=-1
+function methodRules(type){
+ const cash=type==='cash',automatic=type==='card'||type==='qr'
+ return '<div class="smallstack portion">'+row('金额输入',automatic?'预填剩余金额，可修改':'手动输入','sub')+row('数字键盘',automatic?'点击金额展开':'默认展开','sub')+row('快捷金额与找零',cash?'支持':'不支持','sub')+'</div>'
+}
+function methodEditor(){
+ const [name,type]=s.methods[editing]||['','qr']
+ const kinds=Object.entries(kindLabels).map(([k,label])=>'<label class="cursor-interaction"><input type="radio" name="kind" value="'+k+'" '+(type===k?'checked':'')+'>'+icon(k,18)+label+'</label>').join('')
+ return '<form class="manage-side" id="nova-form"><h2>'+(editing<0?'新增付款方式':'编辑付款方式')+'</h2><label>显示名称<input type="text" name="label" required maxlength="18" autocomplete="off" placeholder="例如 Touch ’n Go" value="'+esc(name)+'"></label><div class="smallstack">收款类型<div class="type-options">'+kinds+'</div></div><div id="method-rules">'+methodRules(type)+'</div><div class="sub">由收银员人工确认，未连接支付平台。</div><div class="manage-actions">'+btn('cancel','取消')+'<button type="submit" class="primary">'+(editing<0?'保存并启用':'保存修改')+'</button></div></form>'
+}
+function methodPreview(){
+ const selected=s.methods[previewMethod]?.[2]?previewMethod:s.method
+ const tiles=s.methods.map(([name,type,on],i)=>on?btn('preview:'+i,icon(type,22)+esc(name),'method','aria-pressed="'+(selected===i)+'"'):'').join('')
+ return '<section class="manage-side"><div class="spread"><h2>结账页预览</h2><span class="badge">人工确认</span></div><div class="methods">'+tiles+'</div>'+methodRules(s.methods[selected][1])+btn('nav:pay','返回结账 '+icon('right'),'primary')+'</section>'
+}
+function methods(){
+ const active=s.methods.filter(m=>m[2]).length,open=editing!==-1
+ const list=s.methods.map(([name,type,on],i)=>{
+   const locked=s.parts.some(p=>p.name===name),only=on&&active===1
+   const arrows=['up','down'].map((key,j)=>btn(key+':'+i,icon('up',15),'','aria-label="'+(j?'下移':'上移')+esc(name)+'" '+(open||i===(j?s.methods.length-1:0)?'disabled':''))).join('')
+   const toggle=btn('toggle:'+i,(on?'启用':'停用')+'<i></i>','switch','role="switch" aria-checked="'+on+'" aria-label="启用'+esc(name)+'" '+(open||only||locked?'disabled':''))
+   return '<div data-row="'+i+'" class="manage-row '+(on?'':'inactive ')+(editing===i?'chosen':'')+'"><div class="sort-pair">'+arrows+'</div><span class="manage-type '+type+'">'+icon(type,21)+'</span><div class="manage-name" draggable="'+!open+'"><b>'+esc(name)+'</b><span class="sub">'+kindLabels[type]+(locked?' · 本次收款中':only?' · 至少保留一种':'')+'</span></div>'+toggle+btn('edit:'+i,icon('edit',16),'mini','aria-label="编辑'+esc(name)+'" '+(locked||open?'disabled':''))+'</div>'
+ }).join('')
+ return '<div class="area"><section class="box full"><div class="spread"><div class="flex"><h1>付款方式</h1><span class="sub">'+active+' / '+s.methods.length+' 已启用</span></div>'+btn('createMethod',icon('plus')+'新增付款方式','manage-add',open?'disabled':'')+'</div><div class="manage '+(open?'side-edit':'')+'"><div class="manage-list">'+list+'<div class="manage-feedback mint" role="status">'+esc(methodMessage)+'</div></div>'+(open?methodEditor():methodPreview())+'</div></section></div>'
+}
+function moveMethod(from,to){
+ if(editing!==-1||from===to||!s.methods[from]||!s.methods[to])return
+ const current=s.methods[s.method],preview=s.methods[previewMethod]
+ const moved=s.methods.splice(from,1)[0]
+ s.methods.splice(to,0,moved)
+ s.method=s.methods.indexOf(current);previewMethod=s.methods.indexOf(preview)
+ methodMessage='已更新结账页顺序'
+}
+function sampleHistory(){
+ const demo=(day,id,time,lines,payments)=>{
+   const parts=payments.map(([i,applied,received=applied])=>({name:initial().methods[i][0],type:initial().methods[i][1],applied,received}))
+   return {no:'R202612'+day+'000'+id,time:day+'/12/2026, '+time,lines,parts,total:sum(lines,([i,n])=>food[i][2]*n)}
+ }
+ return [
+ demo(27,1,'18:25',[[2,1,1],[3,2,1]],[[1,4800]]),
+ demo(27,2,'19:42',[[0,2,1],[1,2,2]],[[0,3000,5000]]),
+ demo(28,1,'11:08',[[4,1,1]],[]),
+ demo(28,2,'11:32',[[0,2,1],[3,1,1]],[[1,2900]]),
+ demo(28,3,'12:15',[[2,1,1],[1,2,2]],[[2,4400]]),
+ demo(28,4,'12:26',[[0,1,1],[1,2,1]],[[0,1800,2000]]),
+ demo(28,5,'12:48',[[0,2,1],[3,2,2],[1,1,2]],[[0,1000],[2,2700]])]
+}
+const records=()=>s.demoHistory?sampleHistory():s.receipts
+function resetHistory(){
+ s.filters={query:'',date:'',method:'',page:0,selected:-1}
+}
+function groupedPayments(r){
+ const groups=new Map()
+ for(const p of r.parts){
+   const key=JSON.stringify([p.type,p.name])
+   if(!groups.has(key))groups.set(key,{type:p.type,name:p.name,received:0,applied:0,count:0})
+   const g=groups.get(key)
+   g.applied+=p.applied;g.received+=p.received;g.count++
+ }
+ return [...groups.values()]
+}
+function historyDetail(r,i){
+ const qty=sum(r.lines,x=>x[1]),groups=groupedPayments(r)
+ const items=r.lines.map(([id,n,g,name=food[id][0],note,price=food[id][2]])=>row(esc(name)+' × '+n,money(n*price))).join('')
+ const lines=groups.map(g=>{
+   const name='<span class="press">'+icon(g.type)+esc(g.name)+(g.count>1?'<small> · '+g.count+' 笔</small>':'')+'</span>'
+   const change=g.received-g.applied
+   return (groups.length>1?row(name,money(g.applied)):name)+(g.type==='cash'&&change>0?row('实收 '+money(g.received),'找零 '+money(change),'sub'):'')
+ }).join('')
+ const raw=groups.length<r.parts.length?'<details class="raw-lines"><summary class="cursor-interaction">逐笔明细 · '+r.parts.length+' 笔</summary><div class="smallstack">'+r.parts.map((p,n)=>row((n+1)+' · '+esc(p.name),money(p.applied))+(p.type==='cash'?row('实收 '+money(p.received),'找零 '+money(p.received-p.applied),'sub'):'')).join('')+'</div></details>':''
+ return '<section class="history-info" aria-label="付款详情"><div class="spread"><div><span class="sub">'+r.no+'</span><div class="big">'+money(r.total)+'</div><div class="sub">'+r.time+' · Table 01 · Demo User</div></div>'+btn('receipt:'+i,icon('bill')+'查看收据','receipt-link')+'</div><div class="portion">'+(lines||'店家赠送 · 无需付款')+raw+'</div><details><summary class="cursor-interaction">结账商品 · '+qty+' 份</summary><div class="smallstack">'+items+'</div></details></section>'
+}
+function historyResults(){
+ const f=s.filters,all=records(),q=f.query.trim().toLowerCase()
+ const filtered=all.map((r,i)=>({r,i})).reverse().filter(({r})=>{
+   if(f.date&&r.time.slice(0,10)!==f.date)return false
+   if(f.method==='mixed'&&groupedPayments(r).length<2)return false
+   if(f.method==='free'&&r.total!==0)return false
+   if(f.method.startsWith('name:')&&!r.parts.some(p=>p.name===f.method.slice(5)))return false
+   return !q||[r.no,...r.lines.map(x=>x[3]??food[x[0]][0])].some(t=>t.toLowerCase().includes(q))
+ })
+ if(!filtered.length)return '<div class="empty muted">没有符合条件的付款记录</div>'
+ const page=filtered.slice(f.page*5,f.page*5+5),pages=Math.ceil(filtered.length/5)
+ const sel=page.find(x=>x.i===f.selected)||page[0]
+ const byName=f.method.startsWith('name:')
+ const total=sum(filtered,({r})=>byName?sum(r.parts,p=>p.name===f.method.slice(5)?p.applied:0):r.total)
+ let last='',list=''
+ for(const {r,i} of page){
+   const date=r.time.slice(0,10)
+   if(date!==last){last=date;list+='<div class="record-day">'+date+'</div>'}
+   const groups=groupedPayments(r)
+   const label=groups.length>1?'组合付款':groups.length?esc(groups[0].name):'店家赠送'
+   list+=btn('record:'+i,'<span class="rec-id">'+r.time.slice(-5)+' · Table 01</span><b>'+money(r.total)+'</b><small>#'+r.no.slice(-4)+'</small><small>'+label+'</small>','record','aria-pressed="'+(sel.i===i)+'" aria-label="'+r.no+' '+label+' '+money(r.total)+'"')
+ }
+ if(pages>1)list+='<div class="history-page">'+btn('page:'+(f.page-1),icon('back'),'mini','aria-label="上一页" '+(!f.page?'disabled':''))+(f.page+1)+' / '+pages+btn('page:'+(f.page+1),icon('right'),'mini','aria-label="下一页" '+(f.page+1>=pages?'disabled':''))+'</div>'
+ return '<div class="history-layout"><div class="history-list">'+list+row(filtered.length+' 笔记录',(byName?esc(f.method.slice(5))+' 收款':'收款合计')+' · '+money(total),'history-total')+'</div>'+historyDetail(sel.r,sel.i)+'</div>'
+}
+function paymentHistory(){
+ if(!s.filters)resetHistory()
+ const f=s.filters,all=records()
+ if(!all.length)return panel('付款记录','<div class="empty muted">'+icon('bill',34)+'<h2>暂无付款记录</h2>'+btn('examples','查看示例记录')+'</div>')
+ const option=(v,l,current)=>'<option value="'+esc(v)+'" '+(v===current?'selected':'')+'>'+esc(l)+'</option>'
+ const dates=[...new Set(all.map(r=>r.time.slice(0,10)))].reverse()
+ const names=[...new Set(all.flatMap(r=>r.parts.map(p=>p.name)))]
+ return '<div class="history-shell"><section class="box" aria-label="付款记录">'+(s.demoHistory?'<span class="sub">示例记录</span>':'')+'<div class="history-tools"><input type="search" id="record-query" aria-label="搜索收据号或商品" placeholder="搜索收据号或商品" value="'+esc(f.query)+'"><select id="record-date" aria-label="付款日期">'+option('','全部日期',f.date)+dates.map(d=>option(d,d,f.date)).join('')+'</select><select id="record-method" aria-label="付款方式">'+option('','全部付款方式',f.method)+names.map(n=>option('name:'+n,n,f.method)).join('')+option('mixed','组合付款',f.method)+option('free','零元结账',f.method)+'</select>'+btn('clearFilters','清除筛选','ghost')+'</div><div id="record-results" aria-live="polite">'+historyResults()+'</div></section></div>'
+}
+const scenarios={normal:'正常收款',duplicate:'重复提交',failed:'保存失败',timeout:'超时 · 已入账',missing:'超时 · 未入账'}
+function scenarioBar(){
+ return '<div class="scenario"><label class="flex">'+icon('gear')+'模拟场景<select id="scenario" aria-label="模拟场景">'+Object.entries(scenarios).map(([key,label])=>'<option value="'+key+'" '+((s.scenario||'normal')===key?'selected':'')+'>'+label+'</option>').join('')+'</select></label><span class="sub">仅模拟本次结账 · 不会真实扣款</span></div>'
+}
+function pendingView(){
+ const a=s.pending,failed=a.phase==='failed',unknown=a.phase==='unknown',busy=!failed&&!unknown
+ const title=failed?'本次结账未入账':unknown?'收款结果待核对':a.phase==='checking'?'正在核对原交易':'正在保存收款记录'
+ const message=failed?'商品和金额已保留。若已收到款项，只需重新保存，请勿再次收款。':unknown?'未收到确认。请先核对原交易，不要再次收款或重新扫码。':a.phase==='checking'?'正在查询同一笔交易，不会再次提交。':'请稍候，已锁定本次结账。'
+ const symbol=busy?'<span class="spin"></span>':failed?icon('x',29):'<b>!</b>'
+ const actions=busy?btn('wait',a.phase==='checking'?'核对中…':'处理中…','primary','disabled'):unknown?btn('verify','核对原交易 '+icon('right'),'primary'):btn('retry','重新保存本次记录','primary')+btn('revise','返回核对金额与付款方式','ghost')
+ return '<div class="result-wrap"><section class="box result pending"><div class="spread"><span class="sub">Table 01 · '+count()+' 份</span><span class="badge">模拟收款</span></div>'+
+ '<div class="center" role="status"><div class="pending-icon '+(busy?'':failed?'bad':'warn')+'">'+symbol+'</div><h1>'+title+'</h1><div class="big">'+money(a.total)+'</div></div>'+
+ '<div class="summary">'+row('交易编号',a.id,'sub')+(a.parts.length?a.parts.map(x=>row('<span class="press">'+icon(x.type)+esc(x.name)+'</span>',money(x.applied))+(x.type==='cash'?row('现金实收 '+money(x.received),'找零 '+money(x.received-x.applied),'sub'):'')).join(''):row('店家赠送','零元结账'))+'</div>'+
+ '<div class="pending-note">'+message+'</div>'+actions+'</section></div>'
+}
+let waitHandle
+function completeAttempt(id){
+ const a=s.pending
+ if(!a||a.id!==id||a.phase!=='saved')return
+ const existing=s.receipts.findIndex(r=>r.requestId===id)
+ if(existing<0)finish(a.parts)
+ else{s.index=existing;s.screen='success'}
+ delete s.pending
+}
+function scheduleAttempt(){
+ clearTimeout(waitHandle)
+ const a=s.pending
+ if(!a||!['sending','checking'].includes(a.phase))return
+ const phase=a.phase
+ waitHandle=setTimeout(()=>{
+   if(s.pending!==a||a.phase!==phase)return
+   if(phase==='sending'&&(a.scenario==='timeout'||a.scenario==='missing'))a.phase='unknown'
+   else if(a.scenario==='failed'||a.scenario==='missing')a.phase='failed'
+   else{
+     a.phase='saved'
+     completeAttempt(a.id)
+     if(a.scenario==='duplicate')completeAttempt(a.id)
+   }
+   paint()
+ },a.scenario==='normal'?600:1250)
+}
+function startAttempt(parts){
+ if(s.pending||s.screen!=='pay'||!count()||sum(parts,p=>p.applied)!==due())return
+ s.attemptNo=(s.attemptNo||0)+1
+ s.pending={id:'TX-'+String(s.attemptNo).padStart(5,'0'),parts,total:due(),scenario:s.scenario||'normal',phase:'sending'}
+ s.scenario='normal'
+ scheduleAttempt()
+}
+function paint(){
+ let body=''
+ if(s.screen==='pay')body=scenarioBar()+'<div class="stage">'+bill()+payment()+'</div>'
+ if(s.screen==='methods')body=methods()
+ if(s.screen==='history')body=paymentHistory()
+ if(s.screen==='success')body=success()
+ if(s.screen==='table')body=tableOverview()
+ if(s.screen==='visitSlip'||s.screen==='receipt'||s.screen==='slip')body=receipt()
+ if(s.screen==='add')body=panel('Table 01 · 加单',food.map(([name,note,cost],i)=>btn('new:'+i,'<span class="flex">'+pic(i)+name+'</span><span>'+money(cost)+' '+icon('plus')+'</span>','listbtn')).join(''))
+ root.innerHTML=s.pending?'<div inert>'+head()+'</div>'+pendingView():head()+body
+ root.querySelectorAll('button').forEach(el=>el.classList.add('cursor-interaction'))
+}
+
+function resetAmount(){
+ s.padOpen=false
+ const type=s.methods[s.method][1]
+ const prefill=(type==='card'||type==='qr')&&left()>0
+ s.amount=prefill?(left()/100).toFixed(2):''
+ s.replaceAmount=overwrite=prefill
+}
+function clearParts(){s.parts=[];resetAmount()}
+function keypad(){return '<div class="pad">'+['1','2','3','4','5','6','7','8','9','.','0','del'].map(k=>btn('key:'+k,k==='del'?icon('erase',21):k,'',k==='del'?'aria-label="退格"':k==='.'?'aria-label="小数点" aria-pressed="'+(!overwrite&&s.amount.includes('.'))+'"':'')).join('')+'</div>'}
+function displayAmount(){return Number(s.amount||0).toFixed(2)}
+function typeDigit(key){
+ if(key==='clear'||(key==='del'&&overwrite))return amount('')
+ if(key==='del')return amount(s.amount.slice(0,-1))
+ const raw=overwrite?'':s.amount
+ if(key==='.'||key===','){
+   if(!raw.includes('.'))amount((raw||'0')+'.')
+   return
+ }
+ if(/^[0-9]$/.test(key))amount((raw==='0'?'':raw)+key)
+}
+function amount(v,replace=false){
+ if(!/^\d{0,8}([.]\d{0,2})?$/.test(v))v=s.amount
+ if(v==='.')v='0.'
+ s.amount=v;overwrite=replace;s.replaceAmount=replace
+ const input=root.querySelector('#nova-amount')
+ input.value=displayAmount()
+ root.querySelector('[data-do="key:."]').setAttribute('aria-pressed',String(!overwrite&&v.includes('.')))
+ input.setCustomValidity('')
+ if(s.screen==='pay')root.querySelector('#nova-action').innerHTML=action()
+}
+function finish(parts){
+ const date=new Date(),day=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('')
+ const no='R'+day+String(s.receipts.filter(r=>r.no.startsWith('R'+day)).length+1).padStart(4,'0')
+ const notice=s.pending.retry?'已重新保存原交易':s.pending.scenario==='duplicate'?'重复提交已拦截，仅生成一张收据':s.pending.scenario==='timeout'?'已核对原交易，确认入账':''
+ s.receipts.push({no,requestId:s.pending.id,notice,time:date.toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}),total:due(),parts,lines:s.items.filter(x=>x[2]).map(([i,q,n,g])=>[i,n,g,...food[i]])})
+ s.items=s.items.map(([i,q,n,g])=>[i,q-n,0,g]).filter(x=>x[1])
+ clearParts();s.index=s.receipts.length-1;s.screen='success'
+}
+function part(received){
+ const [name,type]=s.methods[s.method]
+ return {name,type,received,applied:Math.min(received,left())}
+}
+root.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||!root.querySelector('#nova-amount'))return
+ const key=e.key==='Backspace'?'del':e.key==='Delete'?'clear':e.key
+ if(/^[0-9.,]$/.test(key)||key==='del'||key==='clear'){e.preventDefault();typeDigit(key)}
+})
+root.addEventListener('beforeinput',e=>{
+ if(e.target.id!=='nova-amount')return
+ e.preventDefault()
+ if(e.inputType==='deleteContentBackward')typeDigit('del')
+ else if(e.inputType==='deleteContentForward')typeDigit('clear')
+ else if(/^[0-9.,]$/.test(e.data||''))typeDigit(e.data)
+ else if(/^[0-9]{1,8}([.,][0-9]{1,2})?$/.test(e.data||''))amount(e.data.replace(',','.'))
+})
+function clearDrag(){
+ root.querySelectorAll('[data-row]').forEach(el=>el.classList.remove('drag-before','drag-after'))
+}
+root.addEventListener('dragstart',e=>{
+ const item=e.target.closest('.manage-name')
+ if(!item||editing!==-1)return
+ dragMethod=Number(item.closest('[data-row]').dataset.row)
+ e.dataTransfer.setData('text/plain',String(dragMethod));e.dataTransfer.effectAllowed='move'
+})
+root.addEventListener('dragover',e=>{
+ const row=e.target.closest('[data-row]')
+ if(!row||dragMethod<0)return
+ e.preventDefault();clearDrag()
+ const to=Number(row.dataset.row)
+ if(to!==dragMethod)row.classList.add(to>dragMethod?'drag-after':'drag-before')
+})
+root.addEventListener('drop',e=>{
+ const row=e.target.closest('[data-row]')
+ if(!row||dragMethod<0)return
+ e.preventDefault();moveMethod(dragMethod,Number(row.dataset.row));dragMethod=-1;paint()
+})
+root.addEventListener('dragend',()=>{dragMethod=-1;clearDrag()})
+root.addEventListener('change',e=>{
+ if(s.pending)return
+ if(e.target.id==='scenario'&&Object.hasOwn(scenarios,e.target.value)){s.scenario=e.target.value;return}
+ if(e.target.name==='kind'){root.querySelector('#method-rules').innerHTML=methodRules(e.target.value);return}
+ if(e.target.id!=='record-date'&&e.target.id!=='record-method')return
+ s.filters[e.target.id==='record-date'?'date':'method']=e.target.value
+ s.filters.page=0;s.filters.selected=-1;paint()
+})
+root.addEventListener('input',e=>{
+ if(e.target.id==='record-query'){
+   s.filters.query=e.target.value;s.filters.page=0;s.filters.selected=-1
+   root.querySelector('#record-results').innerHTML=historyResults();return
+ }
+ if(e.target.id==='nova-amount')e.target.value=displayAmount()
+ else e.target.setCustomValidity?.('')
+})
+root.addEventListener('submit',e=>{
+ e.preventDefault()
+ const f=e.target.elements
+ if(e.target.id==='nova-form'&&editing!==-1){
+ const label=f.label.value.trim()
+ if(!label||s.methods.some((m,i)=>i!==editing&&m[0].toLowerCase()===label.toLowerCase())){f.label.setCustomValidity('请输入未使用的付款方式名称');f.label.reportValidity();return}
+ const index=editing<0?s.methods.length:editing
+ const old=s.methods[index]
+ if(old&&s.parts.some(p=>p.name===old[0]))return
+ s.methods[index]=[label,f.kind.value,old?.[2]??true]
+ if(index===s.method&&old?.[1]!==f.kind.value)resetAmount()
+ previewMethod=index;methodMessage=label+(old?' 已更新':' 已新增并启用')
+ editing=-1
+ }
+ paint()
+})
+root.addEventListener('click',e=>{
+ const target=e.target.closest('[data-do]');if(!target||target.disabled)return
+ const [k,arg]=target.dataset.do.split(':'),i=Number(arg)
+ if(s.pending){
+   const a=s.pending
+   if(k==='verify'&&a.phase==='unknown')a.phase='checking'
+   else if(k==='retry'&&a.phase==='failed'){a.phase='sending';a.retry=true;a.scenario='normal'}
+   else if(k==='revise'&&a.phase==='failed')delete s.pending
+   else return
+   scheduleAttempt();paint();return
+ }
+ if(k==='nav'){
+   if(arg!=='history'||!['history','receipt'].includes(s.screen)){s.demoHistory=false;resetHistory()}
+   s.screen=arg;editing=-1;methodMessage="";previewMethod=-1
+ }
+ if(k==='examples'){s.demoHistory=true;resetHistory()}
+ if(k==='record')s.filters.selected=i
+ if(k==='page'){s.filters.page=i;s.filters.selected=-1}
+ if(k==='clearFilters')resetHistory()
+ if(k==='visitSlip'){s.index=i;s.screen='visitSlip'}
+ if(k==='payRemaining'&&s.screen==='table'&&!count()&&s.items.length){
+   s.items.forEach(x=>x[2]=x[1]);clearParts();s.screen='pay'
+ }
+ if(k==='add'){s.addFromTable=s.screen==='table';s.screen='add'}
+ if(k==='new'&&s.screen==='add'){
+   if(!s.items.length){s.visitStart=s.receipts.length;s.batch=0;clearParts()}
+   s.items.push([i,1,0,++s.batch]);s.screen=s.addFromTable?'table':'pay';s.addFromTable=false
+ }
+ if(k==='receipt'){s.screen='receipt';s.index=i}
+ if(k==='slip')s.screen='slip'
+ if(k==='createMethod'){editing=-2;methodMessage=''}
+ if(k==='edit'&&!s.parts.some(p=>p.name===s.methods[i][0])){editing=i;methodMessage=''}
+ if(k==='cancel')editing=-1
+ if(k==='preview')previewMethod=i
+ if(k==='up'||k==='down')moveMethod(i,i+(k==='up'?-1:1))
+ if(k==='toggle'&&editing===-1){
+   const m=s.methods[i]
+   if(!m||s.parts.some(p=>p.name===m[0])||(m[2]&&s.methods.filter(x=>x[2]).length===1))return
+   m[2]=!m[2]
+   if(!s.methods[s.method][2]){s.method=s.methods.findIndex(x=>x[2]);resetAmount()}
+   previewMethod=m[2]?i:s.method;methodMessage=m[0]+(m[2]?' 已启用':' 已停用')
+ }
+ if(k==='all'){const full=s.items.every(x=>x[1]===x[2]);s.items.forEach(x=>x[2]=full?0:x[1]);clearParts()}
+ if(['pick','minus','plus'].includes(k)){
+ const x=s.items[i];x[2]=k==='pick'?(x[2]?0:x[1]):Math.min(x[1],Math.max(0,x[2]+(k==='plus'?1:-1)));clearParts()
+ }
+ if(k==='openPad'||k==='closePad'){
+   s.padOpen=k==='openPad'
+   s.replaceAmount=overwrite=!!s.amount
+   paint()
+   root.querySelector(s.padOpen?'#nova-amount':'[data-do="openPad"]')?.focus()
+   return
+ }
+ if(k==='method'){s.method=i;resetAmount()}
+ if(k==='undo'){s.parts.splice(i,1);resetAmount()}
+ if(k==='exact'||k==='quick'){amount(k==='exact'?(left()/100).toFixed(2):Number(arg).toFixed(2),true);return}
+ if(k==='key'){typeDigit(arg);return}
+ if(k==='free'&&count()&&!due())startAttempt([])
+ if(k==='apply'&&s.screen==='pay'){
+ const n=Math.round(Number(s.amount)*100)
+ if(!n||n<0||!count()||(n>left()&&s.methods[s.method][1]!=='cash'))return
+ // Require a new tender choice or amount so a double tap cannot settle the balance.
+ if(n<left()){s.padOpen=false;s.parts.push(part(n));s.amount='';s.replaceAmount=overwrite=false}
+ else startAttempt([...s.parts,part(n)])
+ }
+ paint()
+})
+paint()
+})()
+</script>
+</body>
+</html>

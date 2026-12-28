@@ -1,0 +1,57 @@
+# Payment schema proposal
+
+## Existing contracts
+
+- [V10](../../server/src/main/resources/db/migration/V10__add_pos_catalog_ownership.sql) scopes a catalog to a company or group. Resolve the catalog from the route and authorized owner as in [OrderController](../../server/src/main/java/com/aiosnova/possystem/order/OrderController.java).
+- [V12](../../server/src/main/resources/db/migration/V12__create_dining_tables.sql) defines table configuration. Keep `ACTIVE` and `INACTIVE` separate from occupancy.
+- [V15](../../server/src/main/resources/db/migration/V15__create_pos_orders.sql) already stores one stable unit per portion, option snapshots, original order table and transfer history. [V19](../../server/src/main/resources/db/migration/V19__allow_voided_portions.sql) adds `VOIDED`.
+- [OrderPricing.price](../../server/src/main/java/com/aiosnova/possystem/order/OrderPricing.java) includes extras in the final unit price. Sum `unit_price` once per selected unit. [OrderService.load](../../server/src/main/java/com/aiosnova/possystem/order/OrderService.java) limits the order list to unpaid units. Use a separate session query for paid history.
+
+## Proposed relationships
+
+```mermaid
+erDiagram
+    dining_tables ||--o{ pos_table_sessions : hosts
+    pos_table_sessions ||--o{ pos_order_units : contains
+    pos_orders ||--|{ pos_order_units : owns
+    pos_order_units ||--o{ pos_order_unit_options : includes
+    pos_table_sessions ||--o{ pos_payments : settles
+    pos_payments o|--|{ pos_order_units : pays
+    pos_payments ||--o{ pos_payment_tenders : records
+    pos_payment_methods ||--o{ pos_payment_tenders : identifies
+```
+
+One unit can have at most one successful payment. This allows a nullable payment reference on the unit. A payment can span orders in the same session. A separate payment-item join table would become relevant if a single portion could be split across receipts.
+
+## Five proposed tables
+
+Use `catalog_id BIGINT` throughout, referencing `pos_catalogs.id`. Use UUID strings (`VARCHAR(36)`) for session and payment IDs, generated BIGINT IDs for methods and tenders, `DECIMAL(16,2)` for RM amounts and `DATETIME` for timestamps.
+
+| Table | Main fields | Integrity and access |
+| --- | --- | --- |
+| `pos_table_sessions` | id, table_id, status, opened_at, closed_at, version | One OPEN session per catalog and table. A generated column returns table_id for OPEN and NULL for CLOSED. Make it unique with catalog_id. |
+| `pos_payment_methods` | id, name, method_type, display_order, active, created_at, updated_at | Unique normalized name per catalog. Types CASH, CARD, QR, OTHER. Index catalog, active, display_order and id. |
+| `pos_payments` | id, session_id, request_key, request_fingerprint, receipt_number, total_amount, paid_at, zero_amount_reason, table_name, merchant_name, cashier_id, cashier_name | Separate unique keys on (catalog_id, request_key) and (catalog_id, receipt_number). Index history by catalog, paid_at and id. Cashier identity type awaits authentication design. |
+| `pos_payment_tenders` | id, payment_id, payment_method_id, method_name, method_type, applied_amount, received_amount, display_order, created_at | Unique position per payment. Index catalog, payment_method_id and payment_id. Keep repeated methods as separate entries. |
+| `pos_receipt_daily_sequences` | catalog_id, receipt_date, last_sequence | Composite primary key (catalog_id, receipt_date). Lock the counter until commit. |
+
+### Existing table changes
+
+Add `session_id` and nullable `payment_id` to `pos_order_units`. Index (catalog_id, session_id, payment_status) and (catalog_id, payment_id). Require a payment for PAID units and NULL for UNPAID or VOIDED units after legacy reconciliation.
+
+Use matching unique parent keys for composite foreign keys. Enforce (catalog_id, table_id) on the session, (catalog_id, session_id, table_id) on unit membership and (catalog_id, session_id, payment_id) on its settlement. This also needs a supporting unique key on `dining_tables(catalog_id, id)`. Scope both tender references by catalog. Restrict deletion of referenced history.
+
+### Receipts and money
+
+Generate the receipt from immutable paid units, option snapshots, payment header and tender rows. Snapshot table, merchant, cashier and method labels at checkout. Do not depend on current menu or method names. Never store card numbers, credentials or QR payloads.
+
+The receipt code is 13 characters. Reuse the locking pattern from [OrderNumbers](../../server/src/main/java/com/aiosnova/possystem/order/OrderNumbers.java) with a separate catalog-scoped counter. Use one clock for the date and paid timestamp. Confirm the proposed Asia/Kuala_Lumpur calendar day and reject sequence overflow beyond 9999 without wrapping.
+
+### Compatibility and rollout
+
+1. Before writing a migration, recheck Flyway head, existing payment statuses, table ownership, active orders and the treatment of any historic PAID rows.
+2. Add new structures and initially nullable references. Seed default methods for existing and future catalogs. Coordinate writes while assigning current unpaid units to open sessions by catalog and current table.
+3. Do not infer historical visits from table ID alone. Reconcile legacy paid and voided units separately. Leave unresolved historical links nullable until a migration policy is approved.
+4. Verify totals, row counts, orphan checks and session uniqueness before enforcing constraints. Test rollback on a disposable copy. Preserve recorded payments during an application rollback.
+
+No SQL migration is included in this review.

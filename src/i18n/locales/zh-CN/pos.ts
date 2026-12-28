@@ -33,6 +33,7 @@ export const pos: Record<string, string> = {
   "pos.voidPortion": "作废",
   "pos.confirmVoidPortion": "确定作废{{name}} #{{number}}？此操作无法撤销。",
   "pos.voidFailed": "作废失败，请刷新后重试。",
+  "pos.allSubcategories": "全部",
   "pos.orderedQuantity": "当前订单已有 {{count}} 份",
   "pos.separateBill": "拆单",
   "pos.discountBill": "折扣",

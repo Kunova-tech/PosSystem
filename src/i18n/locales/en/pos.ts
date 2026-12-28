@@ -33,6 +33,7 @@ export const pos: Record<string, string> = {
   "pos.voidPortion": "Void",
   "pos.confirmVoidPortion": "Void {{name}} #{{number}}? This cannot be undone.",
   "pos.voidFailed": "Could not void this portion. Refresh and try again.",
+  "pos.allSubcategories": "All",
   "pos.orderedQuantity": "{{count}} in current order",
   "pos.separateBill": "Separate bill",
   "pos.discountBill": "Discount",

@@ -14,13 +14,13 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { fetchItems, isOpenItemPricingConflict, itemImagePath, type ItemResponse } from '../services/itemService'
 import { fetchTables, type DiningTable } from '../services/tableService'
-import { categoryImagePath, fetchCategories } from '../services/categoryService'
+import { fetchCategories } from '../services/categoryService'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import { SavedOrdersDialog } from '../components/SavedOrdersDialog'
 import { TableTransferDialog } from '../components/TableTransferDialog'
 import { ItemCustomizationDialog } from '../components/ItemCustomizationDialog'
 import { CategoryBrowser } from '../components/CategoryBrowser'
-import { type MenuCategory } from '../services/categoryNavigation'
+import { categoryNavigation, matchesCategory, type MenuCategory } from '../services/categoryNavigation'
 import { tableSeats } from '../services/tableSeats'
 import { usePosLayout } from '../services/posLayout'
 import { useTablePositions } from '../hooks/useTablePositions'
@@ -185,19 +185,14 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   const unpaidTotal = unpaidUnits.reduce((sum, unit) => sum + Math.round(unit.price * 100), 0)
   const query = search.trim().toLowerCase()
 
+  const { descendantIds } = categoryNavigation(categories, category)
   const dishes = menu.filter((dish) =>
-    (category === '' || dish.category === category)
+    matchesCategory(dish.category, category, false, descendantIds)
     && `${dish.source.code} ${dish.name} ${dish.description}`.toLowerCase().includes(query),
   )
 
-  const childCategories = category ? categories.filter(row => row.parentId === category && row.name.toLowerCase().includes(query)) : []
-  const entries = [
-    ...childCategories.map(value => ({ kind: 'category' as const, value })),
-    ...dishes.map(value => ({ kind: 'item' as const, value })),
-  ]
-
   useEffect(() => { setPage(0) }, [category, search, layout.columns, layout.rows])
-  const pageCount = Math.max(1, Math.ceil(entries.length / ((layout.columns * layout.rows))))
+  const pageCount = Math.max(1, Math.ceil(dishes.length / ((layout.columns * layout.rows))))
   const currentPage = Math.min(page, pageCount - 1)
 
   function updateOrder(update: (current: TableOrder) => TableOrder) {
@@ -377,21 +372,9 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
       <main className="waiter-demo__workspace" data-order-open={orderOpen} data-category-position={layout.categoryPosition} data-category-display={layout.categoryDisplay} data-total-side={layout.side} data-display={layout.display} data-descriptions={layout.descriptions} style={{ '--pos-font-size': layout.fontSize + 'px', '--pos-columns': layout.columns, '--pos-rows': layout.rows } as CSSProperties}>
         <section className="waiter-demo__menu" aria-label={t('pos.menu')}>
           <CategoryBrowser categories={categories} selected={category} position={layout.categoryPosition} showImages={layout.categoryDisplay === 'image'} catalog={catalog} onSelect={setCategory} />
-          <div className="waiter-demo__menu-scroll" data-empty={!loading && !error && entries.length === 0} role="region" aria-label={t('pos.dishes')}>
+          <div className="waiter-demo__menu-scroll" data-empty={!loading && !error && dishes.length === 0} role="region" aria-label={t('pos.dishes')}>
             <div className="waiter-demo__dishes">
-              {entries.slice(currentPage * (layout.columns * layout.rows), (currentPage + 1) * (layout.columns * layout.rows)).map((entry) => {
-                if (entry.kind === 'category') return (
-                  <button className="waiter-demo__dish waiter-demo__subcategory" key={'category-' + entry.value.id} type="button" disabled={loading || error} onClick={() => setCategory(entry.value.id)}>
-                    <span className="waiter-demo__subcategory-art">
-                      <DishPhoto src={categoryImagePath(catalog, entry.value.id)} name={entry.value.name} />
-                    </span>
-                    <span className="waiter-demo__subcategory-footer">
-                      <strong>{entry.value.name}</strong>
-                      <svg className="waiter-demo__subcategory-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
-                    </span>
-                  </button>
-                )
-                const dish = entry.value
+              {dishes.slice(currentPage * (layout.columns * layout.rows), (currentPage + 1) * (layout.columns * layout.rows)).map((dish) => {
                 const ordered = orderedQuantities.get(dish.source.id) ?? 0
                 return (
                 <button className="waiter-demo__dish" data-selected={selectedDish?.source.id === dish.source.id} data-ordered={ordered > 0} aria-description={ordered ? t('pos.orderedQuantity', { count: ordered }) : undefined} key={'item-' + dish.id} type="button" disabled={!table || loading || error || orderLocked} onClick={() => { if (dish.source.openItem || dish.source.classAssignments.length) { setEditingLine(null); setCustomizing(dish) } else changeQuantity(dish.id, 1) }} aria-label={t('pos.addDish', { name: dish.name, price: dish.source.openItem ? t('pos.openEditablePrice') : money(dish.price) })}>
@@ -408,7 +391,7 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
             {pageCount > 1 && <nav className="waiter-demo__pagination" aria-label={t('pos.itemPages')}><button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>←</button><span>{currentPage + 1} / {pageCount}</span><button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>→</button></nav>}
             {loading && <p role="status">{t('pos.loadingMenu')}</p>}
             {error && <p role="alert">{t('pos.menuLoadFailed')} <button onClick={() => setReload(value => value + 1)}>{t('pos.retry')}</button></p>}
-            {!loading && !error && entries.length === 0 && <p className="waiter-demo__muted waiter-demo__no-dishes" role="status">{t('pos.noMatchingDishes')}</p>}
+            {!loading && !error && dishes.length === 0 && <p className="waiter-demo__muted waiter-demo__no-dishes" role="status">{t('pos.noMatchingDishes')}</p>}
           </div>
         </section>
 

@@ -55,6 +55,7 @@ test('failed submission preserves the draft and retry clears only the submitted 
     '../services/itemService': { fetchItems: async () => [item], isOpenItemPricingConflict: () => false },
     '../services/categoryService': { fetchCategories: async () => [] },
     '../services/tableService': { fetchTables: async () => [1, 2].map(id => ({ id, status: 'ACTIVE' })) },
+    '../services/categoryNavigation': load('services/categoryNavigation.ts'),
     '../services/orderLines': load('services/orderLines.ts'),
     '../services/orderService': {
       ...load('services/orderService.ts'), fetchOrders: async () => [],

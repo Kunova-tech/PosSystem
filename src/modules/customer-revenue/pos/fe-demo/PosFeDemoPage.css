@@ -555,7 +555,7 @@
 .waiter-tables__card[aria-pressed='true'] .waiter-tables__desk { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .waiter-tables__status { display: flex; align-items: center; gap: 6px; align-self: flex-start; color: var(--muted); font-size: 12px; }
 .waiter-tables__status i { width: 6px; height: 6px; border-radius: 50%; background: #45b890; }
-.waiter-tables__card[data-state='draft'] .waiter-tables__status i { background: #e5ae51; }
+.waiter-tables__card[data-state='draft'] .waiter-tables__status i { background: var(--accent); }
 .waiter-tables__card[data-state='ordered'] .waiter-tables__status i { background: var(--accent); }
 .waiter-tables__seats { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .waiter-tables__empty { text-align: center; padding: 48px 0; color: var(--muted); }
@@ -731,5 +731,5 @@
 .waiter-tables__floor .waiter-tables__desk { width: 100px; height: 100px; }
 .waiter-tables__empty { position: absolute; pointer-events: none; }
 
-.waiter-tables__card:is([data-state='draft'], [data-state='ordered']) .waiter-tables__desk { background: #ffe3a3; color: #593600; border-color: #b77916; }
-.waiter-tables__card:is([data-state='draft'], [data-state='ordered']) .waiter-tables__chairs { fill: #b77916; stroke: #89570b; }
+.waiter-tables__card[data-state='ordered'] .waiter-tables__desk { background: #ffe3a3; color: #593600; border-color: #b77916; }
+.waiter-tables__card[data-state='ordered'] .waiter-tables__chairs { fill: #b77916; stroke: #89570b; }

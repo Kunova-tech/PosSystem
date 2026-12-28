@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { categoryNavigation, type MenuCategory } from '../services/categoryNavigation'
 import { categoryImagePath } from '../services/categoryService'
@@ -13,7 +13,7 @@ function CategoryImage({ src }: { src: string }) {
   const [failed, setFailed] = useState(false)
   return failed ? null : <span className="waiter-demo__category-photo" aria-hidden="true"><img src={src} alt="" onError={() => setFailed(true)} /></span>
 }
-export function CategoryBrowser({ categories, selected, position, showImages, catalog, onSelect }: Props) {
+export const CategoryBrowser = memo(function CategoryBrowser({ categories, selected, position, showImages, catalog, onSelect }: Props) {
   const { t } = useTranslation()
   const navigation = categoryNavigation(categories, selected)
   const activePath = new Set(navigation.path.map(category => category.id))
@@ -37,4 +37,4 @@ export function CategoryBrowser({ categories, selected, position, showImages, ca
       </div>)}
     </div>}
   </div>
-}
+})

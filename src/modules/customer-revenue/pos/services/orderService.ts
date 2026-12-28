@@ -6,7 +6,7 @@ export const fetchVoidReasons = (catalog: PosCatalogContext, signal?: AbortSigna
   apiRequest<string[]>(posOwnerPath(catalog) + '/orders/void-reasons', { signal, cache: 'no-store' })
 export const addVoidReason = (catalog: PosCatalogContext, reason: string) =>
   apiRequest<{ reason: string }>(posOwnerPath(catalog) + '/orders/void-reasons', { method: 'POST', body: { reason } })
-export type OrderUnitRequest = { itemId: number; expectedPrice: number; selections: OrderSelection[]; remark?: string }
+export type OrderUnitRequest = { itemId: number; expectedPrice: number; selections: OrderSelection[]; remark?: string; openItemName?: string; openItemPrice?: number }
 export type CreateOrderRequest = { requestKey: string; tableId: number; note: string; units: OrderUnitRequest[] }
 export type SavedOrderUnit = {
   id: string; number: number; orderId: string; itemId: number; code: string; name: string; price: number; tableId: number
@@ -38,6 +38,12 @@ export async function voidOrderUnit(catalog: PosCatalogContext, unit: SavedOrder
   if (!Array.isArray(orders)) throw new Error('Invalid saved orders.')
   return orders.map(order => checked(order, catalog))
 }
+// The saved price includes extras. Reopen with the original manual base in cents.
+export function savedBasePrice(unit: SavedOrderUnit) {
+  return unit.options.reduce((base, option) => option.pricingMode === 'ADDITIONAL_PRICE'
+    ? base - Math.round(option.price * 100) : base, Math.round(unit.price * 100))
+}
+
 export async function editSavedOrderUnit(catalog: PosCatalogContext, unit: SavedOrderUnit, item: OrderUnitRequest, quantity: number) {
   if (unit.paymentStatus !== 'UNPAID' || !Number.isInteger(quantity) || quantity < 1 || quantity > 500) throw new Error('Select an unpaid portion and a quantity from 1 to 500.')
   const orders = await apiRequest<SavedOrder[]>(posOwnerPath(catalog) + '/orders/units/' + encodeURIComponent(unit.id) + '/edit', {
@@ -69,13 +75,37 @@ export async function transferOrderUnits(catalog: PosCatalogContext, units: Save
   return orders.map(order => checked(order, catalog))
 }
 
-export function orderUnitRequests(lines: { source: { id: number }; price: number; selection?: Record<number, number[]>; quantity: number; remark?: string }[]): OrderUnitRequest[] {
+type OrderLine = {
+  source: { id: number; openItem?: boolean; allowNameOverride?: boolean }
+  name: string
+  price: number
+  basePrice?: number
+  selection?: Record<number, number[]>
+  quantity: number
+  remark?: string
+}
+
+export function orderUnitRequests(lines: OrderLine[]): OrderUnitRequest[] {
   const units: OrderUnitRequest[] = []
   for (const line of lines) {
     if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 500 || units.length + line.quantity > 500)
       throw new Error('An order can contain at most 500 portions.')
     if ((line.remark?.length ?? 0) > 500) throw new Error('Item remarks can contain at most 500 characters.')
-    for (let i = 0; i < line.quantity; i++) units.push({ itemId: line.source.id, expectedPrice: line.price / 100, remark: line.remark?.trim() ?? '',
+    const overrides: Pick<OrderUnitRequest, 'openItemPrice' | 'openItemName'> = {}
+    if (line.source.openItem) {
+      // Prices stay in cents until the API boundary. Never send the subtotal as the base.
+      const base = line.basePrice
+      if (base === undefined || !Number.isSafeInteger(base) || base <= 0 || base > 999999999999) {
+        throw new Error('Invalid open item price.')
+      }
+      overrides.openItemPrice = base / 100
+      if (line.source.allowNameOverride) {
+        if (!line.name.trim() || line.name.length > 150) throw new Error('Invalid open item name.')
+        overrides.openItemName = line.name.trim()
+      }
+    }
+    for (let i = 0; i < line.quantity; i++) units.push({ itemId: line.source.id, expectedPrice: line.price / 100,
+      remark: line.remark?.trim() ?? '', ...overrides,
       selections: Object.entries(line.selection ?? {}).map(([id, ids]) => ({ classId: Number(id), optionIds: [...ids].sort((a, b) => a - b) })).sort((a, b) => a.classId - b.classId) })
   }
   return units

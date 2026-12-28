@@ -60,6 +60,7 @@ public record UpdateItemRequest(
 
         @NotNull
         Boolean openItem,
+        Boolean allowNameOverride,
 
         @NotBlank
         @Pattern(regexp = "ACTIVE|INACTIVE")

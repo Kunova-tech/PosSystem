@@ -103,14 +103,14 @@ public class ItemClassService {
             throw conflict("Remove options and assignments before changing the class type.");
         }
         boolean reactivating = "INACTIVE".equals(current.status()) && "ACTIVE".equals(request.status());
-        Set<Long> retained = validateOptions(catalogId, request.classType(), request.options(), existing, reactivating);
+        var validated = validateOptions(catalogId, request.classType(), request.options(), existing, reactivating);
         var value = new ItemClass(id, catalogId, request.code().strip(), request.name().strip(),
                 request.classType(), description(request.description()), request.status(),
                 current.createdAt(), current.updatedAt(), null);
         try {
             classes.update(value);
             for (var old : existing.values()) {
-                if (!retained.contains(old.id())) {
+                if (!validated.retained().contains(old.id())) {
                     options.delete(catalogId, id, old.id());
                 }
             }
@@ -129,9 +129,7 @@ public class ItemClassService {
                     options.update(catalogId, id, option);
                 }
             }
-            boolean addedItem = request.classType() == ItemClassType.ITEM && request.options().stream()
-                    .anyMatch(row -> row.id() == null || sourceChanged(existing.get(row.id()), row));
-            assignments.afterClassUpdate(catalogId, id, addedItem);
+            assignments.afterClassUpdate(catalogId, id, validated.checkLinks());
             return findById(catalogId, id);
         } catch (DuplicateKeyException exception) {
             throw conflict("The class code or an option already exists.");
@@ -152,7 +150,9 @@ public class ItemClassService {
         }
     }
 
-    private Set<Long> validateOptions(Long catalogId, ItemClassType type,
+    private record ValidatedOptions(Set<Long> retained, boolean checkLinks) {}
+
+    private ValidatedOptions validateOptions(Long catalogId, ItemClassType type,
             List<ItemClassOptionRequest> requested, Map<Long, ItemClassOption> existing, boolean reactivating) {
         Set<Long> retained = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
@@ -183,7 +183,7 @@ public class ItemClassService {
         if (!itemsToCheck.isEmpty() && options.countSelectableItems(catalogId, itemsToCheck) != itemsToCheck.size()) {
             throw invalid("Choose active, non-deleted ITEM products from this catalog.");
         }
-        return retained;
+        return new ValidatedOptions(retained, !itemsToCheck.isEmpty());
     }
 
     private boolean sourceChanged(ItemClassOption old, ItemClassOptionRequest option) {

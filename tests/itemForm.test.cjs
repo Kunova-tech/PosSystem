@@ -182,3 +182,18 @@ test('edits and status changes preserve the original stock count for conflict de
   assert.equal(body.prices[0].id, 8)
   assert.equal(body.status, 'INACTIVE')
 })
+
+test('open name changes require open pricing and are not allowed on a chooser', () => {
+  const value = draft()
+  value.openItem = true
+  value.allowNameOverride = true
+  value.prices[0].amount = '0.00'
+  const body = form.buildItemRequest(value)
+  assert.equal(body.allowNameOverride, true)
+  assert.equal(body.prices[0].sellingPrice, 0)
+  value.openItem = false
+  assert.equal(form.buildItemRequest(value).allowNameOverride, false)
+  value.openItem = true
+  value.productMode = 'CHOOSER'
+  assert.throws(() => form.buildItemRequest(value), /chooserOpenConflict/)
+})

@@ -1,4 +1,9 @@
 .pos-customize { width: min(1240px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--color-bg-elevated, #161a23); color: var(--ink); box-sizing: border-box; box-shadow: 0 24px 80px #0005; }
+.pos-customize[data-open-only="true"] { width: min(660px, calc(100vw - 32px)); }
+.pos-customize__open { display: grid; gap: 14px; padding: 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--color-bg-muted); }
+.pos-customize__open label { display: grid; gap: 8px; font-size: 14px; font-weight: 600; min-width: 0; }
+.pos-customize__open input { width: 100%; min-width: 0; box-sizing: border-box; min-height: 46px; font-size: 18px; }
+.pos-customize__open input[inputmode="decimal"] { text-align: right; font-variant-numeric: tabular-nums; }
 .pos-customize::backdrop { background: #050815bf; }
 .pos-customize > header, .pos-customize > footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px; }
 .pos-customize > header { border-bottom: 1px solid var(--line); }

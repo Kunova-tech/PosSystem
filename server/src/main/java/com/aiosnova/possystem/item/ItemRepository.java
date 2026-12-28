@@ -117,10 +117,11 @@ public class ItemRepository {
                     weighing_item,
                     lot_tracking,
                     open_item,
+                    allow_name_override,
                     status,
                     product_mode
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """;
 
         KeyHolder keyHolder = new GeneratedKeyHolder();
@@ -145,8 +146,9 @@ public class ItemRepository {
             statement.setBoolean(13, item.weighingItem());
             statement.setBoolean(14, item.lotTracking());
             statement.setBoolean(15, item.openItem());
-            statement.setString(16, item.status());
-            statement.setString(17, item.productMode().name());
+            statement.setBoolean(16, item.allowNameOverride());
+            statement.setString(17, item.status());
+            statement.setString(18, item.productMode().name());
 
             return statement;
         }, keyHolder);
@@ -178,6 +180,7 @@ public class ItemRepository {
                     weighing_item = ?,
                     lot_tracking = ?,
                     open_item = ?,
+                    allow_name_override = ?,
                     status = ?,
                     product_mode = ?
                 WHERE catalog_id = ?
@@ -198,6 +201,7 @@ public class ItemRepository {
                 item.weighingItem(),
                 item.lotTracking(),
                 item.openItem(),
+                item.allowNameOverride(),
                 item.status(),
                 item.productMode().name(),
                 item.catalogId(),
@@ -257,6 +261,7 @@ public class ItemRepository {
                 rs.getBoolean("weighing_item"),
                 rs.getBoolean("lot_tracking"),
                 rs.getBoolean("open_item"),
+                rs.getBoolean("allow_name_override"),
                 ProductMode.valueOf(rs.getString("product_mode")),
                 rs.getString("status"),
                 rs.getObject("created_at", LocalDateTime.class),

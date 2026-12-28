@@ -23,6 +23,7 @@ public record ItemResponse(
         boolean weighingItem,
         boolean lotTracking,
         boolean openItem,
+        boolean allowNameOverride,
         String status,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
@@ -39,9 +40,11 @@ public record ItemResponse(
 
     public static ItemResponse from(Item item, List<ItemPrice> prices,
             List<ItemClassAssignment> assignments, boolean hasImage) {
+        // Older catalogs could set this unused flag on a chooser.
+        boolean openItem = item.openItem() && item.productMode() != ProductMode.CHOOSER;
         return new ItemResponse(item.id(), item.catalogId(), item.categoryId(), item.code(), item.name(), item.description(),
                 item.longDescription(), item.shortDescription(), item.kitchenDescription(), item.barcode(),
-                item.uomCode(), item.itemQuantity(), item.kitchenQueue(), item.weighingItem(), item.lotTracking(), item.openItem(),
+                item.uomCode(), item.itemQuantity(), item.kitchenQueue(), item.weighingItem(), item.lotTracking(), openItem, openItem && item.allowNameOverride(),
                 item.status(), item.createdAt(), item.updatedAt(), List.copyOf(prices),
                 item.productMode(), hasImage, List.copyOf(assignments));
     }

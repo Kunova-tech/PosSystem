@@ -43,6 +43,22 @@ test('multiple add-ons use integer cents and selection order does not split line
   assert.equal(result.key, api.customizeItem(item([g]), [g], { 2: [10, 11] }, []).key)
 })
 
+test('chooser rejects open items at any default price but other pricing modes still allow them', () => {
+  const g = group(2, 'ITEM_PRICE')
+  g.detail.options[0].itemId = 9
+  g.detail.options[0].remarkText = null
+  const fish = { id: 9, name: 'Fish', openItem: true, status: 'ACTIVE', prices: [{ isDefault: true, sellingPrice: 0 }] }
+  const selected = () => api.customizeItem(item([g]), [g], { 2: [10] }, [fish])
+  assert.equal(selected().valid, false)
+  fish.prices[0].sellingPrice = 38
+  assert.equal(selected().valid, false)
+  for (const [mode, cents] of [['INCLUDED', 700], ['ADDITIONAL_PRICE', 710]]) {
+    g.assignment.pricingMode = mode
+    assert.equal(selected().valid, true)
+    assert.equal(selected().price, cents)
+  }
+})
+
 test('selected item price replaces the base and additional groups still add their charges', () => {
   const g = group(2, 'ITEM_PRICE')
   g.detail.options[0].itemId = 9
@@ -62,4 +78,15 @@ test('inactive classes and options cannot be added', () => {
   assert.equal(api.customizeItem(item([g]), [g], { 2: [10] }, []).valid, false)
   g.detail.status = 'INACTIVE'
   assert.equal(api.customizeItem(item([g]), [g], { 2: [11] }, []).valid, false)
+})
+
+test('override changes only the open item base and editing never compounds extras', () => {
+  const g = group(2)
+  const fish = { ...item([g]), openItem: true, productMode: 'ITEM' }
+  const first = api.customizeItem(fish, [g], { 2: [10] }, [], 3800)
+  assert.equal(first.price, 3810)
+  assert.equal(api.customizeItem(fish, [g], first.selection, [], first.basePrice).price, 3810)
+  assert.equal(api.customizeItem({ ...fish, openItem: false }, [g], first.selection, [], 3800).price, 710)
+  assert.equal(api.customizeItem({ ...fish, productMode: 'CHOOSER' }, [g], first.selection, [], 3800).price, 710)
+  assert.equal(fish.prices[0].sellingPrice, 7)
 })

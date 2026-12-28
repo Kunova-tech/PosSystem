@@ -53,7 +53,7 @@ class ItemFieldsTest {
 
     private Item current(Long catalogId, BigDecimal quantity) {
         return new Item(7L, catalogId, null, "COFFEE", "Vanilla Latte", "Coffee with milk", null, null, null,
-                null, "CUP", quantity, null, false, false, false, ProductMode.ITEM, "ACTIVE", null, null);
+                null, "CUP", quantity, null, false, false, false, false, ProductMode.ITEM, "ACTIVE", null, null);
     }
 
     private List<ItemPriceRequest> priceRequests() {
@@ -66,7 +66,7 @@ class ItemFieldsTest {
 
     private CreateItemRequest create(String name, BigDecimal quantity, Long categoryId) {
         return new CreateItemRequest("COFFEE", name, "Coffee with milk", null, null, null, null,
-                "CUP", quantity, null, categoryId, false, false, false, priceRequests(), null, null);
+                "CUP", quantity, null, categoryId, false, false, false, false, priceRequests(), null, null);
     }
 
     private UpdateItemRequest update(BigDecimal quantity, BigDecimal expected) {
@@ -75,7 +75,7 @@ class ItemFieldsTest {
 
     private UpdateItemRequest update(BigDecimal quantity, BigDecimal expected, Long categoryId) {
         return new UpdateItemRequest("COFFEE", "Vanilla Latte", "Coffee with milk", null, null, null, null,
-                "CUP", quantity, expected, null, categoryId, false, false, false, "ACTIVE", priceRequests(), null, null);
+                "CUP", quantity, expected, null, categoryId, false, false, false, false, "ACTIVE", priceRequests(), null, null);
     }
 
     @Test
@@ -96,7 +96,7 @@ class ItemFieldsTest {
     void listPreservesPricesAssignmentsAndImagesWithOneReadPerRepository() {
         var coffee = current(2L, BigDecimal.ONE);
         var tea = new Item(9L, 2L, null, "TEA", "Tea", null, null, null, null,
-                null, "CUP", BigDecimal.ZERO, null, false, false, false, ProductMode.ITEM, "INACTIVE", null, null);
+                null, "CUP", BigDecimal.ZERO, null, false, false, false, false, ProductMode.ITEM, "INACTIVE", null, null);
         var regular = new ItemPrice(1L, 2L, 7L, "Regular", new BigDecimal("9.90"), true, null, null);
         var promo = new ItemPrice(2L, 2L, 7L, "Promo", new BigDecimal("7.50"), false, null, null);
         var teaPrice = new ItemPrice(3L, 2L, 9L, "Regular", BigDecimal.ZERO, true, null, null);
@@ -138,6 +138,18 @@ class ItemFieldsTest {
         when(prices.findAllByItemId(1L, 7L)).thenReturn(List.of());
     }
 
+    @Test
+    void rejectsIncompatibleOpenItemSettings() {
+        for (var mode : List.of(ProductMode.CHOOSER, ProductMode.ITEM)) {
+            var request = new CreateItemRequest("OPEN", "Open Item", "Special", null, null, null, null,
+                    "CUP", BigDecimal.ZERO, null, null, false, false, mode == ProductMode.CHOOSER,
+                    true, priceRequests(), mode, null);
+            assertEquals(400, assertThrows(ResponseStatusException.class,
+                    () -> service.create(1L, request)).getStatusCode().value());
+        }
+        verify(items, never()).create(any());
+    }
+
     private void category(String status) {
         when(categories.findById(1L, 2L)).thenReturn(Optional.of(
                 new Category(2L, 1L, null, "DRINKS", "Drinks", null, null, 0, status, null, null)));
@@ -165,7 +177,7 @@ class ItemFieldsTest {
                 active.categoryId(), active.code(), active.name(), active.description(), active.longDescription(),
                 active.shortDescription(), active.kitchenDescription(), active.barcode(), active.uomCode(),
                 active.itemQuantity(), active.kitchenQueue(), active.weighingItem(), active.lotTracking(),
-                active.openItem(), active.productMode(), "INACTIVE", active.createdAt(), active.updatedAt())));
+                active.openItem(), active.allowNameOverride(), active.productMode(), "INACTIVE", active.createdAt(), active.updatedAt())));
         when(items.softDelete(1L, 7L)).thenReturn(1);
         when(items.lockActiveCatalog(2L)).thenReturn(true);
         when(items.findById(2L, 7L)).thenReturn(Optional.empty());
@@ -184,7 +196,7 @@ class ItemFieldsTest {
         var quantity = new BigDecimal("25.125");
         when(items.findById(1L, 7L)).thenReturn(Optional.of(
                 new Item(7L, 1L, null, "COFFEE", "Vanilla Latte", "Coffee", null, null, null,
-                        null, "CUP", quantity, null, false, false, false, ProductMode.COMBO, "ACTIVE", null, null)));
+                        null, "CUP", quantity, null, false, false, false, false, ProductMode.COMBO, "ACTIVE", null, null)));
         var response = service.update(1L, 7L, update(quantity, quantity));
         assertEquals(ProductMode.COMBO, response.productMode());
         verify(items).update(argThat(row -> row.productMode() == ProductMode.COMBO));
@@ -225,7 +237,7 @@ class ItemFieldsTest {
         category("INACTIVE");
         when(items.findById(1L, 7L)).thenReturn(Optional.of(
                 new Item(7L, 1L, 2L, "COFFEE", "Vanilla Latte", "Coffee with milk", null, null, null,
-                        null, "CUP", new BigDecimal("25.125"), null, false, false, false, ProductMode.ITEM, "ACTIVE", null, null)));
+                        null, "CUP", new BigDecimal("25.125"), null, false, false, false, false, ProductMode.ITEM, "ACTIVE", null, null)));
         service.update(1L, 7L, update(new BigDecimal("25.125"), new BigDecimal("25.125"), 2L));
         verify(items).update(any());
     }

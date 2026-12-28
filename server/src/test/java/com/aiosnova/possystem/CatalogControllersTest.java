@@ -89,7 +89,7 @@ class CatalogControllersTest {
 
     private ItemResponse item(long catalogId) {
         return ItemResponse.from(new Item(7L, catalogId, null, "001", "Coffee", "Coffee", null,
-                null, null, null, "CUP", BigDecimal.ONE, null, false, false, false, ProductMode.ITEM, "ACTIVE", null, null),
+                null, null, null, "CUP", BigDecimal.ONE, null, false, false, false, false, ProductMode.ITEM, "ACTIVE", null, null),
                 List.of(new ItemPrice(8L, catalogId, 7L, "Regular", BigDecimal.TEN, true, null, null)),
                 List.of(new ItemClassAssignment(11L, catalogId, 7L, 6L, 1, 2, 0, PricingMode.INCLUDED, null, null)));
     }

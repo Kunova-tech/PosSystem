@@ -6,11 +6,13 @@ export type ModifierSelection = Record<number, number[]>
 
 export function modifierOptions(group: ModifierGroup, items: ItemResponse[]) {
   return group.detail.options.filter(option => option.status === 'ACTIVE' &&
-    (option.itemId === null || items.some(item => item.id === option.itemId && item.status === 'ACTIVE')))
+    (option.itemId === null ? group.assignment.pricingMode !== 'ITEM_PRICE'
+      : items.some(item => item.id === option.itemId && item.status === 'ACTIVE'
+        && (group.assignment.pricingMode !== 'ITEM_PRICE' || !item.openItem))))
     .sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id)
 }
 
-export function customizeItem(item: ItemResponse, groups: ModifierGroup[], selection: ModifierSelection, items: ItemResponse[]) {
+export function customizeItem(item: ItemResponse, groups: ModifierGroup[], selection: ModifierSelection, items: ItemResponse[], openBase?: number) {
   let price = Math.round(item.prices.find(row => row.isDefault)!.sellingPrice * 100)
   let extras = 0
   const labels: string[] = []
@@ -31,5 +33,6 @@ export function customizeItem(item: ItemResponse, groups: ModifierGroup[], selec
     }
     keys.push(`${detail.id}:${[...ids].sort((a, b) => a - b).join(',')}`)
   }
-  return { valid, price: price + extras, labels, selection: Object.fromEntries(Object.entries(selection).map(([id, ids]) => [id, [...ids]])), key: `${item.id}|${keys.sort().join('|')}` }
+  if (item.openItem && item.productMode !== 'CHOOSER' && openBase !== undefined) price = openBase
+  return { valid, basePrice: price, price: price + extras, labels, selection: Object.fromEntries(Object.entries(selection).map(([id, ids]) => [id, [...ids]])), key: `${item.id}|${keys.sort().join('|')}` }
 }

@@ -11,6 +11,7 @@ export function previewOptions(group: ClassDetail, row: AssignmentRequest, items
     .flatMap(option => {
       const item = option.itemId === null ? undefined : items.get(option.itemId)
       if (option.itemId !== null && (!item || item.status !== 'ACTIVE' || item.catalogId !== group.catalogId)) return []
+      if (row.pricingMode === 'ITEM_PRICE' && item?.openItem) return []
       const amount = row.pricingMode === 'ITEM_PRICE'
         ? item?.prices.find(price => price.isDefault)?.sellingPrice
         : row.pricingMode === 'INCLUDED' ? 0 : option.additionalPrice

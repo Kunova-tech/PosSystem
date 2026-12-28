@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { posOwnerKey, type PosCatalogContext } from './posCatalogService'
 export type PosLayout = { fontSize: number; columns: number; rows: number; categoryPosition: 'top' | 'left' | 'right'; categoryDisplay: 'image' | 'text'; side: 'left' | 'right'; display: 'image' | 'text'; descriptions: boolean }
-export const defaultLayout: PosLayout = { fontSize: 14, columns: 4, rows: 4, categoryPosition: 'top', categoryDisplay: 'image', side: 'right', display: 'image', descriptions: true }
+export const defaultLayout: PosLayout = { fontSize: 14, columns: 4, rows: 5, categoryPosition: 'top', categoryDisplay: 'image', side: 'left', display: 'image', descriptions: false }
 export function validGridDimension(value: number) { return Number.isInteger(value) && value >= 1 && value <= 20 }
 export function layoutKey(catalog: PosCatalogContext) { return `pos-layout:${posOwnerKey(catalog)}:${catalog.catalogId}` }
 export function readLayout(key: string): PosLayout {

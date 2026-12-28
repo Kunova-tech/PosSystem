@@ -15,7 +15,7 @@ import { ItemClassSkeleton } from '../components/ItemClassSkeleton'
 import { PosDirectoryState } from '../components/PosDirectoryState'
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
-import { fetchItems, type ItemResponse } from '../services/itemService'
+import { fetchItems, isOpenItemPricingConflict, type ItemResponse } from '../services/itemService'
 import { ApiError } from '@/services/httpClient'
 import { classStatusRequest, itemsRequiringClass } from '../services/itemClassForm'
 import {
@@ -163,6 +163,10 @@ function ClassDirectory({ catalog }: { catalog: PosCatalogContext }) {
       if (!controller.signal.aborted) saved(result)
     } catch (cause) {
       if (controller.signal.aborted) return
+      if (isOpenItemPricingConflict(cause)) {
+        setError('pos.openItemPricingConflict')
+        return
+      }
       if (deactivating && cause instanceof ApiError && cause.status === 409) {
         setError('pos.classDeactivateConflict')
         setUsageRetry(value => value + 1)

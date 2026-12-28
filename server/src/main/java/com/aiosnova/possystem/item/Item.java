@@ -20,6 +20,7 @@ public record Item (
     boolean weighingItem,
     boolean lotTracking,
     boolean openItem,
+    boolean allowNameOverride,
     ProductMode productMode,
     String status,
     LocalDateTime createdAt,

@@ -48,6 +48,21 @@ function transferFixture() {
   return { api, calls }
 }
 
+test('saved open item edits keep the manual price separate from extras and remarks', async () => {
+  const { api, calls } = transferFixture()
+  const saved = { id: 'a', version: 1, tableId: 10, paymentStatus: 'UNPAID', price: 43.10,
+    options: [{ pricingMode: 'ADDITIONAL_PRICE', price: 5 }, { pricingMode: 'ADDITIONAL_PRICE', price: 0.10 },
+      { pricingMode: 'INCLUDED', price: 0 }] }
+  const basePrice = api.savedBasePrice(saved)
+  assert.equal(basePrice, 3800)
+  const [item] = api.orderUnitRequests([{ source: { id: 7, openItem: true, allowNameOverride: true },
+    name: 'Fish', price: 4310, basePrice, quantity: 1, remark: ' No onion ', selection: { 2: [3] } }])
+  await api.editSavedOrderUnit({}, saved, item, 2)
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][1].body)), { tableId: 10, version: 1, quantity: 2,
+    item: { itemId: 7, expectedPrice: 43.10, openItemName: 'Fish', openItemPrice: 38, remark: 'No onion',
+      selections: [{ classId: 2, optionIds: [3] }] } })
+})
+
 test('batch transfers send each selected portion ID and version with the whole-table flag', async () => {
   const { api, calls } = transferFixture()
   const units = [{ id: 'a', version: 0, tableId: 10, paymentStatus: 'UNPAID' }, { id: 'b', version: 2, tableId: 10, paymentStatus: 'UNPAID' }]
@@ -65,4 +80,21 @@ test('empty, duplicate, paid, mixed-table and same-table moves never issue a req
   }
   await assert.rejects(() => api.transferOrderUnits({}, [a], 10))
   assert.equal(calls.length, 0)
+})
+
+test('open prices are per unit and custom names are restricted to enabled items', () => {
+  const line = { source: { id: 7, openItem: true }, name: 'Fish', basePrice: 3800, price: 4300, quantity: 2 }
+  const units = service.orderUnitRequests([line,
+    { ...line, source: { ...line.source, allowNameOverride: true }, name: ' Special ', basePrice: 1250, price: 1250, quantity: 1 },
+    { ...line, source: { id: 8 }, quantity: 1 }])
+  assert.equal(units.length, 4)
+  assert.equal(units[0].openItemPrice, 38)
+  assert.equal(units[1].expectedPrice, 43)
+  assert.equal(units[0].openItemName, undefined)
+  assert.equal(units[2].openItemPrice, 12.5)
+  assert.equal(units[2].openItemName, 'Special')
+  assert.equal(units[3].openItemPrice, undefined)
+  for (const basePrice of [undefined, -1, 0, 1.5, 1000000000000]) {
+    assert.throws(() => service.orderUnitRequests([{ ...line, basePrice }]))
+  }
 })

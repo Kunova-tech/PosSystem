@@ -174,6 +174,16 @@ class ItemClassServiceTest {
     }
 
     @Test
+    void reactivatingClassAlsoRechecksChooserPricing() {
+        when(classes.findById(1L, 7L)).thenReturn(Optional.of(value("INACTIVE")));
+        when(options.findByClassId(1L, 7L)).thenReturn(List.of(existing(8L, 10L, "ACTIVE")));
+        when(options.countSelectableItems(1L, Set.of(10L))).thenReturn(1);
+        service.update(1L, 7L, new UpdateItemClassRequest("TOP", "Topping", ItemClassType.ITEM, null,
+                "ACTIVE", List.of(item(8L, 10L))));
+        verify(assignments).afterClassUpdate(1L, 7L, true);
+    }
+
+    @Test
     void reactivatingClassRechecksItsActiveProducts() {
         when(classes.findById(1L, 7L)).thenReturn(Optional.of(value("INACTIVE")));
         when(options.findByClassId(1L, 7L)).thenReturn(List.of(existing(8L, 10L, "ACTIVE")));

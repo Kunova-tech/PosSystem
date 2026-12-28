@@ -63,7 +63,7 @@ public class ItemClassAssignmentRepository {
                 """, catalogId, itemId, classId);
     }
 
-    record Availability(Long classId, ItemClassType classType, String status, int available) {}
+    record Availability(Long classId, ItemClassType classType, String status, int available, int openItems) {}
 
     public List<Availability> availability(Long catalogId, Set<Long> classIds) {
         return named.query("""
@@ -72,13 +72,30 @@ public class ItemClassAssignmentRepository {
                            AND ((c.class_type = 'REMARK' AND o.remark_text IS NOT NULL)
                              OR (c.class_type = 'ITEM' AND child.status = 'ACTIVE'
                                  AND child.deleted_at IS NULL AND child.product_mode = 'ITEM'))
-                           THEN 1 END) AS available
+                           THEN 1 END) AS available,
+                       COUNT(CASE WHEN child.open_item = TRUE AND child.deleted_at IS NULL THEN 1 END) AS open_items
                 FROM item_classes c
                 LEFT JOIN item_class_options o ON o.catalog_id = c.catalog_id AND o.class_id = c.id
                 LEFT JOIN items child ON child.catalog_id = o.catalog_id AND child.id = o.item_id
                 WHERE c.catalog_id = :catalog AND c.id IN (:ids) AND c.deleted_at IS NULL
                 GROUP BY c.id, c.class_type, c.status
                 """, Map.of("catalog", catalogId, "ids", classIds), new DataClassRowMapper<>(Availability.class));
+    }
+
+    // Check inactive links too, so reactivating a parent or option cannot bypass the rule.
+    public boolean hasOpenChooserOption(Long catalogId, Long classId, Long childId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM item_class_options o
+                    JOIN item_classes c ON c.catalog_id = o.catalog_id AND c.id = o.class_id
+                    JOIN item_class_assignments a ON a.catalog_id = o.catalog_id AND a.class_id = o.class_id
+                    JOIN items parent ON parent.catalog_id = a.catalog_id AND parent.id = a.item_id
+                    JOIN items child ON child.catalog_id = o.catalog_id AND child.id = o.item_id
+                    WHERE o.catalog_id = ? AND (o.class_id = ? OR o.item_id = ?)
+                      AND a.pricing_mode = 'ITEM_PRICE' AND child.open_item = TRUE
+                      AND c.deleted_at IS NULL AND parent.deleted_at IS NULL AND child.deleted_at IS NULL
+                )
+                """, Boolean.class, catalogId, classId, childId));
     }
 
     public List<Long> referencingClasses(Long catalogId, Long itemId) {

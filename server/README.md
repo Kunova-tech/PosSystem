@@ -35,6 +35,21 @@ java -jar target/possystem-server.jar
 
 Endpoints:
 
+Orders and Voided Items subscribe to
+`/api/{companies|groups}/{ownerId}/orders/live` using WebSocket. The server resolves
+the owner's catalog and sends `orders.changed` only after a successful transaction
+commit. Creation, edits, transfers and voids notify connected viewers; duplicate
+create retries do not notify. Clients reconcile history on connection/reconnection,
+send heartbeat messages and retry failed reads automatically. Notifications are
+local to the backend process; multiple backend instances require a shared event bus.
+The existing private API access model also applies to this endpoint.
+
+Vite proxies company/group WebSocket upgrades. Restart Vite and the backend after
+this change. On deployed sites, apply the WebSocket headers in
+`deploy/nginx-api.conf.example`; TLS uses `wss://`. Same-origin clients are accepted.
+For additional trusted frontend origins, set `POS_WEBSOCKET_ORIGINS` to an explicit
+comma-separated list (development defaults: localhost and 127.0.0.1 on port 5175).
+
 | Endpoint | Purpose |
 | --- | --- |
 | `/api/health` | Service identity, status and deployed commit |

@@ -91,6 +91,7 @@ const posTabs = [
     'Items',
     'Item Classes',
     'Orders',
+    'Voided Items',
     'Payments',
     // 'Refunds',
     // 'Discounts',

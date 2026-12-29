@@ -86,6 +86,8 @@ export function AppRouter() {
             <Route element={<PosCatalogRoute />}>
               <Route path="/customer-revenue/pos/categories" element={<CategoriesPage />} />
               <Route path="/customer-revenue/pos/orders" element={<OrdersPage />} />
+              <Route path="/customer-revenue/pos/voided-items" element={<OrdersPage voided />} />
+              <Route path="/customer-revenue/pos/voided-order" element={<Navigate to="/customer-revenue/pos/voided-items" replace />} />
               <Route path="/customer-revenue/management/tables" element={<TablesPage />} />
               <Route path="/customer-revenue/management/pos-layout" element={<PosLayoutPage />} />
               <Route path="/customer-revenue/pos/items" element={<ItemsPage />} />

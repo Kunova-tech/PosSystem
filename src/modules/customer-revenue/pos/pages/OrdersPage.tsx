@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '@/components/ui/Button'
+import { ColumnFilter } from '@/components/ui/ColumnFilter'
 import { IconEye } from '@/components/icons/Icons'
 import { SearchField } from '@/components/ui/SearchField'
 import { TablePanel } from '@/components/ui/TablePanel'
@@ -12,22 +12,23 @@ import { PosDirectoryState } from '../components/PosDirectoryState'
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import { fetchOrderHistory, type SavedOrder } from '../services/orderService'
+import { filterOrderHistory, groupOrderUnits, type OrderStatusFilter } from '../services/orderHistory'
 import { fetchTables, type DiningTable } from '../services/tableService'
 import './CategoriesPage.css'
 import './OrdersPage.css'
 
 const money = (units: SavedOrder['units']) => `RM ${(units.reduce((sum, unit) => sum + Math.round(unit.price * 100), 0) / 100).toFixed(2)}`
 
-export function OrdersPage() {
+export function OrdersPage({ voided = false }: { voided?: boolean }) {
   const { catalog, loading, error, retry } = usePosCatalog()
   const { t } = useTranslation()
   if (loading) return <PosDirectoryState message={t('pos.loadingPosCatalog')} />
   if (error) return <PosDirectoryState message={t('pos.couldNotLoadPosCatalog')} error onRetry={retry} />
   if (!catalog) return <p>{t('pos.selectCompanyOrGroup')}</p>
-  return <OrderDirectory key={posOwnerKey(catalog) + ':' + catalog.catalogId} catalog={catalog} />
+  return <OrderDirectory key={posOwnerKey(catalog) + ':' + catalog.catalogId + ':' + voided} catalog={catalog} voided={voided} />
 }
 
-function OrderDirectory({ catalog }: { catalog: PosCatalogContext }) {
+function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voided: boolean }) {
   const { i18n } = useTranslation()
   const label = (en: string, zh: string) => i18n.language.startsWith('zh') ? zh : en
   const [orders, setOrders] = useState<SavedOrder[]>([])
@@ -35,19 +36,29 @@ function OrderDirectory({ catalog }: { catalog: PosCatalogContext }) {
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [revision, setRevision] = useState(0)
+  const loaded = useRef(false)
   const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('UNPAID')
   const [selected, setSelected] = useState<SavedOrder | null>(null)
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true); setFailed(false)
+    let retry: ReturnType<typeof setTimeout> | undefined
+    if (!loaded.current) setLoading(true)
+    setFailed(false)
     Promise.all([fetchOrderHistory(catalog, controller.signal), fetchTables(catalog, controller.signal)])
       .then(([rows, tableRows]) => {
         if (controller.signal.aborted) return
         setOrders([...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.number.localeCompare(a.number)))
         setTables(tableRows)
-      }).catch(() => { if (!controller.signal.aborted) setFailed(true) })
+        loaded.current = true
+      }).catch(() => {
+        if (!controller.signal.aborted) {
+          setFailed(true)
+          retry = setTimeout(() => setRevision(value => value + 1), 5000)
+        }
+      })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
+    return () => { controller.abort(); clearTimeout(retry) }
   }, [catalog, revision])
   function tableName(id: number) { return tables.find(table => table.id === id)?.name ?? `#${id}` }
   function tableNames(order: SavedOrder) { return [...new Set(order.units.map(unit => tableName(unit.tableId)))].join(', ') }
@@ -55,49 +66,72 @@ function OrderDirectory({ catalog }: { catalog: PosCatalogContext }) {
     return value === 'UNPAID' ? label('Unpaid', '未付款') : value === 'PAID' ? label('Paid', '已付款') : label('Voided', '已作废')
   }
   function orderStatus(order: SavedOrder) { return [...new Set(order.units.map(unit => status(unit.paymentStatus)))].join(' / ') }
+  function voidReasons(order: SavedOrder) { return [...new Set(order.units.filter(unit => unit.paymentStatus === 'VOIDED').map(unit => unit.voidReason?.trim()).filter(Boolean))].join(' / ') || '—' }
+  const voidedByOrder = new Map(orders.map(order => [order.id, order.units.filter(unit => unit.paymentStatus === 'VOIDED')]))
+  const viewingVoids = !!selected?.units.length && selected.units.every(unit => unit.paymentStatus === 'VOIDED')
+  const selectedUnits = selected?.units.filter(unit => viewingVoids || unit.paymentStatus !== 'VOIDED') ?? []
   const term = query.trim().toLowerCase()
-  const visible = orders.filter(order => `${order.number} ${tableNames(order)} ${order.note} ${orderStatus(order)} ${order.units.map(unit => unit.name).join(' ')}`.toLowerCase().includes(term))
-  const pages = useTablePagination(visible, loading, query)
+  const visible = (() => {
+    const entries = voided
+      ? orders.flatMap(order => order.units.filter(unit => unit.paymentStatus === 'VOIDED').map(unit => ({ ...order, units: [unit] })))
+      : filterOrderHistory(orders, statusFilter)
+    return entries.filter(order => `${order.number} ${tableNames(order)} ${order.note} ${orderStatus(order)} ${voidReasons(order)} ${order.units.map(unit => unit.name).join(' ')}`.toLowerCase().includes(term))
+  })()
+  const pages = useTablePagination(visible, loading, query + ':' + statusFilter)
   const date = (value: string) => new Date(value).toLocaleString(i18n.resolvedLanguage)
   return <main className="pos-categories pos-orders">
     <TablePanel className="pos-categories__panel" inert={!!selected}>
-      <TableToolbar search={<SearchField aria-label={label('Search orders', '搜索订单')} placeholder={label('Order number, table or item…', '搜索订单号、桌台或菜品…')} value={query} onChange={event => setQuery(event.target.value)} />}
-        actions={<Button disabled={loading} onClick={() => setRevision(value => value + 1)}>{label('Refresh', '刷新')}</Button>} />
+      <TableToolbar search={<SearchField aria-label={label('Search orders', '搜索订单')} placeholder={label('Order number, table or item…', '搜索订单号、桌台或菜品…')} value={query} onChange={event => setQuery(event.target.value)} />} />
       {loading ? <PosDirectoryState message={label('Loading orders…', '正在加载订单…')} />
         : failed ? <PosDirectoryState message={label('Could not load orders.', '无法加载订单。')} error onRetry={() => setRevision(value => value + 1)} />
         : <div ref={pages.tableRef} className="pos-categories__table-wrap"><table className="pos-categories__table"><thead><tr>
-          {[label('Order', '订单号'), label('Table', '桌台'), label('Placed at', '下单时间'), label('Portions', '份数'), label('Amount', '金额'), label('Status', '状态'), label('Details', '明细')].map(heading => <th key={heading}>{heading}</th>)}
-        </tr></thead><tbody>{pages.rows.map(order => <tr key={order.id}>
-          <td><strong>#{order.number}</strong></td><td>{tableNames(order)}</td><td>{date(order.createdAt)}</td>
-          <td>{order.units.filter(unit => unit.paymentStatus !== 'VOIDED').length}</td><td>{money(order.units.filter(unit => unit.paymentStatus !== 'VOIDED'))}</td><td>{orderStatus(order)}</td>
-          <td><Button variant="secondary" size="icon" aria-label={`${label('View order', '查看订单')} #${order.number}`} title={label('View order', '查看订单')} onClick={() => setSelected(order)}><IconEye /></Button></td>
+          {[
+            { key: 'order', title: label('Order', '订单号') },
+            ...(voided ? [{ key: 'item', title: label('Item', '菜品') }] : []),
+            { key: 'table', title: label('Table', '桌台') },
+            { key: 'placed-at', title: label('Placed at', '下单时间') },
+            { key: 'portions', title: label('Portions', '份数') },
+            { key: 'amount', title: label('Amount', '金额') },
+          ].map(heading => <th key={heading.key} data-column={heading.key}>{heading.title}</th>)}
+          <th scope="col"><span className="ui-column-heading">{label('Status', '状态')}{!voided && <ColumnFilter id="pos-order-status-filter" label={label('Status', '状态')} value={statusFilter} onChange={value => setStatusFilter(value as OrderStatusFilter)} options={[
+            { value: 'all', label: label('All', '全部') },
+            { value: 'UNPAID', label: label('Unpaid', '未付款') },
+            { value: 'PAID', label: label('Paid', '已付款') },
+            { value: 'VOIDED', label: label('Voided', '已作废') },
+          ]} />}</span></th>
+          {voided && <th scope="col">{label('Voided reason', '作废原因')}</th>}
+          <th scope="col" data-column="details">{label('Actions', '操作')}</th>
+        </tr></thead><tbody>{pages.rows.map(order => <tr key={voided ? order.units[0].id : order.id}>
+          {voided ? <><td><strong>#{order.number}</strong></td><td><strong>{order.units[0].name}</strong><small className="pos-orders__unit-number">#{order.units[0].number}</small></td></> : <td><strong>#{order.number}</strong>
+            {!!voidedByOrder.get(order.id)?.length && <button type="button" className="pos-orders__void-badge"
+              aria-label={label(`View ${voidedByOrder.get(order.id)!.length} voided items for order #${order.number}`, `查看订单 #${order.number} 的 ${voidedByOrder.get(order.id)!.length} 项作废记录`)}
+              onClick={() => setSelected({ ...order, units: voidedByOrder.get(order.id)! })}>
+              {label(`${voidedByOrder.get(order.id)!.length} item(s) voided`, `已作废 ${voidedByOrder.get(order.id)!.length} 项`)}
+            </button>}
+          </td>}
+          <td data-column="table">{tableNames(order)}</td><td>{date(order.createdAt)}</td>
+          <td data-column="portions">{voided ? order.units.length : order.units.filter(unit => unit.paymentStatus !== 'VOIDED').length}</td><td>{money(voided ? order.units : order.units.filter(unit => unit.paymentStatus !== 'VOIDED'))}</td><td>{orderStatus(order)}</td>
+          {voided && <td className="pos-orders__void-reason">{voidReasons(order)}</td>}
+          <td data-column="details"><div className="pos-orders__actions"><button type="button" aria-label={`${label('View order', '查看订单')} #${order.number}`} title={label('View order', '查看订单')} onClick={() => setSelected(order)}><IconEye /></button></div></td>
         </tr>)}</tbody></table>{!visible.length && <div className="pos-categories__empty">{label('No orders found.', '暂无符合条件的订单。')}</div>}</div>}
-      <div className="pos-pagination"><TablePagination id="pos-orders-pagination" {...pages.pagination} pagesLabel={label('Orders', '订单')} menuPortal /></div>
+      <div className="pos-pagination"><TablePagination id="pos-orders-pagination" {...pages.pagination} pagesLabel={voided ? label('Voided Items', '已作废菜品') : label('Orders', '订单')} menuPortal /></div>
     </TablePanel>
-    {selected && <PosDetailsDialog className="pos-order-chit-dialog" title={label('Order chit', '订单小票')} onClose={() => setSelected(null)} fields={[]}>
-      <article className="pos-order-chit" aria-label={`${label('Order chit', '订单小票')} #${selected.number}`}>
-        <header className="pos-order-chit__heading"><h3>{label('ORDER CHIT', '订单小票')}</h3><strong>{label('Table', '桌台')}: {tableNames(selected) || tableName(selected.originalTableId)}</strong></header>
-        <dl className="pos-order-chit__meta">
-          <div><dt>{label('Order', '订单号')}</dt><dd>#{selected.number}</dd></div>
-          <div><dt>{label('Placed at', '下单时间')}</dt><dd>{date(selected.createdAt)}</dd></div>
-          <div><dt>{label('Status', '状态')}</dt><dd>{orderStatus(selected)}</dd></div>
-        </dl>
-        <table className="pos-order-chit__items"><thead><tr><th>{label('Qty', '数量')}</th><th>{label('Item', '菜品')}</th><th>{label('Amount', '金额')}</th></tr></thead>
-          <tbody>{selected.units.map(unit => <tr key={unit.id} data-voided={unit.paymentStatus === 'VOIDED'}>
-            <td>1</td><td><strong className="pos-order-chit__item-name">{unit.name}</strong>
-              {unit.options.map(option => <small key={`${option.classId}:${option.optionId}`}>+ {option.className}: {option.name}</small>)}
-              {unit.remark && <small className="pos-order-chit__remark">{label('Remark', '备注')}: {unit.remark}</small>}
-              <small>#{unit.number} · {tableName(unit.tableId)} · {status(unit.paymentStatus)}</small>
-            </td><td>{(Math.round(unit.price * 100) / 100).toFixed(2)}</td>
-          </tr>)}</tbody>
-        </table>
-        {selected.note && <div className="pos-order-chit__note"><strong>{label('Kitchen note', '厨房备注')}</strong><p>{selected.note}</p></div>}
-        <footer className="pos-order-chit__totals">
-          <div><span>{label('Portions (excluding voids)', '份数（不含作废）')}</span><strong>{selected.units.filter(unit => unit.paymentStatus !== 'VOIDED').length}</strong></div>
-          <div className="pos-order-chit__total"><span>{label('Total', '总额')}</span><strong>{money(selected.units.filter(unit => unit.paymentStatus !== 'VOIDED'))}</strong></div>
-          <p>{label('Order chit · Not a payment receipt', '订单小票 · 非付款凭证')}</p>
-        </footer>
-      </article>
+    {selected && <PosDetailsDialog className="pos-void-details-dialog" title={viewingVoids ? label('Voided items', '作废菜品记录') : label('Order details', '订单明细')} onClose={() => setSelected(null)} fields={[
+      { label: label('Order', '订单号'), value: `#${selected.number}` },
+      { label: label('Table', '桌台'), value: tableNames(selected) || tableName(selected.originalTableId) },
+      { label: label('Placed at', '下单时间'), value: date(selected.createdAt) },
+      { label: label('Status', '状态'), value: orderStatus(selected) },
+      { label: viewingVoids ? label('Voided portions', '作废份数') : label('Portions', '份数'), value: selectedUnits.length },
+      ...(!viewingVoids ? [{ label: label('Total', '总额'), value: money(selectedUnits) }] : []),
+      ...(selected.note ? [{ label: label('Kitchen note', '厨房备注'), value: selected.note, wide: true }] : []),
+    ]}>
+      <ul className="pos-void-details__items">{groupOrderUnits(selected.units).map(({ unit, units }) => <li key={unit.id}>
+        <div className="pos-void-details__item-heading"><strong>{unit.name} × {units.length}</strong>
+          {unit.paymentStatus === 'VOIDED' ? <div className="pos-void-details__reason"><strong>{label('Voided reason', '作废原因')}</strong><span>{unit.voidReason?.trim() || '—'}</span></div> : <strong>{money(units)}</strong>}
+        </div>
+        {unit.options.map(option => <small key={`${option.classId}:${option.optionId}`}>{option.className}: {option.name}</small>)}
+        {unit.remark && <p>{label('Remark', '备注')}: {unit.remark}</p>}
+      </li>)}</ul>
     </PosDetailsDialog>}
   </main>
 }

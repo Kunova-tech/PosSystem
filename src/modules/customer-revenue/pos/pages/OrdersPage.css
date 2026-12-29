@@ -1,28 +1,20 @@
-.pos-order-chit-dialog { width: min(100%, 32rem); }
-.pos-order-chit-dialog .pos-details__body { background: #e7e7e7; padding: 20px; }
-.pos-order-chit { padding: 28px 22px; color: #171717; background: #fff; box-shadow: 0 3px 14px #0002; font: 13px/1.6 'Courier New', monospace; overflow-wrap: anywhere; }
-.pos-order-chit__heading { display: grid; gap: 8px; text-align: center; padding-bottom: 18px; }
-.pos-order-chit__heading h3 { margin: 0; font-size: 16px; letter-spacing: .12em; }
-.pos-order-chit__heading > strong { font-size: 22px; }
-.pos-order-chit__meta { margin: 0; padding: 12px 0; border-block: 1px dashed #777; }
-.pos-order-chit__meta > div, .pos-order-chit__totals > div { display: flex; justify-content: space-between; gap: 12px; }
-.pos-order-chit__meta dt { flex-shrink: 0; }
-.pos-order-chit__meta dd { margin: 0; text-align: right; }
-.pos-order-chit__items { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.pos-order-chit__items th { padding: 10px 0; border-bottom: 1px dashed #777; text-align: left; }
-.pos-order-chit__items td { padding: 12px 0; vertical-align: top; border-bottom: 1px dashed #ccc; }
-.pos-order-chit__items :is(th,td):first-child { width: 38px; }
-.pos-order-chit__items :is(th,td):last-child { width: 76px; text-align: right; }
-.pos-order-chit__items td:nth-child(2) { padding-right: 8px; }
-.pos-order-chit__items small { display: block; font: inherit; font-size: 11px; }
-.pos-order-chit__items tr[data-voided='true'] .pos-order-chit__item-name { text-decoration: line-through; }
-.pos-order-chit__remark { font-weight: bold; white-space: pre-wrap; }
-.pos-order-chit__note { padding: 12px 0; border-bottom: 1px dashed #777; }
-.pos-order-chit__note p { margin: 4px 0 0; white-space: pre-wrap; }
-.pos-order-chit__totals { padding-top: 14px; }
-.pos-order-chit__total { margin-top: 8px; font-size: 18px; }
-.pos-order-chit__totals > p { margin: 18px 0 0; padding-top: 12px; border-top: 1px dashed #777; font-size: 11px; text-align: center; }
-@media (max-width: 480px) {
-  .pos-order-chit-dialog .pos-details__body { padding: 10px; }
-  .pos-order-chit { padding: 20px 12px; }
-}
+.app-shell .pos-orders .pos-categories__table :is(th, td):first-child { text-align: left; }
+.app-shell .pos-orders .pos-categories__table :is([data-column='table'], [data-column='portions']) { text-align: center; }
+.app-shell .pos-orders .pos-categories__table [data-column='details'] { text-align: right; }
+.pos-orders__actions { display: flex; justify-content: flex-end; gap: .25rem; }
+.pos-orders__actions button { display: grid; place-items: center; width: 2rem; height: 2rem; flex-shrink: 0; padding: 0; border: 1px solid var(--glass-edge); border-radius: .55rem; color: var(--color-text); background: linear-gradient(145deg, var(--glass-hover), transparent), var(--glass-hover); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 2px 6px var(--glass-shadow); cursor: pointer; }
+.pos-orders__actions button:hover:not(:disabled) { color: var(--glass-active-ink); background: var(--glass-active); }
+.pos-orders__actions button:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+.pos-orders__actions button:disabled { opacity: .5; cursor: not-allowed; }
+.pos-orders__actions svg { width: 1rem; height: 1rem; }
+.pos-void-details-dialog { width: min(100%, 38rem); }
+.pos-void-details__items { list-style: none; margin: 20px 0 0; padding: 0; }
+.pos-void-details__items li { padding: 16px 0; border-top: 1px solid var(--glass-edge); overflow-wrap: anywhere; }
+.pos-void-details__item-heading { display: flex; justify-content: space-between; gap: 16px; }
+.pos-void-details__items small { display: block; margin-top: 5px; color: var(--color-text-muted); }
+.pos-void-details__items p { margin: 8px 0 0; white-space: pre-wrap; }
+.pos-void-details__reason { display: grid; gap: 5px; max-width: 55%; min-width: 0; text-align: right; white-space: pre-wrap; }
+.pos-orders__void-reason { max-width: 260px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pos-orders__unit-number { display: block; color: var(--color-text-muted); }
+.pos-orders__void-badge { display: block; margin-top: 5px; padding: 3px 8px; border: 1px solid var(--glass-edge); border-radius: 6px; background: var(--glass-surface); color: var(--color-text-muted); font: inherit; font-size: 11px; cursor: pointer; }
+.pos-orders__void-badge:hover, .pos-orders__void-badge:focus-visible { color: var(--color-text); background: var(--glass-active); }

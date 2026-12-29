@@ -48,10 +48,12 @@ export default defineConfig({
     '/api/companies': {
       target: 'http://localhost:8080',
       changeOrigin: true,
+      ws: true,
     },
     '/api/groups': {
       target: 'http://localhost:8080',
       changeOrigin: true,
+      ws: true,
     },
   },
 },

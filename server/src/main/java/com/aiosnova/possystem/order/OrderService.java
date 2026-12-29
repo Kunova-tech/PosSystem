@@ -19,8 +19,9 @@ public class OrderService {
     private final DiningTableService tables;
     private final OrderPricing pricing;
     private final OrderNumbers numbers;
-    public OrderService(JdbcTemplate jdbc, DiningTableService tables, OrderPricing pricing, OrderNumbers numbers) {
-        this.jdbc = jdbc; this.tables = tables; this.pricing = pricing; this.numbers = numbers;
+    private final OrderUpdates updates;
+    public OrderService(JdbcTemplate jdbc, DiningTableService tables, OrderPricing pricing, OrderNumbers numbers, OrderUpdates updates) {
+        this.jdbc = jdbc; this.tables = tables; this.pricing = pricing; this.numbers = numbers; this.updates = updates;
     }
 
     @Transactional
@@ -49,6 +50,7 @@ public class OrderService {
                         catalogId, id, option.classId(), option.optionId(), option.itemId(), option.className(), option.name(), option.pricingMode(), option.price());
             }
         }
+        updates.changed(catalogId);
         return find(catalogId, orderId);
     }
 
@@ -124,6 +126,7 @@ public class OrderService {
             jdbc.update("INSERT INTO pos_order_unit_transfers (catalog_id, unit_id, from_table_id, to_table_id) VALUES (?, ?, ?, ?)",
                     catalogId, row.id().toString(), request.fromTableId(), request.toTableId());
         }
+        updates.changed(catalogId);
         return list(catalogId);
     }
 
@@ -137,6 +140,7 @@ public class OrderService {
                 WHERE catalog_id = ? AND id = ? AND table_id = ? AND version = ? AND payment_status = 'UNPAID'
                 """, request.reason() == null ? "" : request.reason().strip(), catalogId, id, request.tableId(), request.version());
         if (changed != 1) throw conflict("This portion has changed, moved, been paid or voided. Refresh the order.");
+        updates.changed(catalogId);
         return list(catalogId);
     }
 
@@ -175,6 +179,7 @@ public class OrderService {
             if (i > 0) insertUnit(catalogId, orderId, unitId, request.tableId(), priced, request.item());
             for (var option : priced.options()) jdbc.update("INSERT INTO pos_order_unit_options (catalog_id, unit_id, class_id, option_id, option_item_id, class_name, option_name, pricing_mode, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", catalogId, unitId, option.classId(), option.optionId(), option.itemId(), option.className(), option.name(), option.pricingMode(), option.price());
         }
+        updates.changed(catalogId);
         return list(catalogId);
     }
 
@@ -232,6 +237,6 @@ public class OrderService {
         return new Unit(id, rs.getLong("unit_number"), rs.getString("order_id"), rs.getLong("item_id"), rs.getString("item_code"), rs.getString("item_name"),
                 rs.getBigDecimal("unit_price"), rs.getLong("table_id"), rs.getString("payment_status"), rs.getString("kitchen_status"),
                 rs.getInt("version"), List.copyOf(options.getOrDefault(id, List.of())), rs.getString("item_remark"),
-                fields == null ? null : OpenItemFields.valueOf(fields));
+                fields == null ? null : OpenItemFields.valueOf(fields), rs.getString("void_reason"));
     }
 }

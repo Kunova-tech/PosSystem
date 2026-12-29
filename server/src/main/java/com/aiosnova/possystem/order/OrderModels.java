@@ -64,7 +64,7 @@ public final class OrderModels {
     }
     public record Unit(String id, Long number, String orderId, Long itemId, String code, String name, BigDecimal price,
                        Long tableId, String paymentStatus, String kitchenStatus, int version,
-                       List<OptionSnapshot> options, String remark, @JsonIgnore OpenItemFields openItemFields) {}
+                       List<OptionSnapshot> options, String remark, @JsonIgnore OpenItemFields openItemFields, String voidReason) {}
     public record Order(String id, String number, Long catalogId, Long originalTableId, String note,
                         LocalDateTime createdAt, List<Unit> units) {}
 }

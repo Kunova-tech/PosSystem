@@ -1,5 +1,6 @@
 import { ApiError } from '@/services/httpClient'
-import { createOrder, fetchOrders, orderUnitRequests, type SavedOrder, type CreateOrderRequest } from '../services/orderService'
+import { createOrder, orderUnitRequests, type CreateOrderRequest } from '../services/orderService'
+import { useLiveOrders } from '../hooks/useLiveOrders'
 import { IconPencil, IconTrash } from '@/components/icons/Icons'
 import { configureDraftLine, removeDraftLine, type OrderDraft } from '../services/orderLines'
 import type { ModifierSelection } from '../services/itemCustomization'
@@ -103,7 +104,6 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   const [savingOrder, setSavingOrder] = useState(false)
   const savingRef = useRef(false)
   const [sendError, setSendError] = useState('')
-  const [savedOrders, setSavedOrders] = useState<SavedOrder[]>([])
   const orderLocked = savingOrder || !!pendingSubmission
   function rememberPending(request: CreateOrderRequest | null) {
     setPendingSubmission(request)
@@ -143,17 +143,19 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   const [customizing, setCustomizing] = useState<Dish | null>(null)
   const [menu, setMenu] = useState<Dish[]>([])
   const [categories, setCategories] = useState<MenuCategory[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
+  const [menuLoading, setLoading] = useState(true)
+  const [menuError, setError] = useState(false)
   const [reload, setReload] = useState(0)
+  const { orders: savedOrders, setOrders: setSavedOrders, loading: ordersLoading, error: ordersError } = useLiveOrders(catalog, reload)
+  const loading = menuLoading || ordersLoading
+  const error = menuError || ordersError
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
     setError(false)
-    void Promise.all([fetchItems(catalog, controller.signal), fetchCategories(catalog, controller.signal), fetchTables(catalog, controller.signal), fetchOrders(catalog, controller.signal)])
-      .then(([items, groups, tableRows, storedOrders]) => {
+    void Promise.all([fetchItems(catalog, controller.signal), fetchCategories(catalog, controller.signal), fetchTables(catalog, controller.signal)])
+      .then(([items, groups, tableRows]) => {
         if (controller.signal.aborted) return
-        setSavedOrders(storedOrders)
         setItemData(items)
         const activeTables = tableRows.filter(row => row.status === 'ACTIVE')
         setTables(activeTables)

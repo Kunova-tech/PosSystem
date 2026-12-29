@@ -21,8 +21,9 @@ import static org.mockito.Mockito.*;
 class OrderSocketIntegrationTest {
     @Configuration
     @EnableAutoConfiguration
-    @Import({OrderSocket.class, OrderSocketConfig.class})
+    @Import({OrderSocket.class, OrderSocketConfig.class, OrderController.class})
     static class App {
+        @Bean OrderService orders() { return mock(OrderService.class); }
         @Bean PosCatalogService catalogs() {
             var catalogs = mock(PosCatalogService.class);
             when(catalogs.findForCompany(1L)).thenReturn(new PosCatalog(101L, 1L, null));

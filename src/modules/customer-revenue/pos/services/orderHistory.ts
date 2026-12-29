@@ -1,6 +1,6 @@
 import type { SavedOrder } from './orderService'
 
-export type OrderStatusFilter = 'all' | 'UNPAID' | 'PAID' | 'VOIDED'
+export type OrderStatusFilter = 'all' | 'NON_VOIDED' | 'UNPAID' | 'PAID' | 'VOIDED'
 
 export function groupOrderUnits(units: SavedOrder['units']) {
   const groups = new Map<string, { unit: SavedOrder['units'][number]; units: SavedOrder['units'] }>()
@@ -20,6 +20,7 @@ export function filterOrderHistory(orders: SavedOrder[], status: OrderStatusFilt
   return orders.filter(order => {
     const active = order.units.filter(unit => unit.paymentStatus !== 'VOIDED')
     if (status === 'all') return order.units.length > 0
+    if (status === 'NON_VOIDED') return active.length > 0
     if (status === 'UNPAID') return active.some(unit => unit.paymentStatus === 'UNPAID')
     if (status === 'PAID') return active.length > 0 && active.every(unit => unit.paymentStatus === 'PAID')
     return order.units.length > 0 && active.length === 0

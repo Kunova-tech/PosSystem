@@ -52,3 +52,10 @@ test('all includes fully voided orders while hiding voided portions in active or
 test('voided includes only fully voided orders', () => {
   assert.deepEqual(ids(filterOrderHistory(orders, 'VOIDED')), ['void'])
 })
+
+test('all except fully voided keeps unpaid, paid and partially voided orders', () => {
+  const result = filterOrderHistory(orders, 'NON_VOIDED')
+  assert.deepEqual(ids(result), ['unpaid', 'mixed', 'paid'])
+  assert.equal(result[0].units.length, 1)
+  assert.equal(orders[0].units.length, 2)
+})

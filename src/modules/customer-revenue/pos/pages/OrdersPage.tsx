@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DataTable } from '@/components/ui/DataTable'
+import { Button } from '@/components/ui/Button'
 import { ColumnFilter } from '@/components/ui/ColumnFilter'
 import { IconEye } from '@/components/icons/Icons'
 import { SearchField } from '@/components/ui/SearchField'
@@ -15,6 +17,7 @@ import { fetchOrderHistory, type SavedOrder } from '../services/orderService'
 import { filterOrderHistory, groupOrderUnits, type OrderStatusFilter } from '../services/orderHistory'
 import { fetchTables, type DiningTable } from '../services/tableService'
 import './CategoriesPage.css'
+import './PosDirectory.css'
 import './OrdersPage.css'
 
 const money = (units: SavedOrder['units']) => `RM ${(units.reduce((sum, unit) => sum + Math.round(unit.price * 100), 0) / 100).toFixed(2)}`
@@ -71,12 +74,14 @@ function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voide
   const viewingVoids = !!selected?.units.length && selected.units.every(unit => unit.paymentStatus === 'VOIDED')
   const selectedUnits = selected?.units.filter(unit => viewingVoids || unit.paymentStatus !== 'VOIDED') ?? []
   const term = query.trim().toLowerCase()
-  const visible = (() => {
+  // Pagination measures rows when this array changes. Keep it stable while
+  // pagination updates, so fitting can converge.
+  const visible = useMemo(() => {
     const entries = voided
       ? orders.flatMap(order => order.units.filter(unit => unit.paymentStatus === 'VOIDED').map(unit => ({ ...order, units: [unit] })))
       : filterOrderHistory(orders, statusFilter)
     return entries.filter(order => `${order.number} ${tableNames(order)} ${order.note} ${orderStatus(order)} ${voidReasons(order)} ${order.units.map(unit => unit.name).join(' ')}`.toLowerCase().includes(term))
-  })()
+  }, [orders, voided, statusFilter, term, tables, i18n.language])
   const pages = useTablePagination(visible, loading, query + ':' + statusFilter)
   const date = (value: string) => new Date(value).toLocaleString(i18n.resolvedLanguage)
   return <main className="pos-categories pos-orders">
@@ -84,7 +89,7 @@ function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voide
       <TableToolbar search={<SearchField aria-label={label('Search orders', '搜索订单')} placeholder={label('Order number, table or item…', '搜索订单号、桌台或菜品…')} value={query} onChange={event => setQuery(event.target.value)} />} />
       {loading ? <PosDirectoryState message={label('Loading orders…', '正在加载订单…')} />
         : failed ? <PosDirectoryState message={label('Could not load orders.', '无法加载订单。')} error onRetry={() => setRevision(value => value + 1)} />
-        : <div ref={pages.tableRef} className="pos-categories__table-wrap"><table className="pos-categories__table"><thead><tr>
+        : <DataTable scrollRef={pages.tableRef} className="pos-categories__table-wrap" tableClassName="pos-categories__table" ariaLabel={voided ? label('Voided Items', '已作废菜品') : label('Orders', '订单')} afterTable={!visible.length && <div className="pos-categories__empty">{label('No orders found.', '暂无符合条件的订单。')}</div>}><thead><tr>
           {[
             { key: 'order', title: label('Order', '订单号') },
             ...(voided ? [{ key: 'item', title: label('Item', '菜品') }] : []),
@@ -95,6 +100,7 @@ function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voide
           ].map(heading => <th key={heading.key} data-column={heading.key}>{heading.title}</th>)}
           <th scope="col"><span className="ui-column-heading">{label('Status', '状态')}{!voided && <ColumnFilter id="pos-order-status-filter" label={label('Status', '状态')} value={statusFilter} onChange={value => setStatusFilter(value as OrderStatusFilter)} options={[
             { value: 'all', label: label('All', '全部') },
+            { value: 'NON_VOIDED', label: label('All except fully voided', '全部（不含整单作废）') },
             { value: 'UNPAID', label: label('Unpaid', '未付款') },
             { value: 'PAID', label: label('Paid', '已付款') },
             { value: 'VOIDED', label: label('Voided', '已作废') },
@@ -112,8 +118,8 @@ function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voide
           <td data-column="table">{tableNames(order)}</td><td>{date(order.createdAt)}</td>
           <td data-column="portions">{voided ? order.units.length : order.units.filter(unit => unit.paymentStatus !== 'VOIDED').length}</td><td>{money(voided ? order.units : order.units.filter(unit => unit.paymentStatus !== 'VOIDED'))}</td><td>{orderStatus(order)}</td>
           {voided && <td className="pos-orders__void-reason">{voidReasons(order)}</td>}
-          <td data-column="details"><div className="pos-orders__actions"><button type="button" aria-label={`${label('View order', '查看订单')} #${order.number}`} title={label('View order', '查看订单')} onClick={() => setSelected(order)}><IconEye /></button></div></td>
-        </tr>)}</tbody></table>{!visible.length && <div className="pos-categories__empty">{label('No orders found.', '暂无符合条件的订单。')}</div>}</div>}
+          <td data-column="details"><div className="pos-orders__actions"><Button variant="secondary" size="icon" aria-label={`${label('View order', '查看订单')} #${order.number}`} title={label('View order', '查看订单')} onClick={() => setSelected(order)}><IconEye /></Button></div></td>
+        </tr>)}</tbody></DataTable>}
       <div className="pos-pagination"><TablePagination id="pos-orders-pagination" {...pages.pagination} pagesLabel={voided ? label('Voided Items', '已作废菜品') : label('Orders', '订单')} menuPortal /></div>
     </TablePanel>
     {selected && <PosDetailsDialog className="pos-void-details-dialog" title={viewingVoids ? label('Voided items', '作废菜品记录') : label('Order details', '订单明细')} onClose={() => setSelected(null)} fields={[

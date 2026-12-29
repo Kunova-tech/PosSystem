@@ -60,12 +60,17 @@ function LayoutEditor({ catalog }: { catalog: PosCatalogContext }) {
     {!validGrid && <p role="alert">{label('Enter whole numbers from 1 to 20 for columns and rows.', '列数和行数请输入 1 至 20 的整数。')}</p>}
     </section>
     <section className="pos-layout-editor__preview-panel"><h2>{label('Live preview', '即时预览')}</h2>
-    <div className="pos-layout-preview" data-side={draft.side} style={{ '--pos-font-size': draft.fontSize + 'px', '--layout-size': draft.columns, '--layout-rows': draft.rows } as CSSProperties}>
+    <div className="pos-layout-preview" data-side={draft.side} data-display={draft.display} style={{ '--pos-font-size': draft.fontSize + 'px', '--layout-size': draft.columns, '--layout-rows': draft.rows } as CSSProperties}>
       <div className="pos-layout-preview__menu" data-category-position={draft.categoryPosition}>
       <div className="pos-layout-preview__categories" aria-label={label('Categories', '分类')}>{[label('All dishes', '全部商品'), label('Hotpot', '火锅'), label('Drinks', '饮料')].map((name, i) => <span key={name}>{draft.categoryDisplay === 'image' && i > 0 && <span aria-hidden="true">{i === 1 ? '🍲' : '🥤'}</span>}{name}</span>)}</div>
-      <div className="pos-layout-preview__items">{Array.from({ length: draft.columns * draft.rows }, (_, i) => <div key={i}>{draft.display === 'image' && <span aria-hidden="true">🍲</span>}<strong>{label('Item', '商品')} {i+1}</strong>{draft.descriptions && <small>{label('Description', '描述')}</small>}<small>RM 12.00</small></div>)}</div>
+      <div className="pos-layout-preview__items">{Array.from({ length: draft.columns * draft.rows }, (_, i) => <div key={i}>{draft.display === 'image' && <span className="pos-layout-preview__photo" aria-hidden="true">🍲</span>}<div className="pos-layout-preview__item-copy"><strong>{label('Item', '商品')} {i+1}</strong>{draft.descriptions && <small>{label('Description', '描述')}</small>}<small className="pos-layout-preview__price">RM 12.00</small></div></div>)}</div>
       </div>
-      <aside><h3>{label('Order', '订单')}</h3><p>{label('Item', '商品')} 1 × 1</p><strong>{label('Total', '总价')}<br />RM 12.00</strong></aside>
+      <aside className="pos-layout-preview__order">
+        <header><div><h3>T6 · {label('Ordered', '已下单')}</h3><small>{label('Current order', '当前订单')}</small></div><span className="pos-layout-preview__count">0 {label('items', '份')}</span></header>
+        <div className="pos-layout-preview__empty"><strong>{label('No dishes queued', '尚未添加菜品')}</strong><small>{label('Tap a dish to add it to this table.', '点击菜品，将其添加到本桌订单。')}</small></div>
+        <div className="pos-layout-preview__keypad" aria-hidden="true">{[1,2,3,'+',4,5,6,'−',7,8,9,label('More', '更多')].map(key => <span key={key}>{key}</span>)}</div>
+        <footer><div><span>{label('Draft subtotal', '待提交小计')}</span><strong>RM 0.00</strong></div><span className="pos-layout-preview__send">{label('Save and send', '保存并送单')}</span></footer>
+      </aside>
     </div>
     </section>
     </div>

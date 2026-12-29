@@ -17,3 +17,17 @@
 /* Match Category's filter-bearing header height on both order views. */
 .app-shell .pos-orders .ui-data-table th { height: 46.0938px; box-sizing: border-box; }
 .app-shell .pos-orders .ui-data-table th:first-child { padding-left: var(--space-4); }
+
+/* Keep order views usable when the viewport is narrowed or shortened. */
+.app-shell .pos-orders { min-width: 0; }
+.app-shell .pos-orders .pos-categories__panel { min-width: 0; }
+.app-shell .pos-orders .pos-categories__table-wrap { min-height: 8rem; overflow: auto; }
+.app-shell .pos-orders .ui-data-table { min-width: 48rem; }
+.app-shell .pos-orders .pos-pagination { flex-shrink: 0; overflow-x: auto; }
+@media (max-height: 480px) {
+  .app-shell .pos-orders { overflow-y: auto; }
+  .app-shell .pos-orders .pos-categories__panel { flex-shrink: 0; min-height: 18rem; }
+}
+
+/* Reserve scrollbar width so row fitting does not toggle between two widths. */
+.app-shell .pos-orders .pos-categories__table-wrap { scrollbar-gutter: stable; }

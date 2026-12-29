@@ -1,4 +1,6 @@
 export const nav: Record<string, string> = {
+  'nav.customer-revenue.product-management': '商品管理',
+  'nav.customer-revenue.order-management': '订单管理',
   "nav.customer-revenue.management": "管理",
   "nav.customer-revenue.management.tables": "桌台",
   "nav.customer-revenue.management.pos-layout": "POS 布局",

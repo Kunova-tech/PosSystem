@@ -22,22 +22,22 @@ class TableBackgroundController {
         this.images = images;
     }
 
-    private String key(Long catalogId) {
+    private String key(Long catalogId, boolean original) {
         catalogs.findById(catalogId);
-        return "possystem/table-backgrounds/" + catalogId + "/image";
+        return "possystem/table-backgrounds/" + catalogId + (original ? "/original" : "/image");
     }
 
     @PutMapping(consumes = {MediaType.IMAGE_JPEG_VALUE, MediaType.IMAGE_PNG_VALUE})
-    ResponseEntity<Void> save(@PathVariable Long catalogId, HttpServletRequest request) throws IOException {
-        String key = key(catalogId);
+    ResponseEntity<Void> save(@PathVariable Long catalogId, @RequestParam(defaultValue = "false") boolean original, HttpServletRequest request) throws IOException {
+        String key = key(catalogId, original);
         byte[] bytes = request.getInputStream().readNBytes(CategoryImageStorage.MAX_BYTES + 1);
         images.save(key, bytes);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
     @GetMapping
-    ResponseEntity<byte[]> read(@PathVariable Long catalogId) {
-        String key = key(catalogId);
+    ResponseEntity<byte[]> read(@PathVariable Long catalogId, @RequestParam(defaultValue = "false") boolean original) {
+        String key = key(catalogId, original);
         try {
             var image = images.read(key);
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -51,7 +51,8 @@ class TableBackgroundController {
 
     @DeleteMapping
     ResponseEntity<Void> remove(@PathVariable Long catalogId) {
-        images.delete(key(catalogId));
+        images.delete(key(catalogId, false));
+        images.delete(key(catalogId, true));
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 }

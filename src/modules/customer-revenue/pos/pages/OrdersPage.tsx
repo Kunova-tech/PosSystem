@@ -41,7 +41,7 @@ function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voide
   const [revision, setRevision] = useState(0)
   const loaded = useRef(false)
   const [query, setQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('UNPAID')
+  const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('NON_VOIDED')
   const [selected, setSelected] = useState<SavedOrder | null>(null)
   useEffect(() => {
     const controller = new AbortController()

@@ -3,17 +3,18 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/Button'
 import { backgroundCrop } from '../services/backgroundCrop'
 
-type Source = { src: string; width: number; height: number }
+export type BackgroundAdjustment = { screen: { width: number; height: number }; zoom: number; center: { x: number; y: number } }
+export type BackgroundSource = { src: string; width: number; height: number; adjustment?: BackgroundAdjustment }
 export function TableBackgroundCropDialog({ source, error, busy, onSave, onCancel }: {
-  source: Source; error: string; busy: boolean; onSave: (value: string) => Promise<boolean>; onCancel: () => void
+  source: BackgroundSource; error: string; busy: boolean; onSave: (value: string, adjustment: BackgroundAdjustment) => Promise<boolean>; onCancel: () => void
 }) {
   const { t } = useTranslation()
   const dialog = useRef<HTMLDialogElement>(null)
   const photo = useRef<HTMLImageElement>(null)
-  const [screen, setScreen] = useState(() => ({ width: source.width, height: source.height }))
+  const [screen, setScreen] = useState(() => source.adjustment?.screen ?? ({ width: source.width, height: source.height }))
   const aspect = screen.width / screen.height
-  const [zoom, setZoom] = useState(1)
-  const [center, setCenter] = useState({ x: .5, y: .5 })
+  const [zoom, setZoom] = useState(source.adjustment?.zoom ?? 1)
+  const [center, setCenter] = useState(source.adjustment?.center ?? { x: .5, y: .5 })
   const [exportError, setExportError] = useState(false)
   const crop = backgroundCrop(source.width, source.height, aspect, zoom, center.x, center.y)
   const drag = useRef<{ id: number; x: number; y: number; cx: number; cy: number; ratioX: number; ratioY: number } | null>(null)
@@ -59,7 +60,7 @@ export function TableBackgroundCropDialog({ source, error, busy, onSave, onCance
       if (sw > 0 && sh > 0) context.drawImage(photo.current, sx, sy, sw, sh,
         (sx - crop.x) / crop.width * canvas.width, (sy - crop.y) / crop.height * canvas.height,
         sw / crop.width * canvas.width, sh / crop.height * canvas.height)
-      onSave(canvas.toDataURL('image/jpeg', .85))
+      onSave(canvas.toDataURL('image/jpeg', .85), { screen, zoom, center })
     } catch { setExportError(true) }
   }
   return <dialog ref={dialog} className="app-modal-template pos-background-crop" aria-labelledby="pos-background-crop-title" onCancel={event => { event.preventDefault(); if (!busy) onCancel() }}>
@@ -90,6 +91,6 @@ export function TableBackgroundCropDialog({ source, error, busy, onSave, onCance
       </label>
       {(error || exportError) && <p role="alert">{t(error || 'pos.backgroundCropFailed')}</p>}
     </div>
-    <footer><Button disabled={busy} variant="secondary" onClick={() => { setScreen({ width: source.width, height: source.height }); setZoom(1); setCenter({ x: .5, y: .5 }); setExportError(false) }}>{t('pos.backgroundCropReset')}</Button><Button disabled={busy} variant="secondary" onClick={onCancel}>{t('pos.cancel')}</Button><Button disabled={busy} onClick={save}>{t('pos.backgroundCropApply')}</Button></footer>
+    <footer><Button disabled={busy} variant="secondary" onClick={() => { setScreen(source.adjustment?.screen ?? { width: source.width, height: source.height }); setZoom(source.adjustment?.zoom ?? 1); setCenter(source.adjustment?.center ?? { x: .5, y: .5 }); setExportError(false) }}>{t('pos.backgroundCropReset')}</Button><Button disabled={busy} variant="secondary" onClick={onCancel}>{t('pos.cancel')}</Button><Button disabled={busy} onClick={save}>{t('pos.backgroundCropApply')}</Button></footer>
   </dialog>
 }

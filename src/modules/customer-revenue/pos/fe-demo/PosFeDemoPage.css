@@ -633,7 +633,7 @@
 .waiter-demo__item-remark { gap: 4px; }
 .waiter-demo__item-remark textarea { min-height: 42px; }
 .waiter-demo__item-remark textarea::placeholder { white-space: nowrap; }
-.waiter-demo__lines li { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px; }
+.waiter-demo__lines li { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px; }
 .waiter-demo__lines .waiter-demo__photo { grid-row: 1 / 3; align-self: start; width: 44px; height: 44px; min-height: 0; margin: 0; border-radius: 8px; background: var(--tint); }
 .waiter-demo__lines .waiter-demo__photo img { object-fit: cover; }
 .waiter-demo__lines .waiter-demo__photo-initial { font-size: 16px; }
@@ -641,7 +641,7 @@
 .waiter-demo__line-select strong, .waiter-demo__line-select small { display: block; }
 .waiter-demo__line-quantity { color: var(--muted); font-size: 12px; }
 .waiter-demo__line-total { justify-self: end; white-space: nowrap; font-weight: 600; }
-.waiter-demo__lines .waiter-demo__line-actions { grid-column: 3; justify-self: end; }
+.waiter-demo__lines .waiter-demo__line-actions { grid-column: 2; justify-self: end; }
 .waiter-demo__workspace[data-display='text'] .waiter-demo__lines li { grid-template-columns: minmax(0, 1fr) auto; }
 .waiter-demo__workspace[data-display='text'] .waiter-demo__lines .waiter-demo__photo { display: none; }
 .waiter-demo__workspace[data-display='text'] .waiter-demo__lines .waiter-demo__line-actions { grid-column: 2; }
@@ -733,3 +733,57 @@
 
 .waiter-tables__card[data-state='ordered'] .waiter-tables__desk { background: #ffe3a3; color: #593600; border-color: #b77916; }
 .waiter-tables__card[data-state='ordered'] .waiter-tables__chairs { fill: #b77916; stroke: #89570b; }
+
+.ui-confirm-dialog.draft-switch-dialog { width: min(34rem, calc(100vw - 2rem)); }
+.draft-switch__content { display: grid; gap: .75rem; }
+.draft-switch__content p { margin: 0; line-height: 1.6; }
+.draft-switch__route { display: flex; align-items: center; gap: 1rem; padding: .85rem 1rem; border: 1px solid var(--glass-edge); border-radius: .85rem; background: var(--glass-hover); }
+.draft-switch__route strong { overflow-wrap: anywhere; min-width: 0; }
+.draft-switch__route > span { color: var(--color-text-muted); }
+.draft-switch__hint { color: var(--color-text-muted); font-size: var(--text-xs); }
+.draft-switch-dialog .ui-confirm-dialog__actions > .ui-button:first-child { margin-inline-end: auto; }
+.draft-switch-dialog .ui-confirm-dialog__actions .draft-switch__carry { background: var(--color-brand); color: white; }
+@media (max-width: 480px) {
+  .draft-switch-dialog .ui-confirm-dialog__actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .draft-switch-dialog .ui-confirm-dialog__actions > .ui-button:first-child { grid-column: 1 / -1; margin: 0; }
+  .draft-switch-dialog .ui-confirm-dialog__actions .ui-button { width: 100%; white-space: normal; }
+}
+
+/* Product thumbnails scale as squares and retain the complete image. */
+.waiter-demo__dish > .waiter-demo__photo img { object-fit: contain; }
+@media (min-width: 641px) {
+  .waiter-demo__workspace[data-display='image'] .waiter-demo__dish > .waiter-demo__photo { width: min(100cqh, 42cqw); height: auto; min-height: 0; aspect-ratio: 1; align-self: center; border-radius: 12px; }
+  @container (max-aspect-ratio: 5/4) {
+    .waiter-demo__workspace[data-display='image'] .waiter-demo__dish > .waiter-demo__photo { width: min(100cqw, 65cqh); justify-self: center; }
+  }
+  @container (max-width: 190px) and (min-aspect-ratio: 5/4) {
+    .waiter-demo__workspace[data-display='image'] .waiter-demo__dish > .waiter-demo__photo { width: min(100cqh, 36cqw); }
+  }
+}
+
+/* Extend the thumbnail panel to the card edges while containing the photo. */
+@media (min-width: 641px) {
+  .waiter-demo__workspace[data-display='image'] .waiter-demo__dish > .waiter-demo__photo { align-self: stretch; height: auto; aspect-ratio: auto; border-radius: 0; }
+  .waiter-demo__dish > .waiter-demo__photo img { object-fit: contain; }
+}
+
+/* In stacked cards, extend the purple image surface across the full row. */
+@media (min-width: 641px) {
+  @container (max-aspect-ratio: 5/4) {
+    .waiter-demo__workspace[data-display='image'] .waiter-demo__dish > .waiter-demo__photo { width: 100%; justify-self: stretch; background: var(--tint); }
+  }
+}
+
+/* Fixed thumbnail presentation matching the selected product card. */
+@media (min-width: 641px) {
+  .waiter-demo__workspace[data-display='image'] .waiter-demo__dish { grid-template: minmax(0, 1fr) / minmax(0, min(116px, 40%)) minmax(0, 1fr); }
+  .waiter-demo__workspace[data-display='image'] .waiter-demo__dish > .waiter-demo__photo { grid-area: 1 / 1; width: 100%; height: 100%; min-height: 0; aspect-ratio: auto; align-self: stretch; justify-self: stretch; border-radius: 0; background: var(--tint); }
+  .waiter-demo__workspace[data-display='image'] .waiter-demo__dish > .waiter-demo__photo img { object-fit: contain; }
+  .waiter-demo__workspace[data-display='image'] .waiter-demo__dish > .waiter-demo__dish-info { grid-area: 1 / 2; align-self: center; padding: 8px 12px; }
+}
+
+/* Keep the image size independent of the shrinking thumbnail frame. */
+@media (min-width: 641px) {
+  .waiter-demo__workspace[data-display='image'] .waiter-demo__dish > .waiter-demo__photo { position: relative; overflow: hidden; }
+  .waiter-demo__workspace[data-display='image'] .waiter-demo__dish > .waiter-demo__photo img { position: absolute; left: 50%; top: 50%; width: 116px; height: 116px; min-width: 116px; max-width: none; max-height: none; object-fit: contain; transform: translate(-50%, -50%); }
+}

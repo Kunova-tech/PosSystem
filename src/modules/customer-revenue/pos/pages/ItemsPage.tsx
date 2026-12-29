@@ -687,7 +687,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
               {photo && <Button variant="secondary" disabled={saving} onClick={() => { setPhoto(null); setPhotoUploadFailed(false) }}>{t('pos.clearItemImage')}</Button>}
               {editingItem && (editingItem.hasImage || removePhoto) && (removePhoto
                 ? <Button variant="secondary" disabled={saving} onClick={() => { setRemovePhoto(false); setPhotoUploadFailed(false) }}>{t('pos.undoImageRemoval')}</Button>
-                : <Button type="submit" form="pos-item-form" name="imageAction" value="remove" variant="secondary" disabled={saving || waitingForClasses || requiresRefresh || codeGeneration.generating}>{t('pos.removeImageAndSave')}</Button>)}
+                : <Button type="button" variant="secondary" disabled={saving} onClick={() => { setPhoto(null); setRemovePhoto(true); setPhotoUploadFailed(false) }}>{t('pos.removeImage')}</Button>)}
               {invalidPhoto && <small role="alert">{t('pos.categoryImageInvalid')}</small>}
             </section>
             <aside className="pos-items__settings">

@@ -442,7 +442,7 @@ export function Sidebar() {
     [location.pathname],
   )
   const activeModule = findModuleByPath(location.pathname)
-  const posModule = activeModule && ['customer-revenue.pos', 'customer-revenue.management'].includes(activeModule.module.id) ? activeModule : null
+  const posModule = activeModule && ['customer-revenue.pos', 'customer-revenue.management', 'customer-revenue.order-management'].includes(activeModule.module.id) ? activeModule : null
   const PosIcon = getModuleIcon('POS')
   const displayedSections = posModule ? [] : sections
   const level2Items = useMemo(
@@ -727,7 +727,7 @@ export function Sidebar() {
           <section className="sidebar__section sidebar__pos-section" aria-label="POS">
             {posSidebarLinks.map((item) => {
               const ItemIcon = item === posFeDemoLink ? IconLayout : PosIcon
-              const label = item.path === '/customer-revenue/pos/pos-terminal' ? 'POS' : navLabel(item)
+              const label = item.path === '/customer-revenue/pos/pos-terminal' ? t('nav.customer-revenue.product-management', { defaultValue: 'Product Management' }) : navLabel(item)
               return (
                 <GlassNavLink
                   key={item.id}

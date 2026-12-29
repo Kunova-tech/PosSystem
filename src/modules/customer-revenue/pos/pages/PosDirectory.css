@@ -102,6 +102,8 @@
   text-align: start;
 }
 .app-shell :is(.pos-categories__table, .pos-items__table) th {
+  height: 46.0938px;
+  box-sizing: border-box;
   position: sticky;
   top: 0;
   z-index: 1;

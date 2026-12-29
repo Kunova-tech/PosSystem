@@ -13,6 +13,7 @@ export type SavedOrderUnit = {
   paymentStatus: 'UNPAID' | 'PAID' | 'VOIDED'; kitchenStatus: 'PENDING' | 'PREPARING' | 'READY' | 'SERVED'; version: number
   options: { classId: number; optionId: number; itemId: number | null; className: string; name: string; pricingMode: string; price: number }[]
   remark?: string
+  voidReason?: string | null
 }
 export type SavedOrder = { id: string; number: string; catalogId: number; originalTableId: number; note: string; createdAt: string; units: SavedOrderUnit[] }
 

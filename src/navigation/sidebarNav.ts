@@ -83,15 +83,17 @@ export const floorManagementLink: SidebarLink = {
   label: 'Management',
   path: '/customer-revenue/management/tables',
 }
-export const posSidebarLinks = [posTerminalLink, posFeDemoLink, floorManagementLink]
+export const orderManagementLink: SidebarLink = {
+  kind: 'link', id: 'customer-revenue.order-management', label: 'Order Management', path: '/customer-revenue/pos/orders',
+}
+const orderTabs = ['Orders', 'Voided Items', 'Payments'].map(label => link(label, posPath))
+export const posSidebarLinks = [posTerminalLink, floorManagementLink, orderManagementLink, posFeDemoLink]
 const posTabs = [
   { ...posTerminalLink, label: 'Dashboard' },
   ...[
     'Categories',
     'Items',
     'Item Classes',
-    'Orders',
-    'Payments',
     // 'Refunds',
     // 'Discounts',
     // 'Promotions',
@@ -452,6 +454,11 @@ export function findSidebarLink(
   return null
 }
 
+const revenueSection = sidebarSections.find(section => section.id === 'customer-revenue')!
+revenueSection.children.splice(revenueSection.children.findIndex(node => node.id === 'customer-revenue.management') + 1, 0, {
+  kind: 'group', id: 'customer-revenue.order-management', label: 'Order Management', children: orderTabs,
+})
+
 export function findSidebarLabelByPath(path: string): string | null {
   for (const section of sidebarSections) {
     const found = findSidebarLink(section.children, path)
@@ -472,6 +479,7 @@ export function findModuleByPath(pathname: string): ModuleMatch | null {
       }
       const items = node.id === 'customer-revenue.pos'
         ? posTabs
+        : node.id === 'customer-revenue.order-management' ? orderTabs
         : node.children.filter((child): child is SidebarLink => child.kind === 'link')
       if (items.length === 0) {
         continue

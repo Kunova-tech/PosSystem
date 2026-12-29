@@ -35,6 +35,6 @@ For an RM38 receipt with cash entries of RM10, RM10 and RM3, a card entry of RM1
 
 ## Decisions still open
 
-See [A1, B1 and C1](README.md#decisions-requested). Also confirm who can manage payment methods, where cashier and store identity come from, the business-day cutoff, and whether closing a session also makes the table immediately available. Agree on recovery for a lost draft after actual cash or external payment has been received.
+With [A1, B1 and C1](README.md#confirmed-decisions) confirmed, decide who can manage payment methods, where cashier and store identity come from, the business-day cutoff, and whether closing a session also makes the table immediately available. Agree on recovery for a lost draft after actual cash or external payment has been received.
 
 Discounts, tax, service charges, cash rounding, refunds, post-payment voids, gateway integration and printer support require separate decisions. The demo uses the exact sum of stored unit prices and an on-screen receipt.

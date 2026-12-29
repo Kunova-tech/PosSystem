@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.aiosnova.possystem.table.DiningTableService;
+import com.aiosnova.possystem.table.TableSessionService;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.*;
@@ -40,7 +41,9 @@ class OrderServiceTest {
         pricing = mock(OrderPricing.class);
         when(pricing.price(eq(1L), any())).thenReturn(new PricedUnit(7L, "TEA", "Tea", new BigDecimal("7.00"), List.of(
                 new OptionSnapshot(2L, 3L, null, "Ice", "Less ice", "INCLUDED", BigDecimal.ZERO))));
-        service = new OrderService(jdbc, new DiningTableService(jdbc), pricing, new OrderNumbers(jdbc, java.time.Clock.fixed(java.time.Instant.parse("2026-12-21T04:00:00Z"), java.time.ZoneOffset.ofHours(8))));
+        service = new OrderService(jdbc, new DiningTableService(jdbc), pricing,
+                new OrderNumbers(jdbc, java.time.Clock.fixed(java.time.Instant.parse("2026-12-21T04:00:00Z"), java.time.ZoneOffset.ofHours(8))),
+                new TableSessionService(jdbc));
         tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
     }
     CreateRequest request() {

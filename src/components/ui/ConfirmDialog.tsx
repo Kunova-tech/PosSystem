@@ -23,6 +23,7 @@ type ConfirmDialogProps = {
   busy?: boolean
   confirmDisabled?: boolean
   hideConfirm?: boolean
+  actionsAfterCancel?: ReactNode
   onConfirm: () => void | Promise<void>
   onCancel: () => void
 }
@@ -43,6 +44,7 @@ export function ConfirmDialog({
   busy = false,
   confirmDisabled = false,
   hideConfirm = false,
+  actionsAfterCancel,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -127,10 +129,11 @@ export function ConfirmDialog({
           {warning ? warningTitle ? <div className="ui-confirm-dialog__warning-panel"><IconAlertTriangle aria-hidden="true" /><div><strong>{warningTitle}</strong><div>{warning}</div></div></div> : <p className="ui-confirm-dialog__warning">{warning}</p> : null}
         </div>
         {error ? <p id={errorId} className="ui-confirm-dialog__error" role="alert">{error}</p> : null}
-        <div className={hideConfirm ? 'ui-confirm-dialog__actions ui-confirm-dialog__actions--single' : 'ui-confirm-dialog__actions'}>
+        <div className={hideConfirm && !actionsAfterCancel ? 'ui-confirm-dialog__actions ui-confirm-dialog__actions--single' : 'ui-confirm-dialog__actions'}>
           <Button ref={cancelRef} type="button" variant="secondary" onClick={()=>{if(!submittingRef.current&&!isBusy) onCancel()}} disabled={isBusy}>
             {cancelLabel||t('confirmation.cancel')}
           </Button>
+          {actionsAfterCancel}
           {!hideConfirm ? <Button type="button" variant={variant === 'info' ? 'primary' : 'danger'} onClick={()=>void confirm()} disabled={isBusy||confirmDisabled}>
             {isBusy ? busyLabel||t('confirmation.deleting') : confirmLabel||t('confirmation.delete')}
           </Button> : null}

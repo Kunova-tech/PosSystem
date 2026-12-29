@@ -24,9 +24,14 @@ public class OrderController {
     public ResponseEntity<List<Order>> list(@PathVariable String ownerType, @PathVariable Long ownerId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.list(catalog(ownerType, ownerId)));
     }
-    @GetMapping("/{id}")
+    // Keep reserved paths such as /live available to their own handler mappings.
+    @GetMapping("/{id:[0-9a-fA-F-]{36}}")
     public ResponseEntity<Order> find(@PathVariable String ownerType, @PathVariable Long ownerId, @PathVariable UUID id) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.find(catalog(ownerType, ownerId), id.toString()));
+    }
+    @GetMapping("/history")
+    public ResponseEntity<List<Order>> history(@PathVariable String ownerType, @PathVariable Long ownerId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.history(catalog(ownerType, ownerId)));
     }
     @GetMapping("/void-reasons")
     public ResponseEntity<List<String>> voidReasons(@PathVariable String ownerType, @PathVariable Long ownerId) {

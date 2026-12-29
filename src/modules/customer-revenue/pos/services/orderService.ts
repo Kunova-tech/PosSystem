@@ -13,6 +13,7 @@ export type SavedOrderUnit = {
   paymentStatus: 'UNPAID' | 'PAID' | 'VOIDED'; kitchenStatus: 'PENDING' | 'PREPARING' | 'READY' | 'SERVED'; version: number
   options: { classId: number; optionId: number; itemId: number | null; className: string; name: string; pricingMode: string; price: number }[]
   remark?: string
+  voidReason?: string | null
 }
 export type SavedOrder = { id: string; number: string; catalogId: number; originalTableId: number; note: string; createdAt: string; units: SavedOrderUnit[] }
 
@@ -24,6 +25,11 @@ function checked(order: SavedOrder, catalog: PosCatalogContext) {
 }
 export async function fetchOrders(catalog: PosCatalogContext, signal?: AbortSignal) {
   const orders = await apiRequest<SavedOrder[]>(posOwnerPath(catalog) + '/orders', { cache: 'no-store', signal })
+  if (!Array.isArray(orders)) throw new Error('Invalid saved orders.')
+  return orders.map(order => checked(order, catalog))
+}
+export async function fetchOrderHistory(catalog: PosCatalogContext, signal?: AbortSignal) {
+  const orders = await apiRequest<SavedOrder[]>(posOwnerPath(catalog) + '/orders/history', { cache: 'no-store', signal })
   if (!Array.isArray(orders)) throw new Error('Invalid saved orders.')
   return orders.map(order => checked(order, catalog))
 }

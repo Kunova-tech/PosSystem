@@ -21,10 +21,12 @@ public class OrderService {
     private final OrderPricing pricing;
     private final OrderNumbers numbers;
     private final TableSessionService sessions;
+    private final OrderUpdates updates;
     public OrderService(JdbcTemplate jdbc, DiningTableService tables, OrderPricing pricing, OrderNumbers numbers,
-                        TableSessionService sessions) {
+                        TableSessionService sessions, OrderUpdates updates) {
         this.jdbc = jdbc; this.tables = tables; this.pricing = pricing; this.numbers = numbers;
         this.sessions = sessions;
+        this.updates = updates;
     }
 
     @Transactional
@@ -54,6 +56,7 @@ public class OrderService {
             }
         }
         sessions.attachUnpaid(catalogId, request.tableId());
+        updates.changed(catalogId);
         return find(catalogId, orderId);
     }
 
@@ -101,6 +104,9 @@ public class OrderService {
     public List<Order> list(Long catalogId) { return load(catalogId, null); }
 
     @Transactional(readOnly = true)
+    public List<Order> history(Long catalogId) { return load(catalogId, null, true); }
+
+    @Transactional(readOnly = true)
     public Order find(Long catalogId, String orderId) {
         return load(catalogId, orderId).stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found."));
     }
@@ -126,6 +132,7 @@ public class OrderService {
                     catalogId, row.id().toString(), request.fromTableId(), request.toTableId());
         }
         sessions.reconcileAfterRemoval(catalogId, request.fromTableId());
+        updates.changed(catalogId);
         return list(catalogId);
     }
 
@@ -148,6 +155,7 @@ public class OrderService {
         lockCatalog(catalogId);
         voidPortion(catalogId, id, request);
         sessions.reconcileAfterRemoval(catalogId, request.tableId());
+        updates.changed(catalogId);
         return list(catalogId);
     }
 
@@ -174,6 +182,7 @@ public class OrderService {
         validateVoidReason(request.reason());
         for (var unit : request.units()) voidPortion(catalogId, unit.id().toString(), new VoidRequest(request.tableId(), unit.version(), request.reason()));
         sessions.reconcileAfterRemoval(catalogId, request.tableId());
+        updates.changed(catalogId);
         return list(catalogId);
     }
 
@@ -202,6 +211,7 @@ public class OrderService {
             for (var option : priced.options()) jdbc.update("INSERT INTO pos_order_unit_options (catalog_id, unit_id, class_id, option_id, option_item_id, class_name, option_name, pricing_mode, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", catalogId, unitId, option.classId(), option.optionId(), option.itemId(), option.className(), option.name(), option.pricingMode(), option.price());
         }
         sessions.attachUnpaid(catalogId, request.tableId());
+        updates.changed(catalogId);
         return list(catalogId);
     }
 
@@ -232,13 +242,16 @@ public class OrderService {
     private ResponseStatusException conflict(String message) { return new ResponseStatusException(HttpStatus.CONFLICT, message); }
 
     private List<Order> load(Long catalogId, String orderId) {
-        String clause = orderId == null ? " AND payment_status = 'UNPAID'" : " AND order_id = ?";
+        return load(catalogId, orderId, false);
+    }
+    private List<Order> load(Long catalogId, String orderId, boolean history) {
+        String clause = orderId == null ? (history ? "" : " AND payment_status = 'UNPAID'") : " AND order_id = ?";
         Object[] args = orderId == null ? new Object[] {catalogId} : new Object[] {catalogId, orderId};
         var options = new HashMap<String, List<OptionSnapshot>>();
         jdbc.query("""
                 SELECT o.* FROM pos_order_unit_options o JOIN pos_order_units u ON o.unit_id = u.id AND o.catalog_id = u.catalog_id
                 WHERE u.catalog_id = ?
-                """ + (orderId == null ? " AND u.payment_status = 'UNPAID'" : " AND u.order_id = ?") + " ORDER BY o.id",
+                """ + (orderId == null ? (history ? "" : " AND u.payment_status = 'UNPAID'") : " AND u.order_id = ?") + " ORDER BY o.id",
                 (org.springframework.jdbc.core.RowCallbackHandler) rs -> options.computeIfAbsent(rs.getString("unit_id"), ignored -> new ArrayList<>()).add(
                         new OptionSnapshot(rs.getLong("class_id"), rs.getLong("option_id"), rs.getObject("option_item_id", Long.class),
                                 rs.getString("class_name"), rs.getString("option_name"), rs.getString("pricing_mode"), rs.getBigDecimal("price"))), args);
@@ -256,6 +269,6 @@ public class OrderService {
         return new Unit(id, rs.getLong("unit_number"), rs.getString("order_id"), rs.getLong("item_id"), rs.getString("item_code"), rs.getString("item_name"),
                 rs.getBigDecimal("unit_price"), rs.getLong("table_id"), rs.getString("payment_status"), rs.getString("kitchen_status"),
                 rs.getInt("version"), List.copyOf(options.getOrDefault(id, List.of())), rs.getString("item_remark"),
-                fields == null ? null : OpenItemFields.valueOf(fields));
+                fields == null ? null : OpenItemFields.valueOf(fields), rs.getString("void_reason"));
     }
 }

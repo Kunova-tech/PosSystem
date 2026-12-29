@@ -13,7 +13,7 @@ function load(file, dependencies = {}) {
   const source = fs.readFileSync('src/modules/customer-revenue/pos/' + file, 'utf8')
   vm.runInNewContext(ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText, { exports, require: name => dependencies[name] || {}, AbortController, URLSearchParams, crypto: require('node:crypto') })
+  }).outputText, { exports, require: name => dependencies[name] || {}, AbortController, URLSearchParams, setTimeout, clearTimeout, crypto: require('node:crypto') })
   return exports
 }
 
@@ -23,7 +23,7 @@ test('failed submission preserves the draft and retry clears only the submitted 
   const root = createRoot({ nodeType: 1, tagName: 'DIV', addEventListener() {},
     ownerDocument: { nodeType: 9, addEventListener() {} } })
   t.after(async () => {
-    await act(() => root.unmount())
+    await act(async () => root.unmount())
     delete global.window
     delete global.IS_REACT_ACT_ENVIRONMENT
   })
@@ -35,6 +35,10 @@ test('failed submission preserves the draft and retry clears only the submitted 
   const controls = new Map()
   function jsx(type, props) {
     if (typeof type === 'function') return React.createElement(type, props)
+    if (type?.$$typeof === Symbol.for('react.memo')) {
+      if (props.dish) controls.set('pos.addDish', { disabled: props.disabled, onClick: () => props.onAdd(props.dish) })
+      return null
+    }
     if (props.onAdd) controls.set('dialog', props)
     if (props.id === 'waiter-table-select') controls.set('table', props)
     if (type === 'button') controls.set(props['aria-label'] || React.Children.toArray(props.children)[0], props)
@@ -49,7 +53,15 @@ test('failed submission preserves the draft and retry clears only the submitted 
     '@/stores/companyStore': { useCompanyStore: () => 'Test' },
     '@/services/httpClient': { ApiError: class extends Error {} },
     '../hooks/usePosCatalog': { usePosCatalog: () => ({ catalog }) },
-    '../hooks/useTablePositions': { useTablePositions: () => ({}) },
+    '../hooks/useLiveOrders': load('hooks/useLiveOrders.ts', {
+      react: React,
+      '../services/orderService': { fetchOrders: async () => [] },
+      '../services/orderLive': { subscribeOrderUpdates: () => () => {} },
+      '../services/posCatalogService': { posOwnerPath: () => '/api/companies/1' },
+    }),
+    '../hooks/useTablePositions': { useTablePositions: () => ({ viewport: { current: null } }) },
+    '../hooks/useTableBackground': { useTableBackground: () => ({}) },
+    '../hooks/useTableSize': { useTableSize: () => ({ percent: 100 }) },
     '../services/posCatalogService': { posOwnerKey: () => 'test' },
     '../services/posLayout': { usePosLayout: () => ({ rows: 2, columns: 2 }) },
     '../services/itemService': { fetchItems: async () => [item], isOpenItemPricingConflict: () => false },
@@ -66,13 +78,13 @@ test('failed submission preserves the draft and retry clears only the submitted 
       },
     },
   })
-  await act(() => root.render(React.createElement(MemoryRouter, { initialEntries: ['/?table=1'] },
+  await act(async () => root.render(React.createElement(MemoryRouter, { initialEntries: ['/?table=1'] },
     React.createElement(PosFeDemoPage))))
   async function run(key, handler = 'onClick', ...args) {
     const control = controls.get(key)
     assert.ok(control && !control.disabled, key)
     controls.clear()
-    await act(() => control[handler](...args))
+    await act(async () => control[handler](...args))
   }
   async function add(price) {
     await run('pos.addDish')

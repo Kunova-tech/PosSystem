@@ -1,0 +1,33 @@
+.app-shell .pos-orders .ui-data-table :is(th, td):first-child { text-align: left; }
+.app-shell .pos-orders .ui-data-table :is([data-column='table'], [data-column='portions']) { text-align: center; }
+.app-shell .pos-orders .ui-data-table [data-column='details'] { text-align: right; }
+.pos-orders__actions { display: flex; justify-content: flex-end; gap: .25rem; }
+.pos-void-details-dialog { width: min(100%, 38rem); }
+.pos-void-details__items { list-style: none; margin: 20px 0 0; padding: 0; }
+.pos-void-details__items li { padding: 16px 0; border-top: 1px solid var(--glass-edge); overflow-wrap: anywhere; }
+.pos-void-details__item-heading { display: flex; justify-content: space-between; gap: 16px; }
+.pos-void-details__items small { display: block; margin-top: 5px; color: var(--color-text-muted); }
+.pos-void-details__items p { margin: 8px 0 0; white-space: pre-wrap; }
+.pos-void-details__reason { display: grid; gap: 5px; max-width: 55%; min-width: 0; text-align: right; white-space: pre-wrap; }
+.pos-orders__void-reason { max-width: 260px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pos-orders__unit-number { display: block; color: var(--color-text-muted); }
+.pos-orders__void-badge { display: block; margin-top: 5px; padding: 3px 8px; border: 1px solid var(--glass-edge); border-radius: 6px; background: var(--glass-surface); color: var(--color-text-muted); font: inherit; font-size: 11px; cursor: pointer; }
+.pos-orders__void-badge:hover, .pos-orders__void-badge:focus-visible { color: var(--color-text); background: var(--glass-active); }
+
+/* Match Category's filter-bearing header height on both order views. */
+.app-shell .pos-orders .ui-data-table th { height: 46.0938px; box-sizing: border-box; }
+.app-shell .pos-orders .ui-data-table th:first-child { padding-left: var(--space-4); }
+
+/* Keep order views usable when the viewport is narrowed or shortened. */
+.app-shell .pos-orders { min-width: 0; }
+.app-shell .pos-orders .pos-categories__panel { min-width: 0; }
+.app-shell .pos-orders .pos-categories__table-wrap { min-height: 8rem; overflow: auto; }
+.app-shell .pos-orders .ui-data-table { min-width: 48rem; }
+.app-shell .pos-orders .pos-pagination { flex-shrink: 0; overflow-x: auto; }
+@media (max-height: 480px) {
+  .app-shell .pos-orders { overflow-y: auto; }
+  .app-shell .pos-orders .pos-categories__panel { flex-shrink: 0; min-height: 18rem; }
+}
+
+/* Reserve scrollbar width so row fitting does not toggle between two widths. */
+.app-shell .pos-orders .pos-categories__table-wrap { scrollbar-gutter: stable; }

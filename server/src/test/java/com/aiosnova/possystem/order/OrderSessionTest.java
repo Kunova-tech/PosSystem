@@ -28,7 +28,9 @@ class OrderSessionTest {
     private final DiningTableService tables = new DiningTableService(jdbc);
     private final OrderPricing pricing = mock(OrderPricing.class);
     private final OrderNumbers numbers = mock(OrderNumbers.class);
-    private final OrderService orders = new OrderService(jdbc, tables, pricing, numbers, new TableSessionService(jdbc));
+    private final OrderSocket socket = mock(OrderSocket.class);
+    private final OrderService orders = new OrderService(jdbc, tables, pricing, numbers,
+            new TableSessionService(jdbc), new OrderUpdates(socket));
     private final UnitRequest tea = new UnitRequest(7L, BigDecimal.TEN, List.of());
 
     private void setup(boolean withSessions) {
@@ -106,6 +108,7 @@ class OrderSessionTest {
         tx.executeWithoutResult(status -> orders.voidUnit(1L, first.units().getFirst().id(), new VoidRequest(10L, 0, "Mistake")));
         assertEquals(1, count("pos_table_sessions WHERE status='CLOSED' AND closed_at IS NOT NULL AND version=1"));
         assertEquals(first.id(), tx.execute(status -> orders.create(1L, request)).id());
+        verify(socket, times(5)).changed(1L);
         assertEquals(1, count("pos_table_sessions"));
         add(10);
         assertNotEquals(visit, session(10));
@@ -131,11 +134,13 @@ class OrderSessionTest {
         setup(true);
         var a = add(10).units().getFirst();
         var b = add(10).units().getFirst();
+        clearInvocations(socket);
         var stale = new UnitVersion(ref(b).id(), 99);
         assertThrows(ResponseStatusException.class, () -> tx.executeWithoutResult(status ->
                 orders.transfer(1L, new TransferRequest(10L, 11L, List.of(ref(a), stale)))));
         assertEquals(1, count("pos_table_sessions"));
         assertEquals(2, count("pos_order_units WHERE table_id=10 AND session_id=?", session(10)));
+        verifyNoInteractions(socket);
         assertEquals(0, count("pos_order_unit_transfers"));
         assertThrows(ResponseStatusException.class, () -> tx.executeWithoutResult(status ->
                 orders.transfer(1L, new TransferRequest(10L, 20L, List.of(ref(a))))));

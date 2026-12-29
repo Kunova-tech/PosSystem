@@ -16,7 +16,7 @@ export function useTablePagination<T>(items: T[], loading: boolean, resetKey: st
   useEffect(() => { setPage(current => Math.min(current, pageCount)) }, [pageCount])
   useEffect(() => { if (tableRef.current) tableRef.current.scrollTop = 0 }, [currentPage, effectivePageSize])
   useLayoutEffect(() => { measurement.current = { width: 0, height: 0 } }, [items])
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (loading || !items.length || pageSize !== 0) return
     const container = tableRef.current
     if (!container) return

@@ -793,7 +793,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
             {pendingImageCategoryId && formError && <span className="pos-photo-upload__error" role="alert">{t(formError)}</span>}
             {editingId && (removePhoto
               ? <Button variant="secondary" disabled={saving} onClick={() => { if (pendingImageCategoryId) { closeDialog(); return } setRemovePhoto(false); setFormError('') }}>{t('pos.undoImageRemoval')}</Button>
-              : <Button type="submit" form="pos-category-form" name="imageAction" value="remove" variant="secondary" disabled={saving || codeGeneration.generating}>{t('pos.removeImageAndSave')}</Button>)}
+              : <Button type="button" variant="secondary" disabled={saving} onClick={() => { setCategoryImage(null); setRemovePhoto(true); setFormError('') }}>{t('pos.removeImage')}</Button>)}
           </aside>
         </form>
         <footer className="pos-categories__dialog-actions">

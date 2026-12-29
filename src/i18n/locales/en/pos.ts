@@ -1,4 +1,20 @@
 export const pos: Record<string, string> = {
+  "pos.tableBackgroundUpload": "Upload background",
+  "pos.tableBackgroundRemove": "Remove background",
+  "pos.tableBackgroundUploading": "Uploading…",
+  "pos.tableBackgroundInvalid": "Choose a valid PNG, JPEG or WebP image up to 10 MB.",
+  "pos.backgroundCropTitle": "Crop table background",
+  "pos.backgroundCropHint": "Drag the photo or use arrow keys to reposition it. Zoom out to leave white space around the photo.",
+  "pos.backgroundCropScreen": "Image canvas · {{width}} × {{height}} (original proportions by default)",
+  "pos.backgroundCropWidth": "Width (px)",
+  "pos.backgroundCropHeight": "Height (px)",
+  "pos.backgroundCropPreview": "Background crop preview",
+  "pos.backgroundCropZoom": "Zoom",
+  "pos.backgroundCropReset": "Reset",
+  "pos.backgroundCropApply": "Apply background",
+  "pos.backgroundCropFailed": "Could not crop this image. Please choose another photo.",
+  "pos.tableBackgroundLoadFailed": "Could not load the background. Check your connection and the server S3 configuration, then retry.",
+  "pos.tableBackgroundSaveFailed": "Could not save or remove the background. Check the server S3 configuration and retry.",
   "pos.entryUsername": "Username",
   "pos.entryPassword": "Password",
   "pos.entryUsernameRequired": "Please enter your username.",
@@ -500,5 +516,7 @@ export const pos: Record<string, string> = {
   "pos.removePriceNumber": "Remove price {{number}}",
   "pos.permanentlyDeleteNameCodeFromThisCompanyThisCannotBeUndone": "Permanently delete {{name}} ({{code}}) from this catalog? This cannot be undone.",
   "pos.removeNameCodeFromTheCatalogItsRecordAndPricesWillBeKept": "Remove {{name}} ({{code}}) from the catalog? Its record and prices will be kept.",
-  "pos.expandPOSMenu": "Expand POS menu"
+  "pos.expandPOSMenu": "Expand POS menu",
+  "pos.tableDisplaySize": "Table size",
+  "pos.tableSizeSaveFailed": "Could not save the table size. Please retry."
 }

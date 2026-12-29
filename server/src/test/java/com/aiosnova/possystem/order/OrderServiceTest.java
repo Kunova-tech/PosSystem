@@ -36,6 +36,7 @@ class OrderServiceTest {
                 new ClassPathResource("db/migration/V16__add_sequential_order_numbers.sql"),
                 new ClassPathResource("db/migration/V17__add_daily_order_numbers.sql"),
                 new ClassPathResource("db/migration/V18__drop_order_request_snapshot.sql"),
+                new ClassPathResource("db/migration/V20__add_void_reason.sql"),
                 new ClassPathResource("db/migration/V21__add_item_remark.sql"),
                 new ClassPathResource("db/migration/V25__record_order_unit_open_item_fields.sql")).execute(ds);
         pricing = mock(OrderPricing.class);
@@ -43,7 +44,7 @@ class OrderServiceTest {
                 new OptionSnapshot(2L, 3L, null, "Ice", "Less ice", "INCLUDED", BigDecimal.ZERO))));
         service = new OrderService(jdbc, new DiningTableService(jdbc), pricing,
                 new OrderNumbers(jdbc, java.time.Clock.fixed(java.time.Instant.parse("2026-12-21T04:00:00Z"), java.time.ZoneOffset.ofHours(8))),
-                new TableSessionService(jdbc));
+                new TableSessionService(jdbc), mock(OrderUpdates.class));
         tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
     }
     CreateRequest request() {
@@ -94,7 +95,6 @@ class OrderServiceTest {
         assertEquals("No onion", transferred.getFirst().units().getFirst().remark());
     }
     @Test void wholeOrderVoidIsAtomicAndRequiresCompleteCurrentPortions() {
-        jdbc.execute("ALTER TABLE pos_order_units ADD COLUMN void_reason VARCHAR(500)");
         jdbc.execute("ALTER TABLE pos_order_units DROP CONSTRAINT chk_unit_payment");
         jdbc.execute("ALTER TABLE pos_order_units ADD CONSTRAINT chk_unit_payment CHECK (payment_status IN ('UNPAID', 'PAID', 'VOIDED'))");
         var saved = create(request());
@@ -111,7 +111,6 @@ class OrderServiceTest {
         assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM pos_order_units WHERE void_reason = 'Cancelled'", Integer.class));
     }
     @Test void voidPreservesSnapshotAndRemovesPortionFromUnpaidList() {
-        jdbc.execute("ALTER TABLE pos_order_units ADD COLUMN void_reason VARCHAR(500)");
         jdbc.execute("ALTER TABLE pos_order_units DROP CONSTRAINT chk_unit_payment");
         jdbc.execute("ALTER TABLE pos_order_units ADD CONSTRAINT chk_unit_payment CHECK (payment_status IN ('UNPAID', 'PAID', 'VOIDED'))");
         var saved = create(request());
@@ -125,6 +124,8 @@ class OrderServiceTest {
         assertEquals(2, result.getFirst().units().size());
         var stored = service.find(1L, saved.id()).units().getFirst();
         assertEquals("VOIDED", stored.paymentStatus());
+        assertEquals("Wrong item", stored.voidReason());
+        assertEquals("Wrong item", service.history(1L).getFirst().units().getFirst().voidReason());
         assertEquals(unit.options(), stored.options());
         assertEquals(unit.price(), stored.price());
         assertThrows(ResponseStatusException.class, () -> tx.execute(status -> service.voidUnit(1L, unit.id(), new VoidRequest(10L, unit.version(), "Wrong item"))));
@@ -143,6 +144,17 @@ class OrderServiceTest {
         assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM pos_order_unit_options", Integer.class));
         assertEquals(saved, service.find(1L, saved.id()));
         assertThrows(ResponseStatusException.class, () -> service.find(2L, saved.id()));
+    }
+    @Test void historyIncludesPaidOrdersAndKeepsCatalogsSeparate() {
+        var saved = create(request());
+        jdbc.update("UPDATE pos_order_units SET payment_status = 'PAID' WHERE order_id = ?", saved.id());
+        assertTrue(service.list(1L).isEmpty());
+        var history = service.history(1L);
+        assertEquals(1, history.size());
+        assertEquals(saved.id(), history.getFirst().id());
+        assertEquals(3, history.getFirst().units().size());
+        assertTrue(history.getFirst().units().stream().allMatch(unit -> unit.paymentStatus().equals("PAID")));
+        assertTrue(service.history(2L).isEmpty());
     }
     @Test void retryReturnsOriginalPortionIdsEvenWhenPricesHaveChanged() {
         var request = request();

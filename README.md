@@ -152,3 +152,12 @@ HTML entry. Production hosts must internally rewrite those paths to
 `/posfedemo.html`; see `deploy/nginx-api.conf.example` for Nginx configuration.
 The existing database POS APIs do not enforce account-to-company authorization;
 server authentication and permission checks are required before production use.
+
+### POS floor-plan backgrounds
+
+Floor-plan backgrounds use the existing catalog S3 storage configuration.
+Each active catalog stores its image at possystem/table-backgrounds/{catalogId}/image.
+The backend proxies image reads and writes, so the bucket can remain private.
+The first successful load migrates an existing browser background only if no cloud image exists; failed migrations retain the local copy.
+Configure POSSYSTEM_S3_BUCKET and POSSYSTEM_S3_REGION with the existing EC2 IAM role permissions for this prefix. Local custom endpoints follow the existing catalog image configuration.
+Deploy both frontend and backend to enable this feature. No database migration is required.

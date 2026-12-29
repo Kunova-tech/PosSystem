@@ -23,6 +23,17 @@ class OrderControllerTest {
         mvc.perform(get("/api/groups/1/orders")).andExpect(status().isOk());
         verify(orders).list(101L); verify(orders).list(202L);
     }
+    @Test void historyResolvesCompanyAndGroupCatalogsWithoutCaching() throws Exception {
+        var catalogs = mock(PosCatalogService.class);
+        var orders = mock(OrderService.class);
+        when(catalogs.findForCompany(1L)).thenReturn(new PosCatalog(101L, 1L, null));
+        when(catalogs.findForGroup(1L)).thenReturn(new PosCatalog(202L, null, 1L));
+        when(orders.history(anyLong())).thenReturn(List.of());
+        var mvc = MockMvcBuilders.standaloneSetup(new OrderController(catalogs, orders)).build();
+        mvc.perform(get("/api/companies/1/orders/history")).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+        mvc.perform(get("/api/groups/1/orders/history")).andExpect(status().isOk());
+        verify(orders).history(101L); verify(orders).history(202L);
+    }
     @Test void malformedOrdersAreRejectedBeforeTheyReachTheService() throws Exception {
         var catalogs = mock(PosCatalogService.class);
         var orders = mock(OrderService.class);

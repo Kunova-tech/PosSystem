@@ -2,6 +2,7 @@ package com.aiosnova.possystem.order;
 
 import static com.aiosnova.possystem.order.OrderModels.*;
 import com.aiosnova.possystem.table.DiningTableService;
+import com.aiosnova.possystem.table.TableSessionService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.*;
@@ -19,9 +20,13 @@ public class OrderService {
     private final DiningTableService tables;
     private final OrderPricing pricing;
     private final OrderNumbers numbers;
+    private final TableSessionService sessions;
     private final OrderUpdates updates;
-    public OrderService(JdbcTemplate jdbc, DiningTableService tables, OrderPricing pricing, OrderNumbers numbers, OrderUpdates updates) {
-        this.jdbc = jdbc; this.tables = tables; this.pricing = pricing; this.numbers = numbers; this.updates = updates;
+    public OrderService(JdbcTemplate jdbc, DiningTableService tables, OrderPricing pricing, OrderNumbers numbers,
+                        TableSessionService sessions, OrderUpdates updates) {
+        this.jdbc = jdbc; this.tables = tables; this.pricing = pricing; this.numbers = numbers;
+        this.sessions = sessions;
+        this.updates = updates;
     }
 
     @Transactional
@@ -50,6 +55,7 @@ public class OrderService {
                         catalogId, id, option.classId(), option.optionId(), option.itemId(), option.className(), option.name(), option.pricingMode(), option.price());
             }
         }
+        sessions.attachUnpaid(catalogId, request.tableId());
         updates.changed(catalogId);
         return find(catalogId, orderId);
     }
@@ -116,32 +122,54 @@ public class OrderService {
             var requestedIds = new HashSet<>(request.units().stream().map(row -> row.id().toString()).toList());
             if (!currentIds.equals(requestedIds)) throw conflict("The table order has changed. Review all portions before moving the table.");
         }
+        if (request.units().isEmpty()) throw conflict("Select at least one portion.");
+        String destination = sessions.attachUnpaid(catalogId, request.toTableId());
         for (var row : request.units()) {
             if (!unique.add(row.id())) throw conflict("A portion was selected twice.");
-            int changed = jdbc.update("""
-                    UPDATE pos_order_units SET table_id = ?, version = version + 1, updated_at = CURRENT_TIMESTAMP
-                    WHERE catalog_id = ? AND id = ? AND table_id = ? AND version = ? AND payment_status = 'UNPAID'
-                    """, request.toTableId(), catalogId, row.id().toString(), request.fromTableId(), row.version());
+            int changed = moveUnit(catalogId, request, row, destination);
             if (changed != 1) throw conflict("This portion has changed, moved, or been paid. Refresh the order.");
             jdbc.update("INSERT INTO pos_order_unit_transfers (catalog_id, unit_id, from_table_id, to_table_id) VALUES (?, ?, ?, ?)",
                     catalogId, row.id().toString(), request.fromTableId(), request.toTableId());
         }
+        sessions.reconcileAfterRemoval(catalogId, request.fromTableId());
         updates.changed(catalogId);
         return list(catalogId);
     }
 
+    private int moveUnit(Long catalogId, TransferRequest request, UnitVersion row, String destination) {
+        String where = """
+                 version = version + 1, updated_at = CURRENT_TIMESTAMP
+                 WHERE catalog_id = ? AND id = ? AND table_id = ? AND version = ? AND payment_status = 'UNPAID'
+                """;
+        if (destination == null) {
+            return jdbc.update("UPDATE pos_order_units SET table_id = ?," + where,
+                    request.toTableId(), catalogId, row.id().toString(), request.fromTableId(), row.version());
+        }
+        return jdbc.update("UPDATE pos_order_units SET table_id = ?, session_id = ?," + where,
+                request.toTableId(), destination, catalogId, row.id().toString(), request.fromTableId(), row.version());
+    }
+
     @Transactional
     public List<Order> voidUnit(Long catalogId, String id, VoidRequest request) {
-        if (request.reason() == null || request.reason().isBlank() || request.reason().length() > 500)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a void reason (maximum 500 characters).");
+        validateVoidReason(request.reason());
         lockCatalog(catalogId);
+        voidPortion(catalogId, id, request);
+        sessions.reconcileAfterRemoval(catalogId, request.tableId());
+        updates.changed(catalogId);
+        return list(catalogId);
+    }
+
+    private void validateVoidReason(String reason) {
+        if (reason == null || reason.isBlank() || reason.length() > 500)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a void reason (maximum 500 characters).");
+    }
+
+    private void voidPortion(Long catalogId, String id, VoidRequest request) {
         int changed = jdbc.update("""
                 UPDATE pos_order_units SET payment_status = 'VOIDED', void_reason = ?, version = version + 1, updated_at = CURRENT_TIMESTAMP
                 WHERE catalog_id = ? AND id = ? AND table_id = ? AND version = ? AND payment_status = 'UNPAID'
-                """, request.reason() == null ? "" : request.reason().strip(), catalogId, id, request.tableId(), request.version());
+                """, request.reason().strip(), catalogId, id, request.tableId(), request.version());
         if (changed != 1) throw conflict("This portion has changed, moved, been paid or voided. Refresh the order.");
-        updates.changed(catalogId);
-        return list(catalogId);
     }
 
     @Transactional
@@ -151,7 +179,10 @@ public class OrderService {
         var selected = request.units().stream().map(unit -> unit.id().toString()).toList();
         if (ids.isEmpty() || selected.size() != new HashSet<>(selected).size() || !ids.equals(new HashSet<>(selected)))
             throw conflict("The order has changed. Refresh before voiding the whole order.");
-        for (var unit : request.units()) voidUnit(catalogId, unit.id().toString(), new VoidRequest(request.tableId(), unit.version(), request.reason()));
+        validateVoidReason(request.reason());
+        for (var unit : request.units()) voidPortion(catalogId, unit.id().toString(), new VoidRequest(request.tableId(), unit.version(), request.reason()));
+        sessions.reconcileAfterRemoval(catalogId, request.tableId());
+        updates.changed(catalogId);
         return list(catalogId);
     }
 
@@ -179,6 +210,7 @@ public class OrderService {
             if (i > 0) insertUnit(catalogId, orderId, unitId, request.tableId(), priced, request.item());
             for (var option : priced.options()) jdbc.update("INSERT INTO pos_order_unit_options (catalog_id, unit_id, class_id, option_id, option_item_id, class_name, option_name, pricing_mode, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", catalogId, unitId, option.classId(), option.optionId(), option.itemId(), option.className(), option.name(), option.pricingMode(), option.price());
         }
+        sessions.attachUnpaid(catalogId, request.tableId());
         updates.changed(catalogId);
         return list(catalogId);
     }

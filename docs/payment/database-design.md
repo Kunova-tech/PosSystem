@@ -54,4 +54,8 @@ The receipt code is 13 characters. Reuse the locking pattern from [OrderNumbers]
 3. Do not infer historical visits from table ID alone. Reconcile legacy paid and voided units separately. Leave unresolved historical links nullable until a migration policy is approved.
 4. Verify totals, row counts, orphan checks and session uniqueness before enforcing constraints. Test rollback on a disposable copy. Preserve recorded payments during an application rollback.
 
-No SQL migration is included in this review.
+[V26](../../server/src/main/resources/db/migration/V26__create_pos_payments.sql) is the expansion step only. Flyway runs by default on database profile startup. Set `FLYWAY_ENABLED=false` for local runs until the migration is approved. V26 seeds existing catalogs only. Provision future catalogs when implementing method management. The optional cashier ID is an opaque string pending authentication integration.
+
+[TableSessionService](../../server/src/main/java/com/aiosnova/possystem/table/TableSessionService.java) detects the session column on first use and caches the result. Restart every backend instance after upgrading. Avoid mixed writers because a V25 transfer only changes table_id and cannot move a session-linked unit. Coordinate rollback before any session links are written.
+
+On V26, the first order write on a table associates outstanding unlinked units with the open session. A transfer changes table and session together. A void or transfer closes the source visit once no unpaid portions remain. Paid and voided history stays untouched. Read-only order loading does not create sessions. Future checkout must also resolve legacy unpaid units before settling them and reconcile the visit within the same transaction.

@@ -3,8 +3,8 @@ package com.aiosnova.possystem.payment;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 
@@ -22,7 +22,7 @@ public final class PaymentModels {
     }
 
     public record TableSession(String id, Long catalogId, Long tableId, SessionStatus status,
-                               LocalDateTime openedAt, LocalDateTime closedAt, int version) {
+                               Instant openedAt, Instant closedAt, int version) {
         public TableSession {
             Objects.requireNonNull(status);
             Objects.requireNonNull(openedAt);
@@ -34,7 +34,7 @@ public final class PaymentModels {
     }
 
     public record PaymentMethod(Long id, Long catalogId, String name, MethodType methodType,
-                                int displayOrder, boolean active, LocalDateTime createdAt, LocalDateTime updatedAt) {
+                                int displayOrder, boolean active, Instant createdAt, Instant updatedAt) {
         public PaymentMethod {
             Objects.requireNonNull(methodType);
             name = name.strip();
@@ -55,7 +55,7 @@ public final class PaymentModels {
 
     public record PaymentTender(Long id, Long catalogId, String paymentId, Long paymentMethodId,
                                 String methodName, MethodType methodType, BigDecimal appliedAmount,
-                                BigDecimal receivedAmount, int displayOrder, LocalDateTime createdAt) {
+                                BigDecimal receivedAmount, int displayOrder, Instant createdAt) {
         public PaymentTender {
             Objects.requireNonNull(methodType);
             appliedAmount = money(appliedAmount);
@@ -74,7 +74,7 @@ public final class PaymentModels {
     // A completed receipt contains every tender in display order, including repeated methods.
     public record Payment(String id, Long catalogId, String sessionId, String requestKey, String requestFingerprint,
                           String receiptNumber, BigDecimal totalAmount, String tableName, String merchantName,
-                          String cashierId, String cashierName, String zeroAmountReason, LocalDateTime paidAt,
+                          String cashierId, String cashierName, String zeroAmountReason, Instant paidAt,
                           List<PaymentTender> tenders) {
         public Payment {
             Objects.requireNonNull(id);

@@ -1,5 +1,6 @@
 package com.aiosnova.possystem.payment;
 
+import com.aiosnova.possystem.payment.PaymentModels.MethodType;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -14,15 +15,18 @@ public record PaymentRequest(
         @NotNull UUID requestKey,
         @NotNull UUID sessionId,
         @NotNull @Positive Long tableId,
-        @NotEmpty List<@NotNull @Valid Unit> units,
+        @NotEmpty @Size(max = 1000, message = "Select at most {max} portions per checkout.")
+        List<@NotNull @Valid Unit> units,
         @NotNull @DecimalMin("0.00") @Digits(integer = 14, fraction = 2) BigDecimal totalAmount,
-        @NotNull List<@NotNull @Valid Tender> tenders,
+        @NotNull @Size(max = 50, message = "Use at most {max} tenders per checkout.")
+        List<@NotNull @Valid Tender> tenders,
         @Size(max = 255) String zeroAmountReason) {
 
     public record Unit(@NotNull UUID id, @NotNull @Min(0) Integer version) {}
 
     public record Tender(
             @NotNull @Positive Long paymentMethodId,
+            @NotNull MethodType expectedMethodType,
             @NotNull @Positive @Digits(integer = 14, fraction = 2) BigDecimal appliedAmount,
             @NotNull @Positive @Digits(integer = 14, fraction = 2) BigDecimal receivedAmount) {}
 

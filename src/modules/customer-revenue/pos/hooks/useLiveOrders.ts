@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { subscribeOrderUpdates } from '../services/orderLive'
 import { fetchOrders, type SavedOrder } from '../services/orderService'
 import { posOwnerPath, type PosCatalogContext } from '../services/posCatalogService'
+import type { PaymentReceipt } from '../services/paymentSubmission'
 
 /** Keep saved orders current without reloading the menu or touching local drafts. */
-export function useLiveOrders(catalog: PosCatalogContext, reload: number) {
+export function useLiveOrders(catalog: PosCatalogContext, reload: number, loadOrders = fetchOrders) {
   const [orders, setOrders] = useState<SavedOrder[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const loaded = useRef(false)
+  const refreshSoon = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     let stopped = false
@@ -26,7 +28,7 @@ export function useLiveOrders(catalog: PosCatalogContext, reload: number) {
       controller?.abort()
       const request = new AbortController()
       controller = request
-      void fetchOrders(catalog, request.signal).then(rows => {
+      void loadOrders(catalog, request.signal).then(rows => {
         if (stopped || request.signal.aborted) return
         setOrders(rows)
         loaded.current = true
@@ -43,14 +45,27 @@ export function useLiveOrders(catalog: PosCatalogContext, reload: number) {
     if (!loaded.current) setLoading(true)
     setFailed(false)
     fetchLatest()
-    const stop = subscribeOrderUpdates(posOwnerPath(catalog) + '/orders/live', () => schedule(150), () => {})
+    refreshSoon.current = () => schedule(150)
+    const stop = subscribeOrderUpdates(posOwnerPath(catalog) + '/orders/live', refreshSoon.current, () => {})
     return () => {
       stopped = true
+      refreshSoon.current = null
       stop()
       controller?.abort()
       clearTimeout(refresh)
     }
-  }, [catalog, reload])
+  }, [catalog, reload, loadOrders])
 
-  return { orders, setOrders, loading, error: failed && !loaded.current }
+  function refreshAfterPayment(receipt: PaymentReceipt) {
+    // Invalidate any pre-commit response before applying the verified receipt.
+    refreshSoon.current?.()
+    const paid = new Set(receipt.units.map(unit => unit.id))
+    setOrders(current => current.flatMap(order => {
+      const units = order.units.filter(unit => !paid.has(unit.id))
+      if (units.length === order.units.length) return [order]
+      return units.length ? [{ ...order, units }] : []
+    }))
+  }
+
+  return { orders, setOrders, refreshAfterPayment, loading, error: failed && !loaded.current }
 }

@@ -18,10 +18,12 @@ import org.springframework.web.bind.annotation.*;
 public class PaymentMethodController {
     private final PosCatalogService catalogs;
     private final PaymentMethodService methods;
+    private final PaymentMethodReadService reads;
 
-    public PaymentMethodController(PosCatalogService catalogs, PaymentMethodService methods) {
+    public PaymentMethodController(PosCatalogService catalogs, PaymentMethodService methods, PaymentMethodReadService reads) {
         this.catalogs = catalogs;
         this.methods = methods;
+        this.reads = reads;
     }
 
     private Long catalog(String ownerType, Long ownerId) {
@@ -31,7 +33,9 @@ public class PaymentMethodController {
     @GetMapping
     public ResponseEntity<List<PaymentMethod>> list(@PathVariable String ownerType, @PathVariable Long ownerId,
                                                     @RequestParam(defaultValue = "false") boolean activeOnly) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(methods.list(catalog(ownerType, ownerId), activeOnly));
+        var rows = "companies".equals(ownerType) ? reads.listForCompany(ownerId, activeOnly)
+                : reads.listForGroup(ownerId, activeOnly);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(rows);
     }
 
     @GetMapping("/{id}")

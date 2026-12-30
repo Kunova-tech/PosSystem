@@ -6,7 +6,7 @@ const ts = require('typescript')
 const React = require('react')
 const { createRoot } = require('react-dom/client')
 
-async function setup(t) {
+async function setup(t, history = false) {
   global.window = { HTMLIFrameElement: class {} }
   global.IS_REACT_ACT_ENVIRONMENT = true
   const root = createRoot({ nodeType: 1, tagName: 'DIV', addEventListener() {}, ownerDocument: { nodeType: 9, addEventListener() {} } })
@@ -31,13 +31,15 @@ async function setup(t) {
     clearTimeout: id => timers.delete(id),
   })
   const catalog = { type: 'company', id: '7', catalogId: 3 }
-  function Harness() { state = exports.useLiveOrders(catalog, 0); return null }
+  const historyLoader = (catalog, signal) => new Promise((resolve, reject) => requests.push({ catalog, signal, resolve, reject, history: true }))
+  function Harness() { state = exports.useLiveOrders(catalog, 0, history ? historyLoader : undefined); return null }
   await React.act(async () => root.render(React.createElement(Harness)))
   async function unmount() { await React.act(async () => root.unmount()) }
   t.after(async () => { await unmount(); delete global.window; delete global.IS_REACT_ACT_ENVIRONMENT })
   return {
     requests, timers, path, state: () => state, stopped: () => stopped, unmount,
     change: () => change(),
+    paid: async (...ids) => React.act(async () => state.refreshAfterPayment({ units: ids.map(id => ({ id })) })),
     run: async delay => { await React.act(async () => {
       for (const [id, timer] of [...timers]) if (timer.delay === delay) { timers.delete(id); timer.callback() }
     }) },
@@ -45,6 +47,51 @@ async function setup(t) {
     reject: async index => { await React.act(async () => requests[index].reject(new Error('offline'))) },
   }
 }
+
+test('partial settlement leaves free portions and other tables intact, even after a stale response', async t => {
+  const live = await setup(t)
+  const free = { id: 'gift', tableId: 1, price: 0 }
+  const other = { id: 'other', tableId: 2, price: 7 }
+  const rows = [{ id: 'shared', units: [{ id: 'cash', tableId: 1, price: 3 }, free, other] }]
+  await live.resolve(0, rows)
+  live.change()
+  await live.run(150)
+  await live.paid('cash')
+  assert.equal(live.requests[1].signal.aborted, true)
+  await live.resolve(1, rows)
+  assert.deepEqual(live.state().orders[0].units, [free, other])
+  assert.equal(rows[0].units.length, 3)
+  assert.equal(live.stopped(), false)
+  live.change()
+  assert.equal(live.timers.size, 1)
+  await live.run(150)
+  await live.reject(2)
+  assert.deepEqual(live.state().orders[0].units, [free, other])
+  await live.run(5000)
+  await live.resolve(3, [{ id: 'shared', units: [other] }])
+  assert.deepEqual(live.state().orders[0].units, [other])
+})
+
+test('full settlement removes empty orders and a repeated receipt cannot clear a new visit', async t => {
+  const live = await setup(t)
+  await live.resolve(0, [{ id: 'first', units: [{ id: 'a' }] }, { id: 'second', units: [{ id: 'b' }] }])
+  await live.paid('a', 'b')
+  assert.equal(live.state().orders.length, 0)
+  await live.run(150)
+  await live.resolve(1, [{ id: 'next', units: [{ id: 'c' }] }])
+  await live.paid('a', 'b')
+  assert.equal(live.state().orders[0].id, 'next')
+})
+
+test('history refresh retains the paid row instead of replacing it with the unpaid list', async t => {
+  const live = await setup(t, true)
+  await live.resolve(0, [{ id: 'order', units: [{ id: 'a', paymentStatus: 'UNPAID' }] }])
+  live.change()
+  await live.run(150)
+  assert.equal(live.requests[1].history, true)
+  await live.resolve(1, [{ id: 'order', units: [{ id: 'a', paymentStatus: 'PAID' }] }])
+  assert.equal(live.state().orders[0].units[0].paymentStatus, 'PAID')
+})
 
 test('table orders subscribe to the owner, reconcile changes and coalesce notification bursts', async t => {
   const live = await setup(t)

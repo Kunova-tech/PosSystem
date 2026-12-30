@@ -4,12 +4,13 @@ import static com.aiosnova.possystem.payment.PaymentModels.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class PaymentModelsTest {
-    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 28, 12, 30);
+    private static final Instant NOW = Instant.parse("2026-12-28T12:30:00Z");
 
     private PaymentTender tender(MethodType type, String applied, String received, int position) {
         return new PaymentTender((long) position, 1L, "payment", type == MethodType.CASH ? 1L : 2L,
@@ -100,7 +101,8 @@ class PaymentModelsTest {
         assertEquals("Cash", method.name());
         assertThrows(IllegalArgumentException.class,
                 () -> new PaymentMethod(1L, 1L, " ", MethodType.CASH, 1, true, NOW, NOW));
-        new ReceiptDailySequence(1L, NOW.toLocalDate(), 9999);
-        assertThrows(IllegalArgumentException.class, () -> new ReceiptDailySequence(1L, NOW.toLocalDate(), 10000));
+        var day = LocalDate.of(2026, 12, 28);
+        new ReceiptDailySequence(1L, day, 9999);
+        assertThrows(IllegalArgumentException.class, () -> new ReceiptDailySequence(1L, day, 10000));
     }
 }

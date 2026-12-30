@@ -1,9 +1,12 @@
-import type { SavedOrder } from './orderService'
+import type { SavedOrder, SavedOrderUnit } from './orderService'
 
 export type OrderStatusFilter = 'all' | 'NON_VOIDED' | 'UNPAID' | 'PAID' | 'VOIDED'
 
-export function groupOrderUnits(units: SavedOrder['units']) {
-  const groups = new Map<string, { unit: SavedOrder['units'][number]; units: SavedOrder['units'] }>()
+type GroupableUnit = Pick<SavedOrderUnit, 'orderId' | 'itemId' | 'code' | 'name' | 'price' | 'remark' | 'options'>
+  & Partial<Pick<SavedOrderUnit, 'tableId' | 'paymentStatus' | 'kitchenStatus' | 'voidReason'>>
+
+export function groupOrderUnits<T extends GroupableUnit>(units: T[]) {
+  const groups = new Map<string, { unit: T; units: T[] }>()
   for (const unit of units) {
     const options = unit.options.map(option => [option.classId, option.optionId, option.itemId, option.className, option.name, option.pricingMode, option.price])
       .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))

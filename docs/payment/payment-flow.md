@@ -1,6 +1,6 @@
 # Proposed payment flow
 
-The backend would follow the existing Spring Boot controller, service and `JdbcTemplate` pattern. All steps below describe a proposed contract. The [prototype](prototype/payment-demo.html) simulates the outcomes locally.
+Phase 4A defines the request and fingerprint. The checkout endpoint and database transaction are still proposed. The [prototype](prototype/payment-demo.html) simulates the outcomes locally.
 
 ## 1. Open a table
 
@@ -18,6 +18,28 @@ Under C1 the cashier can add or remove draft tenders before final confirmation. 
 
 On confirmation freeze the table, session, selected units, expected total, ordered tender details and any zero-amount reason. Generate one request key per checkout intent. Keep the key and intent across retries. Derive cashier identity from trusted server context.
 
+Example [PaymentRequest](../../server/src/main/java/com/aiosnova/possystem/payment/PaymentRequest.java) for RM 18 with RM 10 by card and RM 10 received in cash, including RM 2 change. Method IDs are illustrative.
+
+```json
+{
+  "requestKey": "00000000-0000-4000-8000-000000000009",
+  "sessionId": "00000000-0000-4000-8000-000000000001",
+  "tableId": 10,
+  "units": [
+    {"id": "00000000-0000-4000-8000-000000000002", "version": 0},
+    {"id": "00000000-0000-4000-8000-000000000003", "version": 1}
+  ],
+  "totalAmount": 18.00,
+  "tenders": [
+    {"paymentMethodId": 1, "appliedAmount": 10.00, "receivedAmount": 10.00},
+    {"paymentMethodId": 2, "appliedAmount": 8.00, "receivedAmount": 10.00}
+  ],
+  "zeroAmountReason": null
+}
+```
+
+Validate the DTO before generating the fingerprint. A zero total requires an empty tender list and a nonblank reason. The server supplies the catalog and cashier (temporarily `demo` / `Demo User`). Only the last tender may give change and it must be cash. The settlement service must verify the actual method types and amounts. New unselected units do not invalidate a checkout. Recheck every selected unit and its version before a new settlement.
+
 ## 3. Save atomically
 
 Within one proposed Spring `@Transactional` service operation:
@@ -26,9 +48,9 @@ Within one proposed Spring `@Transactional` service operation:
 2. Look up the scoped request key **before** checking current session or unit status. A completed request with the same normalized payload returns its original receipt, including after the session has closed. Reject a different payload under the same key.
 3. Validate the open session, table ownership, unit IDs, versions, statuses and active methods. Sum stored prices with `BigDecimal`. Compare against the expected total and applied tenders.
 4. Allocate the receipt number and insert the payment and tender snapshots. Mark each selected unit PAID, attach payment_id, increment version and update updated_at. Condition updates on catalog, table, session, unit ID, version and UNPAID status. Require exactly one affected row per unit.
-5. Apply A1 if approved. Commit before showing success. A failed write rolls back all payment rows, unit updates, session changes and counter allocation.
+5. Close the visit if no unpaid units remain. Commit before showing success. A failed write rolls back all payment rows, unit updates, session changes and counter allocation.
 
-For a proposed request fingerprint, use a deterministic representation of the original intent. Sort units by ID, preserve tender order, normalize money to integer sen and include method IDs, amounts received and applied, session, table, acting identity and zero-amount reason. Exclude generated receipt numbers and timestamps.
+[PaymentRequestFingerprint](../../server/src/main/java/com/aiosnova/possystem/payment/PaymentRequestFingerprint.java) hashes a versioned UTF-8 representation (`payment-v1`, SHA-256). It includes catalog, session, table, expected total, cashier ID, trimmed zero-amount reason, units sorted by ID with versions and ordered tender method IDs with applied and received amounts. Money uses integer sen. The request key is a separate lookup key. Display names, receipt numbers and timestamps are excluded. Preserve the v1 encoding for retries of existing payments.
 
 ## 4. Handle uncertainty
 

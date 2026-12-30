@@ -81,6 +81,16 @@ public class DiningTableService {
                         && (!current.name().equals(name) || current.seats() != request.seats() || current.shape() != request.shape())) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Activate the table before editing its details.");
                 }
+                if ("INACTIVE".equals(request.status())) {
+                    // Use a locking read after acquiring the catalog lock to see newly committed orders.
+                    jdbc.queryForList("SELECT id FROM pos_catalogs WHERE id = ? FOR UPDATE", Long.class, catalogId);
+                    if (!jdbc.queryForList("""
+                            SELECT 1 FROM pos_order_units
+                            WHERE catalog_id = ? AND table_id = ? AND payment_status = 'UNPAID' LIMIT 1 FOR UPDATE
+                            """, Integer.class, catalogId, id).isEmpty()) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "Settle or move all unpaid portions before deactivating the table.");
+                    }
+                }
                 jdbc.update("UPDATE dining_tables SET name = ?, seats = ?, status = ?, shape = ? WHERE catalog_id = ? AND id = ?",
                         name, request.seats(), request.status(), request.shape().name(), catalogId, id);
             }

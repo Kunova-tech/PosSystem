@@ -1,6 +1,22 @@
 # POS payment design review
 
-**Status: draft for review.** This proposal covers manual checkout for dine-in orders. The repository baseline is Flyway V25. The payment tables, endpoints and concurrency guarantees described here are proposed work.
+**Phase 4A: payment request and fingerprint.** The [checkout request](payment-flow.md#2-build-a-checkout) and fingerprint are implemented as standalone Java types. The database profile supports table sessions and payment method configuration on V26. V25 keeps the existing order paths. Checkout endpoints and settlement remain future work. See the [rollout notes](database-design.md#compatibility-and-rollout) before starting the database profile.
+
+## Payment method API
+
+Use `/api/companies/{companyId}/payment-methods` or `/api/groups/{groupId}/payment-methods`. Catalog IDs come from the active owner. Like the existing development APIs, these routes do not authenticate staff. Keep them private until role checks are integrated.
+
+| Endpoint relative to the collection | Behavior |
+| --- | --- |
+| `GET` | List in display order. Add `?activeOnly=true` for checkout. |
+| `GET /{id}` | Fetch a method in this catalog. |
+| `POST` | Create with `{"name":"Touch 'n Go","methodType":"QR"}`. New methods start active at the end of the list. |
+| `PUT /{id}` | Update name and type using the same body. Status and order are preserved. |
+| `PUT /{id}/active` | Send `{"active":false}` to deactivate. One method must stay active. |
+| `PUT /order` | Send every ID exactly once, including inactive methods, e.g. `{"orderedIds":[3,1,2]}`. |
+| `DELETE /{id}` | Remove only an inactive method with no tender history. |
+
+Types are `CASH`, `CARD`, `QR` and `OTHER`. Names are unique after trimming and case normalization within the catalog. Invalid requests return 400, unavailable IDs return 404, and duplicates, stale membership or blocked changes return 409. MySQL missing-table errors return 503 on these routes. The offline demo remains independent of this API.
 
 ## Try the checkout
 
@@ -21,14 +37,14 @@ Download [payment-demo.html](prototype/payment-demo.html) using the GitHub file 
 | [Payment flow](payment-flow.md) | Checkout transaction, timeout recovery and simultaneous checkouts |
 | [Validation and test cases](validation-rules.md) | Expected outcomes and checks that require a real backend |
 
-## Decisions requested
+## Confirmed decisions
 
-| ID | Proposed starting point | Alternative |
+| ID | Selected behavior | Alternative considered |
 | --- | --- | --- |
 | A1 | Close the session when no unpaid portions remain | Require a cashier to close the table |
 | B1 | Move unpaid portions only, leaving receipts with the source session | Move the whole visit and its history |
 | C1 | Stage tenders locally and save one complete checkout | Persist each tender and resume unfinished payments across devices |
 
-All three decisions are **pending confirmation**. C1 needs particular attention if a cashier can receive money before the last tender is entered. A page reload would lose that draft.
+C1 needs particular attention if a cashier can receive money before the last tender is entered. A page reload would lose that draft.
 
 The prototype demonstrates interactions and simulated outcomes. It does not verify funds, access a payment terminal, authenticate a cashier or provide durable duplicate protection.

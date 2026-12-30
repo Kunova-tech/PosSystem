@@ -42,6 +42,7 @@ test('failed submission preserves the draft and retry clears only the submitted 
     if (props.onAdd) controls.set('dialog', props)
     if (props.id === 'waiter-table-select') controls.set('table', props)
     if (type === 'button') controls.set(props['aria-label'] || React.Children.toArray(props.children)[0], props)
+    if (type === 'button' && props['data-state']) controls.set('table-' + props['data-state'], props)
     if (type === 'li') controls.set('line', props)
     if (type === 'textarea' && props.maxLength === 500) controls.set('remark', props)
     return null
@@ -59,14 +60,15 @@ test('failed submission preserves the draft and retry clears only the submitted 
       '../services/orderLive': { subscribeOrderUpdates: () => () => {} },
       '../services/posCatalogService': { posOwnerPath: () => '/api/companies/1' },
     }),
-    '../hooks/useTablePositions': { useTablePositions: () => ({ viewport: { current: null } }) },
+    '../hooks/useTablePositions': { useTablePositions: () => ({ viewport: { current: null }, position: () => ({}) }) },
+    '../services/tableSeats': load('services/tableSeats.ts'),
     '../hooks/useTableBackground': { useTableBackground: () => ({}) },
     '../hooks/useTableSize': { useTableSize: () => ({ percent: 100 }) },
     '../services/posCatalogService': { posOwnerKey: () => 'test' },
     '../services/posLayout': { usePosLayout: () => ({ rows: 2, columns: 2 }) },
     '../services/itemService': { fetchItems: async () => [item], isOpenItemPricingConflict: () => false },
     '../services/categoryService': { fetchCategories: async () => [] },
-    '../services/tableService': { fetchTables: async () => [1, 2].map(id => ({ id, status: 'ACTIVE' })) },
+    '../services/tableService': { fetchTables: async () => [1, 2].map(id => ({ id, name: 'Table ' + id, seats: 4, status: 'ACTIVE' })) },
     '../services/categoryNavigation': load('services/categoryNavigation.ts'),
     '../services/orderLines': load('services/orderLines.ts'),
     '../services/orderService': {
@@ -91,21 +93,32 @@ test('failed submission preserves the draft and retry clears only the submitted 
     await run('dialog', 'onAdd', { name: 'Fish', price, basePrice: price, labels: [], selection: {} }, 1, 'Steamed')
   }
   await add(3800)
-  await run('table', 'onChange', '2')
+  // Direct switching prompts to move or discard the draft. Returning to the floor keeps it on table 1.
+  await run('pos.tables')
+  assert.ok(controls.has('table-draft'))
+  await run('pos.addDishes')
+  await run('table-open')
+  assert.equal(controls.get('table').value, '2')
+  assert.equal(controls.has('line'), false)
   await add(4500)
   await run('remark', 'onChange', { target: { value: 'No onion' } })
   await run('pos.saveAndSendOrder')
   assert.ok(controls.has('line'))
+  assert.equal(requests[0].tableId, 2)
+  assert.equal(requests[0].units.length, 1)
   assert.equal(requests[0].units[0].openItemPrice, 45)
   assert.equal(requests[0].units[0].remark, 'No onion')
-  await run('table', 'onChange', '1')
+  await act(async () => controls.get('table').onChange('1'))
+  assert.equal(controls.get('table').value, '2')
   await run('pos.retrySaveOrder')
+  assert.equal(requests.length, 2)
   assert.equal(requests[1], requests[0])
   assert.equal(requests[1].tableId, 2)
+  assert.equal(controls.has('line'), false)
+  await run('table', 'onChange', '1')
+  assert.equal(controls.get('table').value, '1')
   await run('pos.editOrderLine')
   assert.equal(controls.get('dialog').initialBasePrice, 3800)
   assert.equal(controls.get('dialog').initialRemark, 'Steamed')
   await run('dialog', 'onClose')
-  await run('table', 'onChange', '2')
-  assert.equal(controls.has('line'), false)
 })

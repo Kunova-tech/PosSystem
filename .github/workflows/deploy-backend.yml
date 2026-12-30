@@ -36,6 +36,21 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: server/pom.xml
+      - name: Audit Maven dependencies
+        working-directory: server
+        run: |
+          set -euo pipefail
+          bash mvnw -B -ntp org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom \
+            -DoutputFormat=json -DincludeTestScope=true
+
+          trivy_dir="$(mktemp -d)"
+          trap 'rm -rf "$trivy_dir"' EXIT
+          archive="$trivy_dir/trivy.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          printf '%s  %s\n' 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6' "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$trivy_dir" trivy
+          "$trivy_dir/trivy" sbom --scanners vuln --severity HIGH,CRITICAL --exit-code 1 target/bom.json
       - name: Test and package backend
         working-directory: server
         run: bash mvnw -B -ntp verify

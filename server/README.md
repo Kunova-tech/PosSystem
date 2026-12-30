@@ -290,3 +290,19 @@ API interruption is expected. Database rollback is outside this skeleton.
 The frontend and backend workflows are independent. A backend deployment does
 not roll back the frontend. Old JAR releases and upload files are retained and
 need periodic cleanup. Environment values live on EC2, not in GitHub artifacts.
+
+### Standalone POS company/group access
+
+POS uses an independent username/password identity system. One account can belong to multiple company/group catalogs. It does not connect to AIOS Nova accounts or OTP services. Usernames are globally unique and normalized to lowercase; passwords use BCrypt and are never returned. Updating with a blank password keeps the existing hash.
+
+Main owns V26__create_pos_payments.sql. The undeployed account migrations were consolidated into V27__create_pos_accounts_and_access.sql, which creates identities, catalog memberships, sessions and audit records directly, without terminal tables or roles. Use a fresh local database when switching from the previous local-only V26–V31 account migration chain; do not run Flyway repair to relabel those versions. Existing local databases were not modified.
+
+In Accounts, create and edit the shared account identity and its company/group access selections. The standalone /pos demo requires active access to the exact configured catalog, without role-based feature restrictions.
+
+/pos verifies the password and global account status, then opens VITE_POS_CATALOG_ID without a company picker. A configured catalog is required. Login, HTTP requests and WebSocket traffic require active membership for that exact catalog; roles do not restrict POS features. Sessions remain bound to that catalog; runtime requests and WebSocket traffic validate the active account and session. Writes require X-POS-CSRF. All logged-in active accounts can operate orders and edit table layouts and backgrounds. Logout revokes the eight-hour HttpOnly session; the UI checks session status every 15 seconds.
+
+Global account disable or password change revokes all sessions. Removing/pausing a membership revokes that catalog’s sessions while preserving the shared identity and other catalog access. Access changes are recorded without passwords or tokens. Per-company removal is not a global identity hard-delete.
+
+The existing /api/companies/*, /api/groups/* and /api/pos-catalogs/* management endpoints retain their private network/access boundary. The new runtime session layer does not replace production administrator authentication for those management routes. Order records are not yet stamped with account attribution.
+
+Proxy /api/pos-entry/* and /api/pos-runtime/*; enable WebSocket upgrades for the latter. Restart Vite if its proxy configuration changed. HTTPS uses Secure cookies.

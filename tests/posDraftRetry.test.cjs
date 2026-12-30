@@ -17,7 +17,7 @@ function load(file, dependencies = {}) {
   return exports
 }
 
-test('failed submission preserves the draft and retry clears only the submitted table', async t => {
+test('failed submission preserves the frozen draft, blocks table switching and retries the same request', async t => {
   global.window = { HTMLIFrameElement: class {} }
   global.IS_REACT_ACT_ENVIRONMENT = true
   const root = createRoot({ nodeType: 1, tagName: 'DIV', addEventListener() {},
@@ -53,6 +53,7 @@ test('failed submission preserves the draft and retry clears only the submitted 
     'react-i18next': { useTranslation: () => ({ t: key => key }) },
     '@/stores/companyStore': { useCompanyStore: () => 'Test' },
     '@/services/httpClient': { ApiError: class extends Error {} },
+    '../hooks/useTableLiveUpdates': { useTableLiveUpdates: () => {} },
     '../hooks/usePosCatalog': { usePosCatalog: () => ({ catalog }) },
     '../hooks/useLiveOrders': load('hooks/useLiveOrders.ts', {
       react: React,

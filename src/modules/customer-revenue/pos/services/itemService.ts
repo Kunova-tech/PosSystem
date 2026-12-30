@@ -168,7 +168,8 @@ export async function deleteItem(catalog: PosCatalogContext, itemId: string, sig
 }
 
 export function itemImagePath(catalog: PosCatalogContext, id: number): string {
-  return itemPath(catalog, String(id)) + '/image'
+  const path = itemPath(catalog, String(id)) + '/image'
+  return typeof window !== 'undefined' && /^\/pos(?:\/|$)/.test(window.location?.pathname ?? '') ? path.replace('/api/', '/api/pos-runtime/') : path
 }
 
 export async function saveItemImage(catalog: PosCatalogContext, id: number, file: File, signal: AbortSignal) {

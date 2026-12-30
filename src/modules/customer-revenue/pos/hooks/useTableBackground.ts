@@ -1,3 +1,4 @@
+import { useTableLiveUpdates } from './useTableLiveUpdates'
 import type { BackgroundAdjustment, BackgroundSource } from '../components/TableBackgroundCropDialog'
 import { useEffect, useState, type ChangeEvent } from 'react'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
@@ -20,6 +21,8 @@ export function useTableBackground(catalog: PosCatalogContext) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
   const [pending, setPending] = useState<BackgroundSource | null>(null)
+  const [revision, setRevision] = useState(0)
+  useTableLiveUpdates(catalog, () => { if (!busy) setRevision(value => value + 1) }, 'tables.background.changed', pending !== null)
   useEffect(() => {
     const controller = new AbortController()
     setBusy(true)
@@ -48,7 +51,7 @@ export function useTableBackground(catalog: PosCatalogContext) {
       }
     })()
     return () => controller.abort()
-  }, [key, catalog])
+  }, [key, catalog, revision])
   useEffect(() => () => { if (image.startsWith('blob:')) URL.revokeObjectURL(image) }, [image])
   function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]

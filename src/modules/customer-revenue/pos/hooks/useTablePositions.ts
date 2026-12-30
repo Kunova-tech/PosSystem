@@ -1,3 +1,5 @@
+import { subscribeOrderUpdates } from '../services/orderLive'
+import { posOwnerPath } from '../services/posCatalogService'
 import { useEffect, useRef, useState, type PointerEvent, type CSSProperties } from 'react'
 import type { PosCatalogContext } from '../services/posCatalogService'
 import { fetchTablePositions, saveTablePositions } from '../services/tableService'
@@ -5,7 +7,7 @@ import { fetchTablePositions, saveTablePositions } from '../services/tableServic
 import { fitFloorPlan, floorDragPoint, floorTileSize } from '../services/floorPlanGeometry'
 
 type Point = { x: number; y: number }
-export function useTablePositions(catalog: PosCatalogContext, count: number, aspect = 16 / 9, size = floorTileSize, preserveAspect = false) {
+export function useTablePositions(catalog: PosCatalogContext, count: number, aspect = 16 / 9, size = floorTileSize, preserveAspect = false, editing = false) {
   const area = useRef<HTMLDivElement>(null)
   const viewport = useRef<HTMLElement>(null)
   const [available, setAvailable] = useState({ width: 1, height: 1 })
@@ -17,6 +19,7 @@ export function useTablePositions(catalog: PosCatalogContext, count: number, asp
   const [revision, setRevision] = useState(0)
   const savingRef = useRef(false)
   useEffect(() => {
+    if (editing) return
     const controller = new AbortController()
     setLoading(true); setLoadFailed(false)
     fetchTablePositions(catalog, controller.signal).then(rows => {
@@ -28,7 +31,16 @@ export function useTablePositions(catalog: PosCatalogContext, count: number, asp
     }).catch(() => { if (!controller.signal.aborted) setLoadFailed(true) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [catalog, revision])
+  }, [catalog, revision, editing])
+  useEffect(() => {
+    if (editing) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = subscribeOrderUpdates(posOwnerPath(catalog) + '/orders/live', () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => setRevision(value => value + 1), 150)
+    }, () => {}, 'tables.layout.changed')
+    return () => { stop(); clearTimeout(timer) }
+  }, [catalog, editing])
   const drag = useRef<{ id: string; pointer: number; startX: number; startY: number; left: number; top: number; original: Record<string, Point> } | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   useEffect(() => {

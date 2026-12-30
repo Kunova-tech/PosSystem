@@ -442,7 +442,7 @@ export function Sidebar() {
     [location.pathname],
   )
   const activeModule = findModuleByPath(location.pathname)
-  const posModule = activeModule && ['customer-revenue.pos', 'customer-revenue.management', 'customer-revenue.order-management'].includes(activeModule.module.id) ? activeModule : null
+  const posModule = activeModule && ['customer-revenue.pos', 'customer-revenue.management', 'customer-revenue.order-management', 'customer-revenue.accounts'].includes(activeModule.module.id) ? activeModule : null
   const PosIcon = getModuleIcon('POS')
   const displayedSections = posModule ? [] : sections
   const level2Items = useMemo(

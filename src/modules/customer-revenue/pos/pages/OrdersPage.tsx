@@ -1,3 +1,5 @@
+import { DateRangeField } from '@/components/ui/DateRangeField'
+import { presetRange } from '@/components/ui/dateRange'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTable } from '@/components/ui/DataTable'
@@ -46,6 +48,7 @@ function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voide
     b.createdAt.localeCompare(a.createdAt) || b.number.localeCompare(a.number)), [history.orders])
   const loaded = useRef(false)
   const [query, setQuery] = useState('')
+  const [dateRange, setDateRange] = useState(() => presetRange('today', new Date(), 'Asia/Kuala_Lumpur'))
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('NON_VOIDED')
   const [selection, setSelected] = useState<SavedOrder | null>(null)
   const selected = useMemo(() => {
@@ -92,13 +95,16 @@ function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voide
     const entries = voided
       ? orders.flatMap(order => order.units.filter(unit => unit.paymentStatus === 'VOIDED').map(unit => ({ ...order, units: [unit] })))
       : filterOrderHistory(orders, statusFilter)
-    return entries.filter(order => `${order.number} ${tableNames(order)} ${order.note} ${orderStatus(order)} ${voidReasons(order)} ${order.units.map(unit => unit.name).join(' ')}`.toLowerCase().includes(term))
-  }, [orders, voided, statusFilter, term, tables, i18n.language])
-  const pages = useTablePagination(visible, loading, query + ':' + statusFilter)
+    return entries.filter(order => {
+      const day = order.createdAt.slice(0, 10)
+      return (!dateRange.from || day >= dateRange.from) && (!dateRange.to || day <= dateRange.to)
+    }).filter(order => `${order.number} ${tableNames(order)} ${order.note} ${orderStatus(order)} ${voidReasons(order)} ${order.units.map(unit => unit.name).join(' ')}`.toLowerCase().includes(term))
+  }, [orders, voided, statusFilter, term, tables, i18n.language, dateRange.from, dateRange.to])
+  const pages = useTablePagination(visible, loading, query + ':' + statusFilter + ':' + dateRange.from + ':' + dateRange.to)
   const date = (value: string) => new Date(value).toLocaleString(i18n.resolvedLanguage)
   return <main className="pos-categories pos-orders">
     <TablePanel className="pos-categories__panel" inert={!!selected}>
-      <TableToolbar search={<SearchField aria-label={label('Search orders', '搜索订单')} placeholder={label('Order number, table or item…', '搜索订单号、桌台或菜品…')} value={query} onChange={event => setQuery(event.target.value)} />} />
+      <TableToolbar actions={<div className="pos-orders__date-filter"><label htmlFor="pos-order-date-range">{label('Date range', '日期范围')}</label><DateRangeField id="pos-order-date-range" label={label('Order date', '下单日期')} timeZone="Asia/Kuala_Lumpur" value={dateRange} onChange={setDateRange} /></div>} search={<SearchField aria-label={label('Search orders', '搜索订单')} placeholder={label('Order number, table or item…', '搜索订单号、桌台或菜品…')} value={query} onChange={event => setQuery(event.target.value)} />} />
       {loading ? <PosDirectoryState message={label('Loading orders…', '正在加载订单…')} />
         : failed ? <PosDirectoryState message={label('Could not load orders.', '无法加载订单。')} error onRetry={() => setRevision(value => value + 1)} />
         : <DataTable scrollRef={pages.tableRef} className="pos-categories__table-wrap" tableClassName="pos-categories__table" ariaLabel={voided ? label('Voided Items', '已作废菜品') : label('Orders', '订单')} afterTable={!visible.length && <div className="pos-categories__empty">{label('No orders found.', '暂无符合条件的订单。')}</div>}><thead><tr>

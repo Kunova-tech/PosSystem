@@ -565,7 +565,7 @@
 }
 
 .waiter-tables__plan { position: relative; display: grid; place-items: center; width: 136px; height: 136px; margin: 10px 0; }
-.waiter-tables__desk { display: grid; place-items: center; width: 100px; height: 100px; box-sizing: border-box; padding: 10px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: 14px; background: #ecebff; color: #292450; }
+.waiter-tables__desk { display: grid; place-items: center; width: 100px; height: 100px; box-sizing: border-box; padding: 10px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: 14px; background: #e1e1e1; color: #292450; }
 .waiter-tables__plan[data-shape='round'] .waiter-tables__desk { border-radius: 50%; }
 .waiter-tables__desk strong { font-size: 17px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .waiter-tables__draft { margin-top: 8px; color: var(--accent-ink); font-size: 12px; }

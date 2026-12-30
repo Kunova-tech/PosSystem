@@ -39,4 +39,3 @@
 .ui-date-field__day:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 1px; }
 .ui-date-field__footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--color-border); }
 .ui-date-field__footer .ui-button { min-height: 2rem; padding: .25rem .75rem; font-size: var(--text-xs); }
-

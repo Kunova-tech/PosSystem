@@ -1,6 +1,6 @@
 export type OrderLiveState = 'connecting' | 'connected' | 'reconnecting'
 
-export function subscribeOrderUpdates(path: string, onChange: () => void, onState: (state: OrderLiveState) => void) {
+export function subscribeOrderUpdates(path: string, onChange: () => void, onState: (state: OrderLiveState) => void, eventName = 'orders.changed') {
   let stopped = false
   let socket: WebSocket | null = null
   let retry: ReturnType<typeof setTimeout> | undefined
@@ -41,7 +41,7 @@ export function subscribeOrderUpdates(path: string, onChange: () => void, onStat
     current.onmessage = event => {
       if (stopped || socket !== current) return
       lastMessage = Date.now()
-      if (event.data === 'orders.changed') onChange()
+      if (event.data === eventName) onChange()
     }
     current.onerror = () => current.close()
     current.onclose = () => { if (socket === current) reconnect() }

@@ -82,6 +82,7 @@ export function AppRouter() {
             <Route path="/" element={<Navigate to="/customer-revenue/pos/categories" replace />} />
             <Route path="/mfa/setup" element={<MfaSetupPage />} />
             <Route path="/overview/dashboard/executive-dashboard" element={<ModulePlaceholderPage />} />
+            <Route path="/customer-revenue/accounts/account" element={<ModulePlaceholderPage />} />
             <Route path="/customer-revenue/floor-management/tables" element={<Navigate to="/customer-revenue/management/tables" replace />} />
             <Route element={<PosCatalogRoute />}>
               <Route path="/customer-revenue/pos/categories" element={<CategoriesPage />} />

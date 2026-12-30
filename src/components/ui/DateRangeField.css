@@ -51,7 +51,9 @@
 .ui-date-range__selection > div { display:flex; flex-direction:column; gap:var(--space-1); }
 .ui-date-range__selection strong { color:var(--color-text); font-weight:500; }
 .ui-date-calendar__dropdowns { display:flex; align-items:center; justify-content:center; gap:var(--space-2); min-width:0; }
-.ui-date-calendar__dropdowns select { min-width:0; max-width:100%; height:2rem; padding:0 var(--space-2); border:1px solid var(--glass-edge); border-radius:var(--radius-md); background:var(--glass-hover); color:var(--color-text); font:inherit; font-size:var(--text-sm); cursor:pointer; }
+.ui-date-calendar__dropdowns :is(select, .ui-date-calendar__year-trigger) { min-width:0; max-width:100%; height:2rem; min-height:2rem; padding:0 var(--space-2); border:1px solid var(--glass-edge); border-radius:var(--radius-md); background:var(--glass-hover); color:var(--color-text); font:inherit; font-size:var(--text-sm); cursor:pointer; }
+.ui-date-calendar__year-trigger { gap: var(--space-1); white-space: nowrap; }
+.ui-date-calendar__year-trigger svg { width: .75rem; height: .75rem; }
 
 .ui-date-range__footer > .ui-button:first-child { margin-right:auto; }
 
@@ -77,3 +79,22 @@
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
   .ui-date-range__popup, .ui-date-range__pointer { background:var(--color-bg-elevated); }
 }
+
+/* Match the AIOS Nova date-range reference proportions. */
+.ui-date-range__presets .ui-button { min-height: 2.5rem; }
+.ui-date-range__body { min-height: 24.375rem; }
+.ui-date-range__main { display: flex; flex-direction: column; }
+.ui-date-range__selection { margin-top: auto; padding-top: .75rem; padding-bottom: .75rem; }
+.ui-date-range__footer { padding: .5rem; }
+.ui-date-range__footer .ui-button--primary { background: var(--color-brand); color: var(--color-on-brand, white); border-color: var(--color-brand); }
+
+/* Isolate the reference calendar from POS's glass button defaults. */
+.ui-date-range__popup .ui-button--ghost { background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.ui-date-range__popup .ui-button--ghost:hover:not(:disabled) { background: var(--glass-hover); border-color: transparent; box-shadow: none; }
+.ui-date-range__presets { gap: 0; }
+.ui-date-range__presets .ui-button { height: 2.5rem; min-height: 2.5rem; padding: .5rem; box-sizing: border-box; line-height: 1.5; border-radius: var(--radius-sm); }
+.ui-date-range__presets .ui-button[aria-pressed='true'] { background: var(--glass-active); color: var(--glass-active-ink); }
+.ui-date-range__calendars .ui-date-field__header > .ui-button { padding: 0; height: 1.5rem; min-height: 1.5rem; }
+.ui-date-range__popup .ui-date-calendar__year-trigger { border: 1px solid var(--glass-edge); background: var(--glass-hover); border-radius: var(--radius-md); box-shadow: none; }
+.ui-date-range__footer .ui-button { box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.ui-date-range__footer .ui-button--primary:hover:not(:disabled) { background: var(--color-brand); border-color: var(--color-brand); }

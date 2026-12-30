@@ -1,3 +1,4 @@
+import { useTableLiveUpdates } from '../hooks/useTableLiveUpdates'
 import { GlassFormDialog } from '@/components/ui/GlassFormDialog'
 import { Button } from '@/components/ui/Button'
 import { ApiError } from '@/services/httpClient'
@@ -122,9 +123,19 @@ function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?:
   const [page, setPage] = useState(0)
   const [tables, setTables] = useState<DiningTable[]>([])
   const [editingPositions, setEditingPositions] = useState(false)
+  const [tableRevision, setTableRevision] = useState(0)
+  useTableLiveUpdates(catalog, () => setTableRevision(value => value + 1))
+  useEffect(() => {
+    const controller = new AbortController()
+    let retry: ReturnType<typeof setTimeout> | undefined
+    fetchTables(catalog, controller.signal).then(rows => {
+      if (!controller.signal.aborted) setTables(rows.filter(row => row.status === 'ACTIVE'))
+    }).catch(() => { if (!controller.signal.aborted) retry = setTimeout(() => setTableRevision(value => value + 1), 5000) })
+    return () => { controller.abort(); clearTimeout(retry) }
+  }, [catalog, tableRevision])
   const tableBackground = useTableBackground(catalog)
   const tableSize = useTableSize(catalog)
-  const floor = useTablePositions(catalog, tables.length, tableBackground.aspect, 164 * tableSize.percent / 100, !!tableBackground.image)
+  const floor = useTablePositions(catalog, tables.length, tableBackground.aspect, 164 * tableSize.percent / 100, !!tableBackground.image, editingPositions)
   const tableViewport = floor.viewport
   useEffect(() => {
     const element = tableViewport.current

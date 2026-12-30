@@ -17,6 +17,9 @@ import java.sql.Statement;
 public class DiningTableService {
     public record DiningTable(Long id, String name, int seats, String status, TableShape shape) {}
     private final JdbcTemplate jdbc;
+    private com.aiosnova.possystem.order.OrderSocket layoutSocket;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setLayoutSocket(com.aiosnova.possystem.order.OrderSocket socket) { this.layoutSocket = socket; }
     public DiningTableService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
     public record Position(@NotNull @Positive Long id, @NotNull @DecimalMin("0") @DecimalMax("1") Double x,
                            @NotNull @DecimalMin("0") @DecimalMax("10000") Double y) {}
@@ -37,6 +40,12 @@ public class DiningTableService {
         }
         jdbc.update("UPDATE dining_tables SET layout_x = NULL, layout_y = NULL WHERE catalog_id = ?", catalogId);
         for (var position : positions) jdbc.update("UPDATE dining_tables SET layout_x = ?, layout_y = ? WHERE catalog_id = ? AND id = ?", position.x(), position.y(), catalogId, position.id());
+        if (layoutSocket != null && org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override public void afterCommit() { layoutSocket.layoutChanged(catalogId); }
+                });
+        }
         return positions(catalogId);
     }
 
@@ -78,12 +87,23 @@ public class DiningTableService {
         } catch (DuplicateKeyException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Table name is already in use.");
         }
+        notifyTables(catalogId);
         return find(catalogId, id);
     }
+    @Transactional
     public void delete(Long catalogId, Long id) {
         if (jdbc.update("DELETE FROM dining_tables WHERE catalog_id = ? AND id = ? AND status = 'INACTIVE'", catalogId, id) == 0) {
             find(catalogId, id);
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only inactive tables can be deleted.");
+        }
+        notifyTables(catalogId);
+    }
+    private void notifyTables(Long catalogId) {
+        if (layoutSocket != null && org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override public void afterCommit() { layoutSocket.tablesChanged(catalogId); }
+                });
         }
     }
 }

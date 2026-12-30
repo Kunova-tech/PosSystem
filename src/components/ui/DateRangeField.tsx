@@ -65,7 +65,7 @@ export function DateRangeField({ id, label, value, onChange, onApply, timeZone }
   }
   useLayoutEffect(() => {
     if (!open) return
-    const boundary = trigger.current?.closest('.activity-filter-panel')
+    const boundary = trigger.current?.closest('dialog, .activity-filter-panel')
     function place() {
       const anchor = trigger.current?.getBoundingClientRect()
       const panel = popup.current
@@ -132,6 +132,6 @@ export function DateRangeField({ id, label, value, onChange, onApply, timeZone }
       </div>
       <footer className="ui-date-range__footer"><Button variant="ghost" onClick={() => { setPending({ from: '', to: '' }); setAnchor(null); setActive('from'); setHovered(null); setHoveredPreset(undefined); setPreset(null) }}>{t('dateField.clear')}</Button><Button variant="secondary" onClick={() => close(true)}>{t('dateRange.cancel')}</Button><Button disabled={!valid} onClick={() => { onChange(pending); onApply?.(pending); close(true) }}>{t('dateField.apply')}</Button></footer>
       </div>
-    </div>, document.body)}
+    </div>, trigger.current?.closest('dialog') ?? document.body)}
   </div>
 }

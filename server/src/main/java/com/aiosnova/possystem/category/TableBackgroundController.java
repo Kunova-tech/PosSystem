@@ -16,6 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
 class TableBackgroundController {
     private final PosCatalogService catalogs;
     private final CategoryImageStorage images;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.aiosnova.possystem.order.OrderSocket socket;
 
     TableBackgroundController(PosCatalogService catalogs, CategoryImageStorage images) {
         this.catalogs = catalogs;
@@ -32,6 +34,7 @@ class TableBackgroundController {
         String key = key(catalogId, original);
         byte[] bytes = request.getInputStream().readNBytes(CategoryImageStorage.MAX_BYTES + 1);
         images.save(key, bytes);
+        if (!original && socket != null) socket.backgroundChanged(catalogId);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
@@ -53,6 +56,7 @@ class TableBackgroundController {
     ResponseEntity<Void> remove(@PathVariable Long catalogId) {
         images.delete(key(catalogId, false));
         images.delete(key(catalogId, true));
+        if (socket != null) socket.backgroundChanged(catalogId);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 }

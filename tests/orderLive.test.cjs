@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const vm = require('node:vm')
 const ts = require('typescript')
 
-function setup() {
+function setup(eventName = 'orders.changed') {
   const timers = new Map(), listeners = new Map(), sockets = []
   let next = 0, now = 0, changes = 0
   const states = []
@@ -30,7 +30,7 @@ function setup() {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/modules/customer-revenue/pos/services/orderLive.ts', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText, context)
-  const stop = context.exports.subscribeOrderUpdates('/api/companies/1/orders/live', () => changes++, state => states.push(state))
+  const stop = context.exports.subscribeOrderUpdates('/api/companies/1/orders/live', () => changes++, state => states.push(state), eventName)
   function run(delay) {
     for (const [id, timer] of [...timers]) if (timer.delay === delay) {
       if (!timer.interval) timers.delete(id)
@@ -87,5 +87,16 @@ test('an incomplete handshake times out and retries', () => {
   assert.equal(live.states.at(-1), 'reconnecting')
   live.run(1000)
   assert.equal(live.sockets.length, 2)
+  live.stop()
+})
+
+test('layout subscribers refresh on layout events without reacting to order events', () => {
+  const live = setup('tables.layout.changed')
+  live.sockets[0].open()
+  assert.equal(live.changes(), 1)
+  live.sockets[0].message('orders.changed')
+  assert.equal(live.changes(), 1)
+  live.sockets[0].message('tables.layout.changed')
+  assert.equal(live.changes(), 2)
   live.stop()
 })

@@ -1,3 +1,4 @@
+import { AccountsPage } from '@/modules/customer-revenue/pos/pages/AccountsPage'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { lazyPage } from './lazyPage'
@@ -84,6 +85,7 @@ export function AppRouter() {
             <Route path="/overview/dashboard/executive-dashboard" element={<ModulePlaceholderPage />} />
             <Route path="/customer-revenue/floor-management/tables" element={<Navigate to="/customer-revenue/management/tables" replace />} />
             <Route element={<PosCatalogRoute />}>
+              <Route path="/customer-revenue/accounts/account" element={<AccountsPage />} />
               <Route path="/customer-revenue/pos/categories" element={<CategoriesPage />} />
               <Route path="/customer-revenue/pos/orders" element={<OrdersPage />} />
               <Route path="/customer-revenue/pos/voided-items" element={<OrdersPage voided />} />

@@ -83,7 +83,9 @@ async function tryRefresh(): Promise<boolean> {
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  await ensureMocking()
+  // Standalone POS uses its own real session API; restarting the mock adapter
+  // must not replace its fetch boundary after an idle period.
+  if (!(typeof window !== 'undefined' && /^\/pos(?:\/|$)/.test(window.location?.pathname ?? ''))) await ensureMocking()
   options.signal?.throwIfAborted()
   const { method = 'GET', body, auth = false, csrf = false, skipRefresh = false, cache, signal } = options
   const headers = new Headers()

@@ -11,6 +11,10 @@ import org.springframework.web.server.ResponseStatusException;
 /** Runtime credentials for the standalone POS demo entry. */
 @RestController
 public class PosEntryController {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.aiosnova.possystem.account.PosAccountService accounts;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.aiosnova.possystem.account.PosSessionService sessions;
     private final String username;
     private final String password;
     private final String catalogId;
@@ -24,11 +28,61 @@ public class PosEntryController {
         this.catalogId = catalogId;
     }
 
-    public record LoginRequest(String username, String password) {}
-    public record LoginResponse(long catalogId) {}
+    public record LoginRequest(String username, String password, Long catalogId) {
+        public LoginRequest(String username, String password) { this(username, password, null); }
+    }
+    public record LoginResponse(Long catalogId, Long companyId, Long groupId, java.util.List<com.aiosnova.possystem.account.PosAccountService.Owner> companies, Long accountId, String name) {
+        public LoginResponse(long catalogId) { this(catalogId, null, null, null, null, null); }
+    }
 
     @PostMapping("/api/pos-entry/login")
-    public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
+    public ResponseEntity<LoginResponse> loginHttp(@RequestBody LoginRequest request, jakarta.servlet.http.HttpServletRequest http) {
+        String origin = http.getHeader("Origin");
+        if (origin != null) {
+            try {
+                var uri = java.net.URI.create(origin);
+                String host = http.getHeader("X-Forwarded-Host");
+                if (host == null) host = http.getHeader("Host");
+                boolean sameHost = uri.getAuthority().equals(host);
+                boolean development = ("localhost".equals(uri.getHost()) || "127.0.0.1".equals(uri.getHost())) && uri.getPort() == 5175 && ("localhost".equals(http.getServerName()) || "127.0.0.1".equals(http.getServerName()));
+                if (!sameHost && !development) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            } catch (IllegalArgumentException failure) { throw new ResponseStatusException(HttpStatus.FORBIDDEN); }
+        }
+        var response = login(request);
+        if (sessions != null && accounts != null && response.getBody().catalogId() != null) {
+            var result = response.getBody();
+            return ResponseEntity.ok().headers(sessions.issue(result.accountId(), result.catalogId(), http)).cacheControl(org.springframework.http.CacheControl.noStore()).body(result);
+        }
+        return response;
+    }
+    public record SessionResponse(Long accountId, Long catalogId, String name, String ownerName) {}
+
+    @org.springframework.web.bind.annotation.GetMapping("/api/pos-entry/session")
+    public ResponseEntity<SessionResponse> session(jakarta.servlet.http.HttpServletRequest http) {
+        if (sessions == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        var actor = sessions.authenticate(http, false);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(new SessionResponse(actor.accountId(), actor.catalogId(), actor.name(), accounts.ownerName(actor.catalogId())));
+    }
+    @PostMapping("/api/pos-entry/logout")
+    public ResponseEntity<Void> logout(jakarta.servlet.http.HttpServletRequest http) {
+        if (sessions == null) return ResponseEntity.noContent().build();
+        return ResponseEntity.noContent().headers(sessions.logout(http)).build();
+    }
+    public ResponseEntity<LoginResponse> login(LoginRequest request) {
+        if (accounts != null) {
+            Long selectedCatalog = null;
+            if (!catalogId.isBlank()) {
+                try {
+                    selectedCatalog = Long.parseLong(catalogId.trim());
+                    if (selectedCatalog <= 0 || selectedCatalog > 9007199254740991L) throw new NumberFormatException();
+                } catch (NumberFormatException failure) {
+                    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+                }
+            }
+            var access = accounts.authenticateRuntime(request.username(), request.password(), selectedCatalog);
+            return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(new LoginResponse(access.catalogId(), access.companyId(), access.groupId(), access.companies(), access.accountId(), access.name()));
+        }
         long id;
         try {
             id = Long.parseLong(catalogId.trim());

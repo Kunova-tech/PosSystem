@@ -31,3 +31,6 @@
 
 /* Reserve scrollbar width so row fitting does not toggle between two widths. */
 .app-shell .pos-orders .pos-categories__table-wrap { scrollbar-gutter: stable; }
+
+.pos-orders__date-filter { display: grid; gap: .4rem; width: 18.5rem; max-width: 100%; }
+.pos-orders__date-filter > label { font-size: .65rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-muted); }

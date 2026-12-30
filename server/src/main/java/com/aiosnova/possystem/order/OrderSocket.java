@@ -29,9 +29,26 @@ public class OrderSocket extends TextWebSocketHandler {
             if (catalogId.equals(client.catalogId())) send(id, "orders.changed");
         });
     }
+    public void tablesChanged(Long catalogId) {
+        clients.forEach((id, client) -> {
+            if (catalogId.equals(client.catalogId())) send(id, "tables.changed");
+        });
+    }
+    public void backgroundChanged(Long catalogId) {
+        clients.forEach((id, client) -> {
+            if (catalogId.equals(client.catalogId())) send(id, "tables.background.changed");
+        });
+    }
+    public void layoutChanged(Long catalogId) {
+        clients.forEach((id, client) -> {
+            if (catalogId.equals(client.catalogId())) send(id, "tables.layout.changed");
+        });
+    }
     private void send(String id, String message) {
         var client = clients.get(id);
         if (client == null) return;
+        var guard = client.session().getAttributes().get("posSessionGuard");
+        if (guard instanceof java.util.function.BooleanSupplier permitted && !permitted.getAsBoolean()) { close(id); return; }
         try {
             if (client.session().isOpen()) client.session().sendMessage(new TextMessage(message));
             else close(id);

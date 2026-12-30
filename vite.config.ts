@@ -37,6 +37,9 @@ export default defineConfig({
   port: 5175,
   strictPort: true,
   proxy: {
+    '/api/pos-runtime': {
+      target: 'http://localhost:8080', changeOrigin: true, ws: true,
+    },
     '/api/pos-entry': {
       target: 'http://localhost:8080',
       changeOrigin: true,

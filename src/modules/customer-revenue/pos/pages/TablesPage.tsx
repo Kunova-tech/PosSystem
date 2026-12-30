@@ -1,4 +1,3 @@
-import { useTableLiveUpdates } from '../hooks/useTableLiveUpdates'
 import { ColumnFilter } from '@/components/ui/ColumnFilter'
 import { PosDirectoryState } from '../components/PosDirectoryState'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -45,7 +44,6 @@ function TableDirectory({ catalog }: { catalog: PosCatalogContext }) {
   const [viewing, setViewing] = useState<DiningTable | null>(null)
   const [deleting, setDeleting] = useState<DiningTable | null>(null)
   const [busy, setBusy] = useState(false)
-  useTableLiveUpdates(catalog, () => setReload(value => value + 1), 'tables.changed', open || busy || deleting !== null)
   const statusWriteBusy = useRef(false)
   const [updatingId, setUpdatingId] = useState<number | null>(null)
   const [statusError, setStatusError] = useState('')

@@ -33,7 +33,10 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit
+
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=high
 
       - name: Test frontend regressions
         run: npm test

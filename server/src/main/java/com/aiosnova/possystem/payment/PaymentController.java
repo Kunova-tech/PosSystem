@@ -1,0 +1,71 @@
+package com.aiosnova.possystem.payment;
+
+import com.aiosnova.possystem.catalog.PosCatalogService;
+import com.aiosnova.possystem.payment.PaymentResponses.Checkout;
+import com.aiosnova.possystem.payment.PaymentResponses.Receipt;
+import jakarta.validation.Valid;
+import java.util.UUID;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.BadSqlGrammarException;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@Profile("database")
+@RequestMapping("/api/{ownerType:companies|groups}/{ownerId}/payments")
+public class PaymentController {
+    private final PosCatalogService catalogs;
+    private final PaymentService payments;
+
+    public PaymentController(PosCatalogService catalogs, PaymentService payments) {
+        this.catalogs = catalogs;
+        this.payments = payments;
+    }
+
+    private Long catalog(String ownerType, Long ownerId) {
+        return ("companies".equals(ownerType) ? catalogs.findForCompany(ownerId) : catalogs.findForGroup(ownerId)).id();
+    }
+
+    @PostMapping("/checkout/{tableId}")
+    public ResponseEntity<Checkout> checkout(@PathVariable String ownerType, @PathVariable Long ownerId,
+                                             @PathVariable Long tableId) {
+        return noStore(payments.checkout(ownerType, ownerId, tableId));
+    }
+
+    @PostMapping
+    public ResponseEntity<Receipt> settle(@PathVariable String ownerType, @PathVariable Long ownerId,
+                                          @Valid @RequestBody PaymentRequest request) {
+        return noStore(payments.settle(catalog(ownerType, ownerId), request));
+    }
+
+    @GetMapping("/by-request/{key}")
+    public ResponseEntity<Receipt> byRequest(@PathVariable String ownerType, @PathVariable Long ownerId,
+                                             @PathVariable UUID key) {
+        return noStore(payments.byRequest(catalog(ownerType, ownerId), key));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<Receipt> byId(@PathVariable String ownerType, @PathVariable Long ownerId,
+                                        @PathVariable UUID id) {
+        return noStore(payments.byId(catalog(ownerType, ownerId), id));
+    }
+
+    private static <T> ResponseEntity<T> noStore(T body) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+    }
+
+    // A lookup may race an in-flight payment. Never cache a temporary 404.
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<?> problem(ResponseStatusException error) {
+        return ResponseEntity.status(error.getStatusCode()).cacheControl(CacheControl.noStore()).body(error.getBody());
+    }
+
+    @ExceptionHandler(BadSqlGrammarException.class)
+    public ResponseEntity<Void> unavailableSchema(BadSqlGrammarException error) {
+        if (!"42S02".equals(error.getSQLException().getSQLState())) throw error;
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).cacheControl(CacheControl.noStore()).build();
+    }
+}

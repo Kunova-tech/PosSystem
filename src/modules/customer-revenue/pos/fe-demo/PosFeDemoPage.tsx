@@ -21,6 +21,9 @@ import { fetchTables, type DiningTable } from '../services/tableService'
 import { fetchCategories } from '../services/categoryService'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import { SavedOrdersDialog } from '../components/SavedOrdersDialog'
+import { CheckoutDialog } from '../components/CheckoutDialog'
+import { PaymentSubmissionDialog } from '../components/PaymentSubmissionDialog'
+import { pendingPayment, type PaymentIntent } from '../services/paymentSubmission'
 import { TableTransferDialog } from '../components/TableTransferDialog'
 import { ItemCustomizationDialog } from '../components/ItemCustomizationDialog'
 import { CategoryBrowser } from '../components/CategoryBrowser'
@@ -36,6 +39,19 @@ import './PosFeDemoPage.css'
 type Dish = { id: string; basePrice?: number; name: string; category: string; price: number; description: string; photo: string | undefined; source: ItemResponse; customization?: string; remark?: string; selection?: ModifierSelection }
 type DishId = Dish['id']
 type TableOrder = { draft: OrderDraft<Dish> }
+type TableAction = 'add' | 'transfer' | 'checkout'
+type PaymentReview = { intent: PaymentIntent; revision: string | null }
+
+function recoverPayment(catalog: PosCatalogContext): PaymentReview | null {
+  try {
+    const intent = pendingPayment(catalog)
+    return intent ? { intent, revision: null } : null
+  } catch {
+    // Submission also checks storage and blocks writes if recovery is unavailable.
+    return null
+  }
+}
+const tableActionLabels = { add: 'pos.addDishes', transfer: 'pos.transferPortions', checkout: 'pos.checkout' } as const
 
 const emptyOrder: TableOrder = { draft: { quantities: {}, configured: {}, note: '' } }
 const money = (cents: number) => `RM ${(cents / 100).toFixed(2)}`
@@ -116,7 +132,14 @@ function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogCo
   const [transferTable, setTransferTable] = useState<{ source: DiningTable; wholeTable: boolean } | null>(null)
   const [selectedTableId, setSelectedTableId] = useState('')
   const lastTableTap = useRef<{ id: number; time: number } | null>(null)
-  const [pendingTableAction, setPendingTableAction] = useState<'add' | 'transfer' | null>(null)
+  const [pendingTableAction, setPendingTableAction] = useState<TableAction | null>(null)
+  const [checkoutTable, setCheckoutTable] = useState<(DiningTable & { expectedSession?: string }) | null>(null)
+  const [review, setReview] = useState(() => recoverPayment(catalog))
+  function startCheckout(source: DiningTable, expectedSession?: string) {
+    const pending = recoverPayment(catalog)
+    if (pending) setReview(pending)
+    else setCheckoutTable({ ...source, expectedSession })
+  }
   const [tableSearch] = useState('')
   const [orderOpen, setOrderOpen] = useState(true)
   const [savedOrdersOpen, setSavedOrdersOpen] = useState(false)
@@ -160,7 +183,7 @@ function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogCo
   const [menuLoading, setLoading] = useState(true)
   const [menuError, setError] = useState(false)
   const [reload, setReload] = useState(0)
-  const { orders: savedOrders, setOrders: setSavedOrders, loading: ordersLoading, error: ordersError } = useLiveOrders(catalog, reload)
+  const { orders: savedOrders, setOrders: setSavedOrders, refreshAfterPayment, loading: ordersLoading, error: ordersError } = useLiveOrders(catalog, reload)
   const loading = menuLoading || ordersLoading
   const error = menuError || ordersError
   useEffect(() => {
@@ -211,14 +234,20 @@ function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogCo
       return next
     }, { replace: true })
   }
-  function runTableAction(action: 'add' | 'transfer', source: DiningTable) {
-    if (loading || error || (action === 'transfer' && (orderLocked || tables.length < 2))) return
+  function runTableAction(action: TableAction, source: DiningTable) {
+    if (loading || error || (action !== 'add' && orderLocked) || (action === 'transfer' && tables.length < 2)) return
     setPendingTableAction(null)
+    if (action === 'checkout') {
+      lastTableTap.current = null
+      setSelectedTableId(String(source.id))
+      startCheckout(source)
+      return
+    }
     setSelectedTableId('')
     if (action === 'add') chooseTable(String(source.id))
     else setTransferTable({ source, wholeTable: false })
   }
-  function requestTableAction(action: 'add' | 'transfer') {
+  function requestTableAction(action: TableAction) {
     if (editingPositions) return
     if (selectedTable) runTableAction(action, selectedTable)
     else setPendingTableAction(current => current === action ? null : action)
@@ -228,8 +257,16 @@ function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogCo
   const [search, setSearch] = useState('')
   const [orders, setOrders] = useState<Partial<Record<string, TableOrder>>>({})
   const [announcement, setAnnouncement] = useState('')
-  const tableSavedOrders = useMemo(() => savedOrders.map(saved => ({ ...saved, units: saved.units.filter(unit => String(unit.tableId) === table) })).filter(saved => saved.units.length > 0), [savedOrders, table])
-  const occupiedTables = useMemo(() => new Set(savedOrders.flatMap(saved => saved.units.map(unit => unit.tableId))), [savedOrders])
+  const unpaidOrders = useMemo(() => savedOrders.map(saved => ({
+    ...saved, units: saved.units.filter(unit => unit.paymentStatus === 'UNPAID'),
+  })).filter(saved => saved.units.length), [savedOrders])
+  const tableSavedOrders = useMemo(() => unpaidOrders.map(saved => ({ ...saved, units: saved.units.filter(unit => String(unit.tableId) === table) })).filter(saved => saved.units.length > 0), [unpaidOrders, table])
+  const occupiedTables = useMemo(() => new Set(unpaidOrders.flatMap(saved => saved.units.map(unit => unit.tableId))), [unpaidOrders])
+  function tableState(id: number) {
+    if (occupiedTables.has(id)) return 'ordered'
+    const quantities = orders[String(id)]?.draft.quantities ?? {}
+    return Object.values(quantities).some(quantity => (quantity ?? 0) > 0) ? 'draft' : 'open'
+  }
   function resolveDraftSwitch(carry: boolean) {
     const destination = draftDestination
     if (!destination || orderLocked) return
@@ -266,12 +303,12 @@ function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogCo
     return [...lines.values()]
   }, [menu, quantities, configured])
   const selectedDish = draftDishes.find(dish => dish.id === selectedLine)
-  useEffect(() => { setSelectedLine(null); setQuantityDialogOpen(false) }, [table])
+  useEffect(() => { setSelectedLine(null); setQuantityDialogOpen(false); setCheckoutTable(null) }, [table])
   const count = draftDishes.reduce((sum, dish) => sum + (order.draft.quantities[dish.id] ?? 0), 0)
   const total = draftDishes.reduce((sum, dish) => sum + dish.price * (order.draft.quantities[dish.id] ?? 0), 0)
   const orderedQuantities = new Map<number, number>()
   for (const dish of draftDishes) orderedQuantities.set(dish.source.id, (orderedQuantities.get(dish.source.id) ?? 0) + (quantities[dish.id] ?? 0))
-  const unpaidUnits = useMemo(() => tableSavedOrders.flatMap(saved => saved.units).filter(unit => unit.paymentStatus === 'UNPAID'), [tableSavedOrders])
+  const unpaidUnits = useMemo(() => tableSavedOrders.flatMap(saved => saved.units), [tableSavedOrders])
   const unpaidTotal = useMemo(() => unpaidUnits.reduce((sum, unit) => sum + Math.round(unit.price * 100), 0), [unpaidUnits])
   const query = search.trim().toLowerCase()
 
@@ -364,8 +401,31 @@ function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogCo
     } finally { savingRef.current = false; setSavingOrder(false) }
   }
 
+  const orderingTable = tables.find(row => String(row.id) === table)
+  const paidTable = tables.find(row => row.id === review?.intent.request.tableId)
+  // Refresh the snapshot only when this table's saved portions change.
+  const trackedTableId = review?.intent.request.tableId ?? checkoutTable?.id
+  const checkoutVersions = trackedTableId ? unpaidOrders.flatMap(saved => saved.units
+    .filter(unit => unit.tableId === trackedTableId)
+    .map(unit => unit.id + ':' + unit.version)).sort().join(',') : ''
+  const checkoutDialog = <>
+    {checkoutTable && <CheckoutDialog catalog={catalog} table={checkoutTable}
+      key={checkoutTable.id} revision={checkoutVersions} reviewing={!!review} expectedSession={checkoutTable.expectedSession}
+      onReview={intent => setReview(recoverPayment(catalog) ?? { intent, revision: checkoutVersions })}
+      hasDraft={Object.values(orders[String(checkoutTable.id)]?.draft.quantities ?? {}).some(quantity => (quantity ?? 0) > 0)}
+      onClose={() => setCheckoutTable(null)} />}
+    {review && <PaymentSubmissionDialog catalog={catalog} intent={review.intent}
+      recovered={review.revision === null} stale={review.revision !== checkoutVersions}
+      onBack={() => setReview(null)} onClose={() => { setReview(null); setCheckoutTable(null) }}
+      revision={checkoutVersions}
+      onPaid={receipt => { setCheckoutTable(null); refreshAfterPayment(receipt) }}
+      onTables={() => { setReview(null); setSelectedTableId(''); switchTable('') }}
+      onContinue={paidTable ? () => { setReview(null); startCheckout(paidTable, review.intent.request.sessionId) } : undefined} />}
+  </>
+
   if (!table) return (
     <div className="waiter-demo waiter-demo--tables" data-background={Boolean(tableBackground.image)}>
+      {checkoutDialog}
       {transferTable && <TableTransferDialog catalog={catalog} source={transferTable.source} tables={tables} wholeTable={transferTable.wholeTable} onOrdersChange={setSavedOrders} onClose={() => setTransferTable(null)} />}
       <header className="waiter-demo__header">
         <div className="waiter-demo__identity">{back}<div><strong>{restaurantName || '—'}</strong><span>{t('pos.chooseTable', { defaultValue: 'Select a table' })}</span></div></div>
@@ -387,9 +447,7 @@ function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogCo
           : <div className="waiter-tables__canvas-frame" style={{ width: floor.width * floor.scale, height: floor.height * floor.scale }}>
             <div ref={floor.area} className="waiter-tables__grid waiter-tables__floor" data-editing={editingPositions} style={{ ...tableBackground.style, width: floor.width, height: floor.height, transform: `scale(${floor.scale})` }}>
             {tables.filter(row => row.name.toLowerCase().includes(tableSearch.trim().toLowerCase())).map(row => {
-              const ticket = orders[String(row.id)]
-              const portions = Object.values(ticket?.draft.quantities ?? {}).reduce<number>((sum, n) => sum + (n ?? 0), 0)
-              const state = occupiedTables.has(row.id) ? 'ordered' : portions ? 'draft' : 'open'
+              const state = tableState(row.id)
               const index = tables.findIndex(table => table.id === row.id)
               return <div className="waiter-tables__tile" key={row.id} style={floor.position(String(row.id), index)}
                 onPointerDown={event => { if (editingPositions && !floor.saving) floor.start(event, String(row.id)) }}
@@ -431,7 +489,7 @@ function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogCo
         {!loading && !error && !tables.some(row => row.name.toLowerCase().includes(tableSearch.trim().toLowerCase())) && <p className="waiter-tables__empty">{t('pos.noTablesFound', { defaultValue: 'No tables found.' })}</p>}
       </main>
       <footer className="waiter-tables__actions" aria-label={t('pos.tableOperations')}>
-        <p role="status">{pendingTableAction ? t('pos.selectTableForPendingAction', { action: t(pendingTableAction === 'add' ? 'pos.addDishes' : 'pos.transferPortions') }) : selectedTable ? t('pos.selectedTableName', { name: selectedTable.name }) : t('pos.tableActionHint')}</p>
+        <p role="status">{pendingTableAction ? t('pos.selectTableForPendingAction', { action: t(tableActionLabels[pendingTableAction]) }) : selectedTable ? t('pos.selectedTableName', { name: selectedTable.name }) : t('pos.tableActionHint')}</p>
         <div className="waiter-tables__action-buttons">
           <button type="button" disabled={editingPositions || loading || error || !tables.length}
             aria-pressed={pendingTableAction === 'add'} onClick={() => requestTableAction('add')}>
@@ -448,6 +506,11 @@ function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogCo
           {editingPositions && <button type="button" disabled={floor.saving} onClick={() => { floor.reset(); setEditingPositions(false) }}>{t('pos.cancel')}</button>}
           {editingPositions && <button type="button" disabled={floor.saving} onClick={floor.reset}>{t('pos.resetTableLayout')}</button>}
           {editingPositions && <TableBackgroundControls background={tableBackground} />}
+          {!editingPositions && <button type="button" className="waiter-tables__payment" aria-haspopup="dialog"
+            disabled={orderLocked || loading || error || !tables.length}
+            aria-pressed={pendingTableAction === 'checkout'} onClick={() => requestTableAction('checkout')}>
+            {t('pos.checkout')}
+          </button>}
         </div>
       </footer>
     </div>
@@ -523,9 +586,7 @@ function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogCo
                 onChange={chooseTable}
                 options={tables.length ? tables.map(row => {
                   const number = String(row.id)
-                  const tableOrder = orders[number]
-                  const hasDraft = Boolean(tableOrder && Object.keys(tableOrder.draft.quantities).length > 0)
-                  const status = t('pos.tableState.' + (hasDraft ? 'draft' : occupiedTables.has(row.id) ? 'ordered' : 'open'))
+                  const status = t('pos.tableState.' + tableState(row.id))
                   return { value: number, label: row.name + ' · ' + status }
                 }) : [{ value: '', label: t('pos.noActiveTables') }]}
               />
@@ -606,15 +667,20 @@ function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogCo
               if (source) setTransferTable({ source, wholeTable: true })
             }}>{t('pos.transferWholeTable')}</button>
           <span className="waiter-tables__action-divider" aria-hidden="true" />
-          {/* No backend yet: keep these visible but disabled until billing is implemented. */}
           <button type="button" disabled title={t('pos.featureUnavailable')}>{t('pos.separateBill')}</button>
           <button type="button" disabled title={t('pos.featureUnavailable')}>{t('pos.discountBill')}</button>
           <button type="button" disabled title={t('pos.featureUnavailable')}>{t('pos.printBill')}</button>
           <button type="button" disabled={loading || error || !unpaidUnits.length} aria-controls="waiter-saved-orders"
             onClick={() => { setSavedOrdersOpen(true); setOrderOpen(true) }}>{t('pos.voidPortion')}</button>
-          <button type="button" className="waiter-tables__payment" disabled title={t('pos.featureUnavailable')}>{t('pos.payment')}<small>{money(unpaidTotal)}</small></button>
+          <button type="button" className="waiter-tables__payment" aria-haspopup="dialog"
+            disabled={!orderingTable || orderLocked || loading || error || !unpaidUnits.length}
+            title={!unpaidUnits.length ? t('pos.checkoutEmpty') : undefined}
+            onClick={() => orderingTable && startCheckout(orderingTable)}>
+            {t('pos.checkout')}<small>{money(unpaidTotal)}</small>
+          </button>
         </div>
       </footer>
+      {checkoutDialog}
     </div>
   )
 }

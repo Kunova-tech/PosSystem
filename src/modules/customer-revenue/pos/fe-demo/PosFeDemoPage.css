@@ -653,6 +653,8 @@
 .waiter-tables__action-divider { width: 1px; margin-block: 4px; background: var(--line); }
 .waiter-tables__action-buttons .waiter-tables__payment { min-width: 160px; margin-inline-start: auto; padding-block: 4px; background: var(--accent-fill); color: var(--color-on-brand, #fff); font-weight: 700; line-height: 1.25; }
 .waiter-tables__payment small { display: block; font-weight: 500; }
+.waiter-demo--ordering .waiter-tables__action-buttons .waiter-tables__payment:disabled { display: block; cursor: default; background: var(--surface-muted); color: var(--muted); }
+.waiter-tables__action-buttons .waiter-tables__payment:is(:hover, [aria-pressed='true']):not(:disabled) { color: var(--color-on-brand, #fff); box-shadow: inset 0 0 0 2px currentColor; }
 
 @media (min-width: 641px) {
   .waiter-demo__workspace[data-order-open='true'] { column-gap: 16px; }

@@ -1,5 +1,8 @@
 package com.aiosnova.possystem.table;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,7 +23,7 @@ public class TableSessionService {
         this.jdbc = jdbc;
     }
 
-    private boolean available() {
+    public boolean available() {
         if (available == null) {
             available = jdbc.query("SELECT * FROM pos_order_units WHERE 1 = 0", (ResultSetExtractor<Boolean>) rs -> {
                 var columns = rs.getMetaData();
@@ -55,6 +58,10 @@ public class TableSessionService {
     }
 
     public void reconcileAfterRemoval(Long catalogId, Long tableId) {
+        reconcileAfterRemoval(catalogId, tableId, null);
+    }
+
+    public void reconcileAfterRemoval(Long catalogId, Long tableId, Instant paidAt) {
         if (!available()) return;
         if (!jdbc.queryForList("""
                 SELECT 1 FROM pos_order_units WHERE catalog_id = ? AND table_id = ?
@@ -65,10 +72,11 @@ public class TableSessionService {
         }
         // A complimentary portion still needs to be settled, even when the balance is zero.
         jdbc.update("""
-                UPDATE pos_table_sessions SET status = 'CLOSED', closed_at = CURRENT_TIMESTAMP, version = version + 1
+                UPDATE pos_table_sessions SET status = 'CLOSED', closed_at = COALESCE(?, CURRENT_TIMESTAMP), version = version + 1
                 WHERE catalog_id = ? AND table_id = ? AND status = 'OPEN'
                   AND NOT EXISTS (SELECT 1 FROM pos_order_units
                                   WHERE catalog_id = ? AND table_id = ? AND payment_status = 'UNPAID')
-                """, catalogId, tableId, catalogId, tableId);
+                """, paidAt == null ? null : LocalDateTime.ofInstant(paidAt, ZoneOffset.UTC),
+                catalogId, tableId, catalogId, tableId);
     }
 }

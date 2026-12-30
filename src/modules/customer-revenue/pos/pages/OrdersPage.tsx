@@ -14,6 +14,7 @@ import { useTablePagination } from '@/components/ui/useTablePagination'
 import { PosDetailsDialog } from '../components/PosDetailsDialog'
 import { PosDirectoryState } from '../components/PosDirectoryState'
 import { usePosCatalog } from '../hooks/usePosCatalog'
+import { useLiveOrders } from '../hooks/useLiveOrders'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import { fetchOrderHistory, type SavedOrder } from '../services/orderService'
 import { filterOrderHistory, groupOrderUnits, type OrderStatusFilter } from '../services/orderHistory'
@@ -36,25 +37,36 @@ export function OrdersPage({ voided = false }: { voided?: boolean }) {
 function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voided: boolean }) {
   const { i18n } = useTranslation()
   const label = (en: string, zh: string) => i18n.language.startsWith('zh') ? zh : en
-  const [orders, setOrders] = useState<SavedOrder[]>([])
   const [tables, setTables] = useState<DiningTable[]>([])
-  const [loading, setLoading] = useState(true)
-  const [failed, setFailed] = useState(false)
+  const [tablesLoading, setLoading] = useState(true)
+  const [tablesFailed, setFailed] = useState(false)
   const [revision, setRevision] = useState(0)
+  const history = useLiveOrders(catalog, revision, fetchOrderHistory)
+  const loading = tablesLoading || history.loading
+  const failed = tablesFailed || history.error
+  const orders = useMemo(() => [...history.orders].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt) || b.number.localeCompare(a.number)), [history.orders])
   const loaded = useRef(false)
   const [query, setQuery] = useState('')
   const [dateRange, setDateRange] = useState(() => presetRange('today', new Date(), 'Asia/Kuala_Lumpur'))
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('NON_VOIDED')
-  const [selected, setSelected] = useState<SavedOrder | null>(null)
+  const [selection, setSelected] = useState<SavedOrder | null>(null)
+  const selected = useMemo(() => {
+    if (!selection) return null
+    const current = orders.find(order => order.id === selection.id)
+    if (!current) return null
+    const ids = new Set(selection.units.map(unit => unit.id))
+    const units = current.units.filter(unit => ids.has(unit.id))
+    return units.length ? { ...current, units } : null
+  }, [orders, selection])
   useEffect(() => {
     const controller = new AbortController()
     let retry: ReturnType<typeof setTimeout> | undefined
     if (!loaded.current) setLoading(true)
     setFailed(false)
-    Promise.all([fetchOrderHistory(catalog, controller.signal), fetchTables(catalog, controller.signal)])
-      .then(([rows, tableRows]) => {
+    fetchTables(catalog, controller.signal)
+      .then(tableRows => {
         if (controller.signal.aborted) return
-        setOrders([...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.number.localeCompare(a.number)))
         setTables(tableRows)
         loaded.current = true
       }).catch(() => {

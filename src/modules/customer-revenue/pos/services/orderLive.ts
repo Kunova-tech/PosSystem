@@ -18,7 +18,7 @@ export function subscribeOrderUpdates(path: string, onChange: () => void, onStat
   }
   function connect() {
     if (stopped) return
-    const url = new URL(path, window.location.href)
+    const url = new URL(/^\/pos(?:\/|$)/.test(window.location.pathname) ? path.replace('/api/', '/api/pos-runtime/') : path, window.location.href)
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
     let current: WebSocket
     try { current = new WebSocket(url.href) } catch { reconnect(); return }

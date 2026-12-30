@@ -47,6 +47,8 @@ public class OrderSocket extends TextWebSocketHandler {
     private void send(String id, String message) {
         var client = clients.get(id);
         if (client == null) return;
+        var guard = client.session().getAttributes().get("posSessionGuard");
+        if (guard instanceof java.util.function.BooleanSupplier permitted && !permitted.getAsBoolean()) { close(id); return; }
         try {
             if (client.session().isOpen()) client.session().sendMessage(new TextMessage(message));
             else close(id);

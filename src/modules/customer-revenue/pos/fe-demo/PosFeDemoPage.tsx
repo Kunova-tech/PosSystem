@@ -85,19 +85,20 @@ const DishCard = memo(function DishCard({ dish, ordered, selected, disabled, des
   </button>
 })
 
-export function PosFeDemoPage({ back }: { back?: ReactNode }) {
+export function PosFeDemoPage({ back, activeOwner }: { back?: ReactNode; activeOwner?: string }) {
   const { t } = useTranslation()
   const { catalog, loading, error, retry } = usePosCatalog()
   if (loading) return <div className="waiter-demo">{back}<p role="status">{t('pos.loadingMenu')}</p></div>
   if (error) return <div className="waiter-demo">{back}<p role="alert">{t('pos.menuLoadFailed')}</p><button onClick={retry}>{t('pos.retry')}</button></div>
   if (!catalog) return <div className="waiter-demo">{back}<p>{t('pos.selectMenuOwner')}</p></div>
-  return <CatalogOrdering key={posOwnerKey(catalog) + ':' + catalog.catalogId} catalog={catalog} back={back} />
+  return <CatalogOrdering key={posOwnerKey(catalog) + ':' + catalog.catalogId} catalog={catalog} back={back} activeOwner={activeOwner} />
 }
 
-function CatalogOrdering({ catalog, back }: { catalog: PosCatalogContext; back?: ReactNode }) {
-  const restaurantName = useCompanyStore(state => catalog.type === 'company'
+function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogContext; back?: ReactNode; activeOwner?: string }) {
+  const catalogOwner = useCompanyStore(state => catalog.type === 'company'
     ? state.companies.find(company => company.value === catalog.id)?.label
     : state.groups.find(group => group.id.replace(/^group-/, '') === catalog.id)?.name)
+  const restaurantName = activeOwner || catalogOwner
   const { t } = useTranslation()
   const [tableParams, setTableParams] = useSearchParams()
   const pendingKey = 'pos-pending-order:' + posOwnerKey(catalog) + ':' + catalog.catalogId

@@ -63,7 +63,8 @@ function categoryPath(catalog: PosCatalogContext): string {
 
 export function categoryImagePath(catalog: PosCatalogContext, categoryId: string): string {
   if (!/^[1-9]\d*$/.test(categoryId)) throw new Error('Select a valid category.')
-  return `${categoryPath(catalog)}/${encodeURIComponent(categoryId)}/image`
+  const path = `${categoryPath(catalog)}/${encodeURIComponent(categoryId)}/image`
+  return typeof window !== 'undefined' && /^\/pos(?:\/|$)/.test(window.location?.pathname ?? '') ? path.replace('/api/', '/api/pos-runtime/') : path
 }
 
 export async function saveCategoryImage(catalog: PosCatalogContext, categoryId: string, file: File, signal: AbortSignal): Promise<void> {

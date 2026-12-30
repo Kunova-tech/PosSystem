@@ -1,0 +1,30 @@
+.pos-accounts__preview-note { margin: 0; padding: .6rem 1rem; border-bottom: 1px solid var(--glass-edge); color: var(--color-text-muted); font-size: var(--text-xs); }
+.pos-accounts .pos-categories__table th:first-child { padding-left: var(--space-4); }
+.pos-accounts__actions { display: flex; justify-content: flex-end; gap: .4rem; }
+.pos-accounts__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.pos-accounts__wide { grid-column: 1 / -1; }
+.pos-accounts__details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; margin: 0; }
+.pos-accounts__details dt { color: var(--color-text-muted); }
+.pos-accounts__details dd { margin: 0; overflow-wrap: anywhere; }
+.pos-accounts__notice { color: var(--color-text-muted); font-size: var(--text-xs); }
+@media (max-width: 480px) { .pos-accounts__form { grid-template-columns: minmax(0, 1fr); } }
+
+.pos-accounts__permissions { border: 1px solid var(--glass-edge); border-radius: .75rem; padding: .75rem; display: grid; gap: .6rem; margin: 0; }
+.pos-accounts__permissions label { display: flex; gap: .5rem; align-items: center; }
+
+.pos-accounts__grant-form { display: grid; gap: 1rem; }
+.pos-accounts__grant-form p { margin: 0; }
+
+.pos-accounts__grant-toggle { display: flex; align-items: center; gap: .6rem; padding: .85rem; border: 1px solid var(--glass-edge); border-radius: .75rem; }
+
+.ui-glass-form-dialog.pos-accounts__grant-dialog { width: min(68rem, 100%); }
+.pos-accounts__scope-selection { padding: 1.25rem; border: 1px solid var(--glass-edge); border-radius: 1.5rem; background: var(--glass-bg); display: grid; gap: 1rem; }
+.pos-accounts__scope-selection h3, .pos-accounts__scope-selection h4, .pos-accounts__scope-settings h3 { margin: 0; }
+.pos-accounts__scope-selection .identity-company-buttons { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.pos-accounts__scope-selection .ui-button { min-height: 2.75rem; max-width: 100%; text-align: left; overflow-wrap: anywhere; justify-content: flex-start; }
+.pos-accounts__scope-selection .ui-button[aria-pressed='true'] { background: var(--glass-active); color: var(--glass-active-ink); border-color: var(--color-brand); }
+.pos-accounts__scope-settings { display: grid; gap: .75rem; }
+.pos-accounts__scope-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .6fr) minmax(0, 1fr); gap: 1rem; align-items: center; padding: 1rem; border: 1px solid var(--glass-edge); border-radius: .85rem; }
+.pos-accounts__scope-row strong { overflow-wrap: anywhere; }
+.pos-accounts__scope-unavailable { display: grid; gap: .5rem; justify-items: start; color: var(--color-text-muted); }
+@media (max-width: 640px) { .pos-accounts__scope-row { grid-template-columns: minmax(0, 1fr); } }

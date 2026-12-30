@@ -7,6 +7,30 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PosEntryControllerTest {
     @Test
+    void configuredCatalogOverridesCompanySelectionAndChecksCredentials() {
+        var controller = new PosEntryController("", "", "2");
+        var accounts = org.mockito.Mockito.mock(com.aiosnova.possystem.account.PosAccountService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "accounts", accounts);
+        var access = new com.aiosnova.possystem.account.PosAccountService.Access(7L, "Alice", 2L, 20L, null, java.util.List.of());
+        org.mockito.Mockito.when(accounts.authenticateRuntime("alice", "password-123", 2L)).thenReturn(access);
+        assertEquals(2L, controller.login(new PosEntryController.LoginRequest("alice", "password-123")).getBody().catalogId());
+        assertEquals(2L, controller.login(new PosEntryController.LoginRequest("alice", "password-123", 99L)).getBody().catalogId());
+        org.mockito.Mockito.when(accounts.authenticateRuntime("alice", "password-123", 2L))
+            .thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED));
+        assertEquals(401, assertThrows(ResponseStatusException.class,
+            () -> controller.login(new PosEntryController.LoginRequest("alice", "password-123"))).getStatusCode().value());
+    }
+
+    @Test
+    void invalidConfiguredCatalogDoesNotFallBackToAccountChoices() {
+        var controller = new PosEntryController("", "", "bad");
+        var accounts = org.mockito.Mockito.mock(com.aiosnova.possystem.account.PosAccountService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "accounts", accounts);
+        assertEquals(503, assertThrows(ResponseStatusException.class,
+            () -> controller.login(new PosEntryController.LoginRequest("alice", "password-123", 2L))).getStatusCode().value());
+        org.mockito.Mockito.verifyNoInteractions(accounts);
+    }
+    @Test
     void validLoginReturnsOnlyRuntimeCatalogAndDisablesCaching() {
         var controller = new PosEntryController("demo", "test-password", "2");
         var response = controller.login(new PosEntryController.LoginRequest("demo", "test-password"));

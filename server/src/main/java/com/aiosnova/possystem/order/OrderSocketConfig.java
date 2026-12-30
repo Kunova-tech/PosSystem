@@ -16,6 +16,8 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 @Profile("database")
 @EnableWebSocket
 public class OrderSocketConfig implements WebSocketConfigurer {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.aiosnova.possystem.account.PosSessionService sessions;
     private final OrderSocket socket;
     private final PosCatalogService catalogs;
     @Value("${possystem.websocket.allowed-origins:}")
@@ -33,6 +35,16 @@ public class OrderSocketConfig implements WebSocketConfigurer {
                         try {
                             Long id = Long.valueOf(path[3]);
                             attributes.put("catalogId", ("companies".equals(path[2]) ? catalogs.findForCompany(id) : catalogs.findForGroup(id)).id());
+                            if (request instanceof org.springframework.http.server.ServletServerHttpRequest servlet && servlet.getServletRequest().getAttribute("posActor") != null) {
+                                if (sessions == null) { response.setStatusCode(HttpStatus.UNAUTHORIZED); return false; }
+                                var actor = sessions.authenticate(servlet.getServletRequest(), false);
+                                if (!actor.catalogId().equals(attributes.get("catalogId"))) { response.setStatusCode(HttpStatus.FORBIDDEN); return false; }
+                                String sessionToken = com.aiosnova.possystem.account.PosSessionService.cookie(servlet.getServletRequest(), "pos_session");
+                                attributes.put("posSessionGuard", (java.util.function.BooleanSupplier) () -> {
+                                    try { sessions.authenticateToken(sessionToken); return true; }
+                                    catch (RuntimeException failure) { return false; }
+                                });
+                            }
                             return true;
                         } catch (RuntimeException failure) { response.setStatusCode(HttpStatus.NOT_FOUND); return false; }
                     }

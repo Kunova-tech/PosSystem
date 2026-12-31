@@ -2,10 +2,13 @@ package com.aiosnova.possystem.payment;
 
 import com.aiosnova.possystem.catalog.PosCatalogService;
 import com.aiosnova.possystem.payment.PaymentResponses.Checkout;
+import com.aiosnova.possystem.payment.PaymentResponses.HistoryPage;
 import com.aiosnova.possystem.payment.PaymentResponses.Receipt;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,14 +22,27 @@ import org.springframework.web.server.ResponseStatusException;
 public class PaymentController {
     private final PosCatalogService catalogs;
     private final PaymentService payments;
+    private final PaymentHistoryService history;
 
-    public PaymentController(PosCatalogService catalogs, PaymentService payments) {
+    public PaymentController(PosCatalogService catalogs, PaymentService payments, PaymentHistoryService history) {
         this.catalogs = catalogs;
         this.payments = payments;
+        this.history = history;
     }
 
     private Long catalog(String ownerType, Long ownerId) {
         return ("companies".equals(ownerType) ? catalogs.findForCompany(ownerId) : catalogs.findForGroup(ownerId)).id();
+    }
+
+    @GetMapping
+    public ResponseEntity<HistoryPage> list(@PathVariable String ownerType, @PathVariable Long ownerId,
+            @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
+            @RequestParam(required = false) Long paymentMethodId,
+            @RequestParam(required = false) PaymentHistoryService.Kind kind,
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "10") int size) {
+        return noStore(history.list(ownerType, ownerId, keyword.strip(), dateFrom, dateTo, paymentMethodId, kind, page, size));
     }
 
     @PostMapping("/checkout/{tableId}")

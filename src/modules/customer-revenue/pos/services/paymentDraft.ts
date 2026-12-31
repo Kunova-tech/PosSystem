@@ -2,7 +2,7 @@ import type { PaymentMethod } from './paymentService'
 
 export type DraftTender = { method: PaymentMethod; cents: number }
 export const money = (cents: number) => `RM ${(cents / 100).toFixed(2)}`
-export const autoFill = (method: PaymentMethod) => method.methodType === 'CARD' || method.methodType === 'QR'
+export const autoFill = (method: Pick<PaymentMethod, 'methodType'>) => method.methodType === 'CARD' || method.methodType === 'QR'
 
 export function quickCash(cents: number) {
   const steps = cents < 5000 ? [5, 10, 20, 50, 100] : [5, 10, 50, 100]

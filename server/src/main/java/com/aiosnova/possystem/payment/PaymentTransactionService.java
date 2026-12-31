@@ -35,6 +35,10 @@ public class PaymentTransactionService {
         this.orderZone = ZoneId.of(timeZone);
     }
 
+    String orderTimeZone() {
+        return orderZone.getId();
+    }
+
     @Transactional
     public Payment settle(Long catalogId, PaymentRequest request) {
         validation.validateRequest(request);
@@ -48,11 +52,12 @@ public class PaymentTransactionService {
         // A successful first attempt may already have closed the visit.
         var previous = payments.findByKey(catalogId, key);
         if (previous.isPresent()) {
-            if (!previous.get().requestFingerprint().equals(fingerprint)
-                    && !PaymentRequestFingerprint.matchesLegacy(previous.get(), cashier, request)) {
+            var saved = previous.get();
+            if (!matchesTenderNames(saved, request) || (!saved.requestFingerprint().equals(fingerprint)
+                    && !PaymentRequestFingerprint.matchesLegacy(saved, cashier, request))) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Request key already used for a different checkout.");
             }
-            return previous.get();
+            return saved;
         }
 
         var context = payments.settlementContext(catalogId);
@@ -74,5 +79,15 @@ public class PaymentTransactionService {
         var saved = payments.findByKey(catalogId, key).orElseThrow();
         updates.changed(catalogId);
         return saved;
+    }
+
+    // v1/v2 fingerprints omit names. Compare supplied names to the immutable receipt, not today's catalog.
+    private static boolean matchesTenderNames(Payment saved, PaymentRequest request) {
+        if (saved.tenders().size() != request.tenders().size()) return false;
+        for (int i = 0; i < request.tenders().size(); i++) {
+            String name = request.tenders().get(i).expectedMethodName();
+            if (name != null && !name.equals(saved.tenders().get(i).methodName())) return false;
+        }
+        return true;
     }
 }

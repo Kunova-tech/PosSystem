@@ -145,8 +145,8 @@ class PaymentTransactionServiceTest {
     private PaymentRequest request(boolean all) {
         var unit = new PaymentRequest.Unit(fish, 0);
         return new PaymentRequest(UUID.randomUUID(), visit, 10L, all ? List.of(unit, new PaymentRequest.Unit(gift, 0)) : List.of(unit),
-                new BigDecimal("18"), List.of(new PaymentRequest.Tender(2L, MethodType.CARD, BigDecimal.TEN, BigDecimal.TEN),
-                new PaymentRequest.Tender(1L, MethodType.CASH, new BigDecimal("8"), BigDecimal.TEN)), null);
+                new BigDecimal("18"), List.of(new PaymentRequest.Tender(2L, MethodType.CARD, "Card", BigDecimal.TEN, BigDecimal.TEN),
+                new PaymentRequest.Tender(1L, MethodType.CASH, "Cash", new BigDecimal("8"), BigDecimal.TEN)), null);
     }
 
     private PaymentRequest free(UUID key, UUID session, long table, UUID id) {
@@ -227,7 +227,7 @@ class PaymentTransactionServiceTest {
         jdbc.update("UPDATE pos_payment_methods SET method_type='QR' WHERE id=2");
         assertEquals(saved.id(), service.settle(1L, input).id());
         conflict(new PaymentRequest(input.requestKey(), session, 10L, input.units(), input.totalAmount(),
-                List.of(new PaymentRequest.Tender(2L, MethodType.QR, BigDecimal.TEN, BigDecimal.TEN),
+                List.of(new PaymentRequest.Tender(2L, MethodType.QR, "Card", BigDecimal.TEN, BigDecimal.TEN),
                         input.tenders().getLast()), null));
         verify(socket).changed(1L);
     }
@@ -397,18 +397,111 @@ class PaymentTransactionServiceTest {
                     (1, 1, ?, 1, 1, NULL, 'Spice', 'Mild', 'INCLUDED', 0),
                     (2, 1, ?, 2, 2, 8, 'Extra', 'Rice', 'ADDITIONAL_PRICE', 2)
                     """, fish.toString(), fish.toString());
+            configureApi(service);
+        }
+
+        private void configureApi(PaymentTransactionService transactions) {
             var catalogs = transactional(new PosCatalogService(new PosCatalogRepository(jdbc)));
             var selections = new PaymentSelectionRepository(jdbc);
             var checkouts = transactional(new CheckoutTransactions(catalogs, new DiningTableService(jdbc), sessions, methods, selections));
-            api = transactional(new PaymentService(checkouts, selections, new PaymentRepository(jdbc), service));
-            mvc = MockMvcBuilders.standaloneSetup(new PaymentController(catalogs, api)).build();
+            api = transactional(new PaymentService(checkouts, selections, new PaymentRepository(jdbc), transactions));
+            var history = transactional(new PaymentHistoryService(catalogs, new PaymentHistoryRepository(jdbc), transactions.orderTimeZone()));
+            mvc = MockMvcBuilders.standaloneSetup(new PaymentController(catalogs, api, history)).build();
+        }
+
+        private void historyFixtures() {
+            jdbc.update("""
+                    INSERT INTO pos_payments (id,catalog_id,receipt_number,total_amount,paid_at) VALUES
+                      ('a',1,'R202612300001',18,'2026-12-29 16:00:00'),
+                      ('b',1,'R202612300002',0,'2026-12-29 16:00:00'),
+                      ('c',1,'R202612310001',5,'2026-12-30 16:00:00'),
+                      ('d',2,'R202612300001',50,'2026-12-29 16:00:00')
+                    """);
+            jdbc.update("""
+                    INSERT INTO pos_payment_tenders
+                      (catalog_id,payment_id,payment_method_id,method_name,method_type,applied_amount,received_amount,display_order)
+                    VALUES (1,'a',1,'Cash','CASH',3,3,1),(1,'a',2,'Card','CARD',10,10,2),
+                           (1,'a',1,'Cash','CASH',5,7,3),(1,'c',2,'Card','CARD',5,5,1),(2,'d',3,'QR','QR',50,50,1)
+                    """);
+            jdbc.update("UPDATE pos_order_units SET payment_id='a', payment_status='PAID', item_name='Fish 100%'");
+        }
+
+        @Test void historyCountsOnlyMatchedTenderAmountsAndKeepsTheWholeReceipt() throws Exception {
+            historyFixtures();
+            jdbc.update("UPDATE pos_payment_methods SET active=FALSE, name='Renamed' WHERE id=1");
+            mvc.perform(get(PATH).param("paymentMethodId", "1").param("keyword", " fish ").param("size", "1"))
+                    .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.totalCount").value(1)).andExpect(jsonPath("$.totalAmount").value(8))
+                    .andExpect(jsonPath("$.items[0].totalAmount").value(18))
+                    .andExpect(jsonPath("$.items[0].matchedAmount").value(8))
+                    .andExpect(jsonPath("$.items[0].tenders.length()").value(3))
+                    .andExpect(jsonPath("$.items[0].tenders[0].methodName").value("Cash"))
+                    .andExpect(jsonPath("$.items[0].tenders[2].changeAmount").value(2));
+        }
+
+        @Test void historyUsesLocalDatesAndStablePagesIncludingFreeReceipts() throws Exception {
+            historyFixtures();
+            for (int page = 1; page <= 3; page++) {
+                var result = mvc.perform(get(PATH).param("dateFrom", "2026-12-30").param("dateTo", "2026-12-30")
+                                .param("page", String.valueOf(page)).param("size", "1"))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").value(2))
+                        .andExpect(jsonPath("$.totalAmount").value(18));
+                if (page == 1) result.andExpect(jsonPath("$.items[0].paymentId").value("b"))
+                        .andExpect(jsonPath("$.items[0].tenders").isEmpty());
+                if (page == 2) result.andExpect(jsonPath("$.items[0].paymentId").value("a"));
+                result.andExpect(jsonPath("$.timeZone").value("Asia/Kuala_Lumpur"));
+                if (page == 3) result.andExpect(jsonPath("$.items").isEmpty());
+            }
+        }
+
+        @Test void historyAndReceiptFollowConfiguredUtcAtMalaysiaMidnight() throws Exception {
+            configureApi(service(clock.withZone(ZoneId.of("UTC"))));
+            var receipt = api.settle(1L, request(false));
+            assertEquals("UTC", receipt.timeZone());
+            mvc.perform(get(PATH).param("dateFrom", "2026-12-29").param("dateTo", "2026-12-29"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.timeZone").value("UTC"))
+                    .andExpect(jsonPath("$.totalCount").value(1))
+                    .andExpect(jsonPath("$.items[0].paymentId").value(receipt.paymentId()));
+        }
+
+        @Test void historySearchIsLiteralAndScopedToOwner() throws Exception {
+            historyFixtures();
+            jdbc.update("UPDATE pos_orders SET order_code='202612290099' WHERE catalog_id=1");
+            for (String keyword : List.of("r202612300001", "202612290099", "%")) {
+                mvc.perform(get(PATH).param("keyword", keyword)).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.totalCount").value(1)).andExpect(jsonPath("$.items[0].paymentId").value("a"));
+            }
+            mvc.perform(get(GROUP)).andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").value(1))
+                    .andExpect(jsonPath("$.totalAmount").value(50));
+            mvc.perform(get(PATH).param("paymentMethodId", "3")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalAmount").value(0)).andExpect(jsonPath("$.items").isEmpty());
+            mvc.perform(get("/api/companies/99/payments")).andExpect(status().isNotFound());
+        }
+
+        @Test void historyFiltersFreeAndMixedBeforePagination() throws Exception {
+            historyFixtures();
+            mvc.perform(get(PATH).param("kind", "FREE").param("size", "1")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalCount").value(1)).andExpect(jsonPath("$.items[0].paymentId").value("b"));
+            mvc.perform(get(PATH).param("kind", "MIXED").param("size", "1")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalCount").value(1)).andExpect(jsonPath("$.totalAmount").value(18));
+            jdbc.update("UPDATE pos_payment_tenders SET payment_method_id=1 WHERE payment_id='a'");
+            mvc.perform(get(PATH).param("kind", "MIXED")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalCount").value(0));
+            mvc.perform(get(PATH).param("kind", "UNKNOWN")).andExpect(status().isBadRequest());
+        }
+
+        @Test void historyRejectsInvalidFilters() throws Exception {
+            for (var query : List.of("page=0", "size=0", "size=101", "paymentMethodId=-1", "dateTo=bad",
+                    "dateFrom=2026-12-31&dateTo=2026-12-30", "keyword=" + "x".repeat(256))) {
+                mvc.perform(get(PATH + "?" + query)).andExpect(status().isBadRequest());
+            }
         }
 
         private PaymentRequest bulkRequest(int portions, int payments) {
             var units = IntStream.rangeClosed(1, portions)
                     .mapToObj(i -> new PaymentRequest.Unit(new UUID(0, i), 0)).toList();
             var amount = BigDecimal.valueOf(20);
-            var cash = new PaymentRequest.Tender(1L, MethodType.CASH, amount, amount);
+            var cash = new PaymentRequest.Tender(1L, MethodType.CASH, "Cash", amount, amount);
             return new PaymentRequest(UUID.randomUUID(), visit, 10L, units, amount.multiply(BigDecimal.valueOf(payments)),
                     Collections.nCopies(payments, cash), null);
         }
@@ -614,6 +707,7 @@ class PaymentTransactionServiceTest {
                     .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                     .andExpect(jsonPath("$.requestFingerprint").doesNotExist())
                     .andExpect(jsonPath("$.paidAt").value("2026-12-29T16:00:00Z"))
+                    .andExpect(jsonPath("$.timeZone").value("Asia/Kuala_Lumpur"))
                     .andExpect(jsonPath("$.receiptNumber").value("R202612300001"))
                     .andExpect(jsonPath("$.totalAmount").value(18.0))
                     .andExpect(jsonPath("$.receivedAmount").value(20.0))
@@ -697,9 +791,11 @@ class PaymentTransactionServiceTest {
             verify(socket).changed(1L);
         }
 
-        @Test void expectedTypeIsRequiredOnEveryTender() throws Exception {
+        @Test void expectedTypeAndNameAreRequiredOnEveryNewTender() throws Exception {
             var body = mapper.writeValueAsString(request(true));
             for (String invalid : List.of(body.replace("\"expectedMethodType\":\"CARD\",", ""),
+                    body.replace("\"expectedMethodName\":\"Cash\",", ""),
+                    body.replace("\"Cash\"", "\"  \""), body.replace("Cash", "x".repeat(101)),
                     body.replace("\"CASH\"", "null"), body.replace("\"CASH\"", "\"UNKNOWN\""),
                     body.replace("\"CARD\"", "1"))) {
                 mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(invalid))
@@ -716,14 +812,26 @@ class PaymentTransactionServiceTest {
                     .andExpect(jsonPath("$.detail").value("Payment method type changed. Check any money already collected before retrying."));
             assertEquals(0, count("pos_payments"));
             jdbc.update("UPDATE pos_payment_methods SET name='Credit card' WHERE id=2");
-            var receipt = mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body))
+            mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isConflict());
+            assertEquals(0, count("pos_payments"));
+            assertEquals(0, count("pos_payment_tenders"));
+            verifyNoInteractions(socket);
+            var confirmed = body.replace("Card", "Credit card");
+            var receipt = mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(confirmed))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.tenders[0].methodName").value("Credit card"))
                     .andExpect(jsonPath("$.tenders[0].methodType").value("CARD"))
                     .andReturn().getResponse().getContentAsString();
-            jdbc.update("UPDATE pos_payment_methods SET method_type='QR' WHERE id=2");
-            mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body))
+            jdbc.update("UPDATE pos_payment_methods SET method_type='QR', name='Renamed' WHERE id=2");
+            mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(confirmed))
                     .andExpect(status().isOk()).andExpect(content().string(receipt));
-            mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body.replace("\"CARD\"", "\"QR\"")))
+            var legacy = confirmed.replace("\"expectedMethodName\":\"Credit card\",", "")
+                    .replace("\"expectedMethodName\":\"Cash\",", "");
+            mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(legacy))
+                    .andExpect(status().isOk()).andExpect(content().string(receipt));
+            mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(confirmed.replace("Cash", "Petty cash")))
+                    .andExpect(status().isConflict());
+            mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(confirmed.replace("\"CARD\"", "\"QR\"")))
                     .andExpect(status().isConflict());
             assertEquals(1, count("pos_payments"));
             verify(socket).changed(1L);

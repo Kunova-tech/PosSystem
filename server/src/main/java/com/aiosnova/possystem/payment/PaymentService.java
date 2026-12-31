@@ -59,7 +59,8 @@ public class PaymentService {
         var received = tenders.stream().map(Tender::receivedAmount).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
         return new Receipt(payment.id(), payment.receiptNumber(), payment.sessionId(), payment.merchantName(),
                 payment.tableName(), payment.cashierName(), payment.paidAt(), payment.zeroAmountReason(),
-                payment.totalAmount(), received, received.subtract(payment.totalAmount()), tenders, units);
+                payment.totalAmount(), received, received.subtract(payment.totalAmount()), tenders, units,
+                transactions.orderTimeZone());
     }
 
     private static ResponseStatusException missing() {

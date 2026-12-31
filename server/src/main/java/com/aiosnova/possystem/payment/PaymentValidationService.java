@@ -83,6 +83,10 @@ public class PaymentValidationService {
 
         var result = new ArrayList<CalculatedTender>();
         for (var tender : tenders) {
+            // Only completed legacy retries can omit the name.
+            if (tender.expectedMethodName() == null || tender.expectedMethodName().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment method name is required.");
+            }
             var method = active.get(tender.paymentMethodId());
             if (method == null) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Payment method unavailable. Refresh payment methods.");
@@ -90,6 +94,10 @@ public class PaymentValidationService {
             if (method.methodType() != tender.expectedMethodType()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Payment method type changed. Check any money already collected before retrying.");
+            }
+            if (!method.name().equals(tender.expectedMethodName())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Payment method name changed. Check any money already collected before retrying.");
             }
             var applied = tender.appliedAmount().setScale(2);
             var received = tender.receivedAmount().setScale(2);

@@ -11,15 +11,64 @@ export type PaymentMethod = {
   displayOrder: number
 }
 
-export async function fetchPaymentMethods(catalog: PosCatalogContext, signal?: AbortSignal) {
-  const methods = await apiRequest<PaymentMethod[]>(posOwnerPath(catalog) + '/payment-methods?activeOnly=true', {
+export async function fetchPaymentMethods(catalog: PosCatalogContext, signal?: AbortSignal, activeOnly = true) {
+  const methods = await apiRequest<PaymentMethod[]>(posOwnerPath(catalog) + '/payment-methods?activeOnly=' + activeOnly, {
     cache: 'no-store', signal,
   })
+  validateMethods(catalog, methods)
+  return activeOnly ? methods.filter(method => method.active === true) : methods
+}
+
+function validateMethods(catalog: PosCatalogContext, methods: PaymentMethod[]) {
   if (!Array.isArray(methods) || methods.some(method => !method || method.catalogId !== catalog.catalogId
     || !Number.isSafeInteger(method.id) || method.id <= 0 || typeof method.name !== 'string' || !method.name.trim()
-    || !['CASH', 'CARD', 'QR', 'OTHER'].includes(method.methodType))
+    || typeof method.active !== 'boolean' || !['CASH', 'CARD', 'QR', 'OTHER'].includes(method.methodType))
     || new Set(methods.map(method => method.id)).size !== methods.length) throw new Error('Invalid payment methods.')
-  return methods.filter(method => method.active === true)
+}
+
+export type MethodChange =
+  | { action: 'save'; id?: number; name: string; methodType: PaymentMethod['methodType'] }
+  | { action: 'toggle' | 'delete'; id: number }
+  | { action: 'order'; orderedIds: number[] }
+
+export async function changePaymentMethods(catalog: PosCatalogContext, rows: PaymentMethod[], change: MethodChange) {
+  validateMethods(catalog, rows)
+  const path = posOwnerPath(catalog) + '/payment-methods'
+  if (change.action === 'order') {
+    const { orderedIds } = change
+    const ids = new Set(orderedIds)
+    if (!rows.length || orderedIds.length !== rows.length || ids.size !== rows.length || rows.some(row => !ids.has(row.id))) {
+      throw new Error('Invalid payment method order.')
+    }
+    const result = await apiRequest<PaymentMethod[]>(path + '/order', { method: 'PUT', body: { orderedIds } })
+    validateMethods(catalog, result)
+    if (result.length !== rows.length || result.some((row, i) => row.id !== orderedIds[i])) throw new Error('Unexpected order.')
+    return result
+  }
+  const current = rows.find(row => row.id === change.id)
+  if (change.id !== undefined && !current) throw new Error('Unknown payment method.')
+  let saved: PaymentMethod
+  if (change.action === 'save') {
+    const name = change.name.trim()
+    if (!name || name.length > 100) throw new Error('Invalid payment method name.')
+    saved = await apiRequest<PaymentMethod>(current ? path + '/' + current.id : path, {
+      method: current ? 'PUT' : 'POST', body: { name, methodType: change.methodType },
+    })
+  } else {
+    if (!current) throw new Error('Unknown payment method.')
+    if (change.action === 'delete') {
+      if (current.active) throw new Error('Deactivate first.')
+      await apiRequest<void>(path + '/' + current.id, { method: 'DELETE' })
+      return rows.filter(row => row.id !== current.id)
+    }
+    if (current.active && rows.filter(row => row.active).length === 1) throw new Error('Last active method.')
+    saved = await apiRequest<PaymentMethod>(path + '/' + current.id + '/active', {
+      method: 'PUT', body: { active: !current.active },
+    })
+  }
+  validateMethods(catalog, [saved])
+  if (current ? saved.id !== current.id : rows.some(row => row.id === saved.id)) throw new Error('Unexpected payment method.')
+  return current ? rows.map(row => row.id === saved.id ? saved : row) : [...rows, saved]
 }
 
 export type CheckoutUnit = Pick<SavedOrderUnit, 'id' | 'version' | 'itemId' | 'orderId' | 'code' | 'name' | 'price' | 'options' | 'remark'> & {

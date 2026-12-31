@@ -35,8 +35,8 @@ Example [PaymentRequest](../../server/src/main/java/com/aiosnova/possystem/payme
   ],
   "totalAmount": 18.00,
   "tenders": [
-    {"paymentMethodId": 2, "expectedMethodType": "CARD", "appliedAmount": 10.00, "receivedAmount": 10.00},
-    {"paymentMethodId": 1, "expectedMethodType": "CASH", "appliedAmount": 8.00, "receivedAmount": 10.00}
+    {"paymentMethodId": 2, "expectedMethodType": "CARD", "expectedMethodName": "Card", "appliedAmount": 10.00, "receivedAmount": 10.00},
+    {"paymentMethodId": 1, "expectedMethodType": "CASH", "expectedMethodName": "Cash", "appliedAmount": 8.00, "receivedAmount": 10.00}
   ],
   "zeroAmountReason": null
 }
@@ -49,7 +49,7 @@ Validate the DTO before generating the fingerprint. A zero total requires an emp
 [PaymentValidationService.validateAndCalculate](../../server/src/main/java/com/aiosnova/possystem/payment/PaymentValidationService.java) requires a trusted catalog ID and a V26 session. It reads the selected unpaid units on the active table in one query and verifies each version. Stored unit prices already include options. For a positive total, one additional query loads active methods in the catalog. The result includes the table name, total, ordered tender snapshots and change.
 
 - HTTP 400 covers malformed selections, invalid zero settlements, insufficient or excess applied amounts, under-received tenders and invalid change.
-- HTTP 409 covers unavailable sessions, stale portions, mismatched totals, unavailable methods and changes to a selected method's type. Compare each tender's original `expectedMethodType` with the active method under the catalog lock. The database method determines change eligibility and receipt details. Never automatically replace a draft's type after a conflict.
+- HTTP 409 covers unavailable sessions, stale portions, mismatched totals, unavailable methods and changes to a selected method's type or name. Compare each tender's original `expectedMethodType` and `expectedMethodName` with the active method under the catalog lock. The database method determines change eligibility and receipt details. Never automatically replace a draft's type or name with current catalog values.
 
 This read-only calculation does not reserve portions or record payments. During settlement, resolve any legacy session links and run the calculation inside the catalog-locked transaction after checking for a completed retry.
 
@@ -67,7 +67,7 @@ The service returns a payment header and ordered tenders, including their stored
 
 [PaymentRequestFingerprint](../../server/src/main/java/com/aiosnova/possystem/payment/PaymentRequestFingerprint.java) hashes a versioned UTF-8 representation (`payment-v2`, SHA-256). It includes catalog, session, table, expected total, cashier ID, trimmed zero-amount reason, units sorted by ID with versions and ordered tender method IDs with expected types and applied and received amounts. Money uses integer sen. The request key is a separate lookup key. Display names, receipt numbers and timestamps are excluded.
 
-Completed retries use stored snapshots even if the current method changed or was disabled. For a stored v1 fingerprint, each submitted type must also match its saved tender in order. Clients with a legacy payload missing types should first look up the receipt by request key and reconcile any unresolved collection.
+Completed retries compare each supplied name with the corresponding receipt snapshot, even if the current method changed or was disabled. Legacy retries may omit names for completed payments. For a stored v1 fingerprint, each submitted type must also match its saved tender in order. Look up legacy drafts by request key first. An explicit retry of an unresolved draft uses the same key and the original labels stored alongside the tenders.
 
 ## 4. Handle uncertainty
 

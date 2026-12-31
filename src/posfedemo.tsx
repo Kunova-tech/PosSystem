@@ -64,6 +64,7 @@ function PosDemoApp() {
   const [sessionCheck, setSessionCheck] = useState<'loading' | 'done' | 'error'>('loading')
   const [catalogId, setCatalogId] = useState(0)
   const [activeOwner, setActiveOwner] = useState('')
+  const [catalogName, setCatalogName] = useState('')
   const [busy, setBusy] = useState(false)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -71,6 +72,21 @@ function PosDemoApp() {
   const [validationAttempted, setValidationAttempted] = useState(false)
   const usernameError = validationAttempted && !username.trim() ? t('pos.entryUsernameRequired') : ''
   const passwordError = validationAttempted && !password ? t('pos.entryPasswordRequired') : ''
+  useEffect(() => {
+    if (loggedIn) return
+    const controller = new AbortController()
+    setCatalogName('')
+    void fetch('/api/pos-entry/branding', { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok || response.status === 204) return
+        const { restaurantName } = await response.json()
+        if (!controller.signal.aborted && typeof restaurantName === 'string') {
+          setCatalogName(restaurantName.trim())
+        }
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [loggedIn])
   async function login(event: FormEvent) {
     event.preventDefault()
     if (busy) return
@@ -83,7 +99,7 @@ function PosDemoApp() {
     try {
       const response = await fetch('/api/pos-entry/login', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
-        body: JSON.stringify({ username, password, catalogId: import.meta.env.VITE_POS_CATALOG_ID ? Number(import.meta.env.VITE_POS_CATALOG_ID) : undefined }),
+        body: JSON.stringify({ username, password }),
       })
       if (!response.ok) { setError(response.status === 401 ? 'pos.entryInvalidCredentials' : 'pos.entryLoginNotConfigured'); return }
       const result = await response.json() as { catalogId: number | null; companies?: LoginCompany[]; accountId?: number; name?: string }
@@ -159,6 +175,7 @@ function PosDemoApp() {
     </Route></Routes> : <AuthLoginComponent className="pos-demo-login" title={t('auth.welcomeBack')} subtitle={t('auth.workspaceSignInSubtitle')} ariaLabel={t('auth.workspaceLabel')} titleId="pos-login-title" icon={<svg viewBox="0 0 24 24" fill="none"><circle cx="15.5" cy="8.5" r="5.5"/><path d="m11.6 12.4-8.1 8.1v-3h3v-3h3l2.1-2.1"/></svg>}>
       <form className="pos-demo-login__form" noValidate onSubmit={login}>
         {error && <Alert variant="error">{t(error)}</Alert>}
+        {catalogName && <p className="pos-demo-login__catalog-name">{catalogName}</p>}
         <FormField label={t('pos.entryUsername')} htmlFor="pos-username" error={usernameError}><TextField id="pos-username" autoComplete="username" value={username} hasError={Boolean(usernameError || error)} aria-invalid={Boolean(usernameError || error)} aria-describedby={usernameError ? 'pos-username-error' : undefined} onChange={event => { setUsername(event.target.value); setError('') }} required /></FormField>
         <FormField label={t('pos.entryPassword')} htmlFor="pos-password" error={passwordError}><TextField id="pos-password" type="password" autoComplete="current-password" value={password} hasError={Boolean(passwordError || error)} aria-invalid={Boolean(passwordError || error)} aria-describedby={passwordError ? 'pos-password-error' : undefined} onChange={event => { setPassword(event.target.value); setError('') }} required /></FormField>
         <Button type="submit" fullWidth disabled={busy}>{t('auth.signInButton')}</Button>

@@ -1,6 +1,39 @@
 # POS payment design review
 
-**Phase 4A: payment request and fingerprint.** The [checkout request](payment-flow.md#2-build-a-checkout) and fingerprint are implemented as standalone Java types. The database profile supports table sessions and payment method configuration on V26. V25 keeps the existing order paths. Checkout endpoints and settlement remain future work. See the [rollout notes](database-design.md#compatibility-and-rollout) before starting the database profile.
+**Phase 4I: payment timestamps.** Checkout, settlement and receipt lookup require V26. V25 keeps the existing order paths. The [prototype](prototype/payment-demo.html) remains offline. See the [rollout notes](database-design.md#compatibility-and-rollout) before starting the database profile.
+
+## Payment API
+
+Use `/api/companies/{companyId}/payments` or `/api/groups/{groupId}/payments` in the database profile. Keep these endpoints private during development. Owner lookup scopes records to a catalog but staff authentication and role checks are pending. The cashier is currently Demo User. Card and QR tenders record externally confirmed amounts only.
+
+| Method and relative path | Successful response (HTTP 200) |
+| --- | --- |
+| `POST /checkout/{tableId}` | Table name, session ID, unpaid units with versions and options, and total across all unpaid units. Only unlinked legacy portions require the catalog lock. Empty tables return a null session, empty units and zero total. |
+| `POST` at the collection | Submit the [checkout request](payment-flow.md#2-build-a-checkout) for selected units. First success and identical retries return the same receipt. |
+| `GET /by-request/{requestKey}` | Recover a committed receipt after losing the response. An in-flight payment can still return 404. Retain the original request and key until reconciled. |
+| `GET /{paymentId}` | Reopen the receipt, including paid portions, order-time options, remarks, ordered tenders, applied total, amount received and change. |
+
+Select units by `id` and `version`. For a partial checkout, send only the selected portions and their combined price. Fetch active methods from the [payment method API](#payment-method-api). Refresh checkout after success to see any remaining portions, including free items. Never repeat external collection solely because a lookup returned 404.
+
+Each settlement request accepts 1–1,000 distinct portions and up to 50 tenders, including repeated methods. Positive totals require at least one tender. Zero totals require an empty tender list and a reason. Exceeding either limit returns HTTP 400 before settlement. These limits do not truncate checkout listings or receipts.
+
+Each tender requires `expectedMethodType` (`CASH`, `CARD`, `QR` or `OTHER`). Capture the method's type when the cashier selects it. Retain it across refreshes and retries. If the type changes before settlement, keep the draft and reconcile money already received before taking further action. A display name change alone is allowed.
+
+Invalid input, including a missing or invalid expected type, returns 400. Unknown or out-of-scope resources return 404. Stale selections, changed totals, changed method types and conflicting key reuse return 409. Missing payment tables return 503. Successful responses and lookup misses disable caching.
+
+### Time zones
+
+Receipt `paidAt` and payment method `createdAt` and `updatedAt` now include a UTC suffix, for example `2026-12-29T16:00:00Z`. Parse the complete ISO string. Format it in the business time zone, which defaults to `Asia/Kuala_Lumpur`. The example is midnight on 30 December in Malaysia and belongs to receipt day `20261230`. Keep the original timestamp on retries and reprints.
+
+```ts
+new Intl.DateTimeFormat(locale, {
+  timeZone: 'Asia/Kuala_Lumpur',
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+}).format(new Date(receipt.paidAt))
+```
+
+The existing Order API still returns a timestamp without an offset. Its display logic is unchanged.
 
 ## Payment method API
 

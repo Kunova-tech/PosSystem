@@ -2,6 +2,8 @@ package com.aiosnova.possystem.payment;
 
 import com.aiosnova.possystem.payment.PaymentModels.MethodType;
 import com.aiosnova.possystem.payment.PaymentModels.PaymentMethod;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -17,7 +19,8 @@ public class PaymentMethodRepository {
     private static final RowMapper<PaymentMethod> MAPPER = (rs, index) -> new PaymentMethod(
             rs.getLong("id"), rs.getLong("catalog_id"), rs.getString("name"),
             MethodType.valueOf(rs.getString("method_type")), rs.getInt("display_order"), rs.getBoolean("active"),
-            rs.getTimestamp("created_at").toLocalDateTime(), rs.getTimestamp("updated_at").toLocalDateTime());
+            rs.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC),
+            rs.getObject("updated_at", LocalDateTime.class).toInstant(ZoneOffset.UTC));
     private final JdbcTemplate jdbc;
 
     public PaymentMethodRepository(JdbcTemplate jdbc) {

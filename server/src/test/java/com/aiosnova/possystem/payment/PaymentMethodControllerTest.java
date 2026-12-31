@@ -26,7 +26,8 @@ class PaymentMethodControllerTest {
         var catalogs = mock(PosCatalogService.class);
         when(catalogs.findForCompany(1L)).thenReturn(new PosCatalog(101L, 1L, null));
         when(catalogs.findForGroup(1L)).thenReturn(new PosCatalog(202L, null, 1L));
-        mvc = MockMvcBuilders.standaloneSetup(new PaymentMethodController(catalogs, methods)).build();
+        var reads = new PaymentMethodReadService(catalogs, methods);
+        mvc = MockMvcBuilders.standaloneSetup(new PaymentMethodController(catalogs, methods, reads)).build();
     }
 
     @Test void routesUseTheResolvedCatalog() throws Exception {

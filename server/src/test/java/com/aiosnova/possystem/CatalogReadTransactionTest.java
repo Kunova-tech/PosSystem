@@ -6,6 +6,9 @@ import com.aiosnova.possystem.catalog.PosCatalogService;
 import com.aiosnova.possystem.category.*;
 import com.aiosnova.possystem.item.ItemRepository;
 import com.aiosnova.possystem.itemclass.*;
+import com.aiosnova.possystem.payment.PaymentMethodController;
+import com.aiosnova.possystem.payment.PaymentMethodReadService;
+import com.aiosnova.possystem.payment.PaymentMethodService;
 import java.sql.Connection;
 import java.util.List;
 import java.util.Optional;
@@ -30,6 +33,7 @@ class CatalogReadTransactionTest {
     private final Connection connection = mock(Connection.class);
     private final PosCatalogRepository catalogs = mock(PosCatalogRepository.class);
     private final CategoryRepository categories = mock(CategoryRepository.class);
+    private final PaymentMethodService methods = mock(PaymentMethodService.class);
     private final ItemClassRepository classes = mock(ItemClassRepository.class);
     private final ItemClassOptionRepository options = mock(ItemClassOptionRepository.class);
     private final TransactionInterceptor transactions = new TransactionInterceptor();
@@ -47,7 +51,10 @@ class CatalogReadTransactionTest {
                 mock(ItemRepository.class), mock(ItemClassAssignmentService.class)));
         var categoryReads = transactional(new CategoryReadService(catalog, category));
         var classReads = transactional(new ItemClassReadService(catalog, itemClass));
+        var paymentMethods = transactional(methods);
+        var methodReads = transactional(new PaymentMethodReadService(catalog, paymentMethods));
         mvc = MockMvcBuilders.standaloneSetup(
+                new PaymentMethodController(catalog, paymentMethods, methodReads),
                 new CategoryController(category, catalog, categoryReads),
                 new GroupCategoryController(category, catalog, categoryReads),
                 new ItemClassController(itemClass, catalog, classReads),
@@ -61,6 +68,32 @@ class CatalogReadTransactionTest {
         var proxy = new ProxyFactory(target);
         proxy.addAdvice(transactions);
         return (T) proxy.getProxy();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"companies,101,true", "groups,202,false"})
+    void paymentMethodsShareTheCatalogTransaction(String owner, Long id, boolean activeOnly) throws Exception {
+        mvc.perform(get("/api/" + owner + "/1/payment-methods").param("activeOnly", String.valueOf(activeOnly)))
+                .andExpect(status().isOk());
+
+        verify(source).getConnection();
+        var order = inOrder(connection, catalogs, methods);
+        order.verify(connection).setReadOnly(true);
+        order.verify(connection).setAutoCommit(false);
+        if (owner.equals("companies")) order.verify(catalogs).findActiveByCompanyId(1L);
+        else order.verify(catalogs).findActiveByGroupId(1L);
+        order.verify(methods).list(id, activeOnly);
+        order.verify(connection).commit();
+        verify(connection).commit();
+        verify(connection, never()).rollback();
+    }
+
+    @Test
+    void missingCatalogStopsBeforeReadingPaymentMethods() throws Exception {
+        mvc.perform(get("/api/groups/2/payment-methods")).andExpect(status().isNotFound());
+        verifyNoInteractions(methods);
+        verify(connection).rollback();
+        verify(connection, never()).commit();
     }
 
     @ParameterizedTest

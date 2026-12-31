@@ -1,10 +1,14 @@
-# Proposed payment flow
+# Payment flow
 
-Phase 4A defines the request and fingerprint. The checkout endpoint and database transaction are still proposed. The [prototype](prototype/payment-demo.html) simulates the outcomes locally.
+Phase 4D exposes the [payment API](README.md#payment-api) in the database profile. The [prototype](prototype/payment-demo.html) simulates the outcomes locally.
 
 ## 1. Open a table
 
-Resolve the authorized catalog and load the active visit. Reuse the current unit IDs, table IDs and versions from [orderService.ts](../../src/modules/customer-revenue/pos/services/orderService.ts). Fetch successful payments for the same visit separately. An empty unpaid list alone cannot reconstruct a closed visit.
+Call `POST /checkout/{tableId}` on the payment collection. The server resolves the catalog and loads the active visit, creating one only when unpaid portions need it. Use the returned unit IDs and versions. Keep payment IDs to reopen individual receipts. An empty unpaid list alone cannot reconstruct a closed visit.
+
+[CheckoutTransactions](../../server/src/main/java/com/aiosnova/possystem/payment/CheckoutTransactions.java) reads the table, session links and portions in a read-only `REPEATABLE_READ` transaction. Empty tables and fully linked visits skip the catalog lock and perform no writes. If any unpaid portion has no session, the read ends before a separate transaction acquires the catalog lock. That transaction rechecks table status and unpaid portions before attaching legacy units. A concurrent settlement can leave the table empty. A closed or inconsistent session link returns 409.
+
+Opening checkout does not reserve portions. A concurrent write may commit after the snapshot. Settlement always takes the catalog lock and checks the submitted IDs, versions and prices again for a new payment.
 
 - Under A1, create the visit on first order, append additional orders and close it when the last unpaid unit is paid, voided or transferred away. Count outstanding portions even when their sum is zero.
 - Under B1, move only unpaid units. Change table and session together, retaining the original order and transfer history. Join the destination visit or create one. Leave receipts in the source visit.
@@ -31,8 +35,8 @@ Example [PaymentRequest](../../server/src/main/java/com/aiosnova/possystem/payme
   ],
   "totalAmount": 18.00,
   "tenders": [
-    {"paymentMethodId": 1, "appliedAmount": 10.00, "receivedAmount": 10.00},
-    {"paymentMethodId": 2, "appliedAmount": 8.00, "receivedAmount": 10.00}
+    {"paymentMethodId": 2, "expectedMethodType": "CARD", "appliedAmount": 10.00, "receivedAmount": 10.00},
+    {"paymentMethodId": 1, "expectedMethodType": "CASH", "appliedAmount": 8.00, "receivedAmount": 10.00}
   ],
   "zeroAmountReason": null
 }
@@ -40,9 +44,18 @@ Example [PaymentRequest](../../server/src/main/java/com/aiosnova/possystem/payme
 
 Validate the DTO before generating the fingerprint. A zero total requires an empty tender list and a nonblank reason. The server supplies the catalog and cashier (temporarily `demo` / `Demo User`). Only the last tender may give change and it must be cash. The settlement service must verify the actual method types and amounts. New unselected units do not invalidate a checkout. Recheck every selected unit and its version before a new settlement.
 
+### Validate and calculate
+
+[PaymentValidationService.validateAndCalculate](../../server/src/main/java/com/aiosnova/possystem/payment/PaymentValidationService.java) requires a trusted catalog ID and a V26 session. It reads the selected unpaid units on the active table in one query and verifies each version. Stored unit prices already include options. For a positive total, one additional query loads active methods in the catalog. The result includes the table name, total, ordered tender snapshots and change.
+
+- HTTP 400 covers malformed selections, invalid zero settlements, insufficient or excess applied amounts, under-received tenders and invalid change.
+- HTTP 409 covers unavailable sessions, stale portions, mismatched totals, unavailable methods and changes to a selected method's type. Compare each tender's original `expectedMethodType` with the active method under the catalog lock. The database method determines change eligibility and receipt details. Never automatically replace a draft's type after a conflict.
+
+This read-only calculation does not reserve portions or record payments. During settlement, resolve any legacy session links and run the calculation inside the catalog-locked transaction after checking for a completed retry.
+
 ## 3. Save atomically
 
-Within one proposed Spring `@Transactional` service operation:
+[PaymentTransactionService.settle](../../server/src/main/java/com/aiosnova/possystem/payment/PaymentTransactionService.java) runs the following steps within one Spring `@Transactional` operation.
 
 1. Use the existing catalog lock order from [OrderService](../../server/src/main/java/com/aiosnova/possystem/order/OrderService.java) so transfer, edit, void and payment serialize consistently. Measure contention before changing lock granularity.
 2. Look up the scoped request key **before** checking current session or unit status. A completed request with the same normalized payload returns its original receipt, including after the session has closed. Reject a different payload under the same key.
@@ -50,7 +63,11 @@ Within one proposed Spring `@Transactional` service operation:
 4. Allocate the receipt number and insert the payment and tender snapshots. Mark each selected unit PAID, attach payment_id, increment version and update updated_at. Condition updates on catalog, table, session, unit ID, version and UNPAID status. Require exactly one affected row per unit.
 5. Close the visit if no unpaid units remain. Commit before showing success. A failed write rolls back all payment rows, unit updates, session changes and counter allocation.
 
-[PaymentRequestFingerprint](../../server/src/main/java/com/aiosnova/possystem/payment/PaymentRequestFingerprint.java) hashes a versioned UTF-8 representation (`payment-v1`, SHA-256). It includes catalog, session, table, expected total, cashier ID, trimmed zero-amount reason, units sorted by ID with versions and ordered tender method IDs with applied and received amounts. Money uses integer sen. The request key is a separate lookup key. Display names, receipt numbers and timestamps are excluded. Preserve the v1 encoding for retries of existing payments.
+The service returns a payment header and ordered tenders, including their stored IDs. New settlements notify order subscribers after commit. Replays and rollbacks emit no updates. The payment and its tenders share one UTC instant. The receipt number uses the date of that instant in the order time zone (default `Asia/Kuala_Lumpur`). See [time zones](README.md#time-zones) for the client display contract. The merchant label comes from the active catalog owner. The cashier remains `Demo User` until authentication is integrated.
+
+[PaymentRequestFingerprint](../../server/src/main/java/com/aiosnova/possystem/payment/PaymentRequestFingerprint.java) hashes a versioned UTF-8 representation (`payment-v2`, SHA-256). It includes catalog, session, table, expected total, cashier ID, trimmed zero-amount reason, units sorted by ID with versions and ordered tender method IDs with expected types and applied and received amounts. Money uses integer sen. The request key is a separate lookup key. Display names, receipt numbers and timestamps are excluded.
+
+Completed retries use stored snapshots even if the current method changed or was disabled. For a stored v1 fingerprint, each submitted type must also match its saved tender in order. Clients with a legacy payload missing types should first look up the receipt by request key and reconcile any unresolved collection.
 
 ## 4. Handle uncertainty
 

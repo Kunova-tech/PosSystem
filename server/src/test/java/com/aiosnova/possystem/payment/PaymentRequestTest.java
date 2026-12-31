@@ -1,5 +1,6 @@
 package com.aiosnova.possystem.payment;
 
+import com.aiosnova.possystem.payment.PaymentModels.MethodType;
 import com.aiosnova.possystem.payment.PaymentRequest.Tender;
 import com.aiosnova.possystem.payment.PaymentRequest.Unit;
 import jakarta.validation.Validation;
@@ -33,7 +34,7 @@ class PaymentRequestTest {
     @Test
     void retriesNormalizeMoneyAndUnitOrderAndExcludeLookupKeyAndDisplayName() {
         assertTrue(valid(original));
-        String expected = "5b4eaf656bc161392219b8f3bc0e0219249fa76c097287f096f0e0cd7bc6de5c";
+        String expected = "592db2f112222eb50f71dd55a72273e8190f8559ffde93d632c4a8e6aa87a1c4";
         assertEquals(expected, fingerprint(original));
         var retry = new PaymentRequest(UUID.randomUUID(), session, 10L, units.reversed(),
                 new BigDecimal("18.00"), List.of(tender(1, "10.0", "10.00"), tender(2, "8.00", "8")), null);
@@ -52,6 +53,7 @@ class PaymentRequestTest {
                 request(List.of(first, new Unit(UUID.randomUUID(), 1)), "18", tenders, null),
                 request(units, "18.01", tenders, null),
                 request(units, "18", tenders.reversed(), null),
+                request(units, "18", List.of(new Tender(1L, MethodType.QR, BigDecimal.TEN, BigDecimal.TEN), tenders.getLast()), null),
                 request(units, "18", List.of(tenders.getFirst(), tender(3, "8", "8")), null),
                 request(units, "18", List.of(tenders.getFirst(), tender(2, "8", "10")), null),
                 request(units, "18", List.of(tenders.getFirst(), tender(2, "7", "8")), null))) {
@@ -117,7 +119,8 @@ class PaymentRequestTest {
     }
 
     private static Tender tender(long methodId, String applied, String received) {
-        return new Tender(methodId, new BigDecimal(applied), new BigDecimal(received));
+        return new Tender(methodId, methodId == 1 ? MethodType.CASH : MethodType.CARD,
+                new BigDecimal(applied), new BigDecimal(received));
     }
 
     private static boolean valid(PaymentRequest request) {

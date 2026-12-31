@@ -14,8 +14,9 @@ import { useTablePagination } from '@/components/ui/useTablePagination'
 import { PosDetailsDialog } from '../components/PosDetailsDialog'
 import { PosDirectoryState } from '../components/PosDirectoryState'
 import { usePosCatalog } from '../hooks/usePosCatalog'
-import { posOwnerKey, posOwnerPath, type PosCatalogContext } from '../services/posCatalogService'
-import { subscribeOrderUpdates } from '../services/orderLive'
+import { useLiveOrders } from '../hooks/useLiveOrders'
+import { useTableLiveUpdates } from '../hooks/useTableLiveUpdates'
+import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import { fetchOrderHistory, type SavedOrder } from '../services/orderService'
 import { filterOrderHistory, groupOrderUnits, type OrderStatusFilter } from '../services/orderHistory'
 import { fetchTables, type DiningTable } from '../services/tableService'
@@ -37,64 +38,49 @@ export function OrdersPage({ voided = false }: { voided?: boolean }) {
 function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voided: boolean }) {
   const { i18n } = useTranslation()
   const label = (en: string, zh: string) => i18n.language.startsWith('zh') ? zh : en
-  const [orders, setOrders] = useState<SavedOrder[]>([])
   const [tables, setTables] = useState<DiningTable[]>([])
-  const [loading, setLoading] = useState(true)
-  const [failed, setFailed] = useState(false)
+  const [tablesLoading, setLoading] = useState(true)
+  const [tablesFailed, setFailed] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [tableRevision, setTableRevision] = useState(0)
+  const history = useLiveOrders(catalog, revision, fetchOrderHistory)
+  useTableLiveUpdates(catalog, () => setTableRevision(value => value + 1))
+  const loading = tablesLoading || history.loading
+  const failed = tablesFailed || history.error
+  const orders = useMemo(() => [...history.orders].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt) || b.number.localeCompare(a.number)), [history.orders])
   const loaded = useRef(false)
   const [query, setQuery] = useState('')
   const [dateRange, setDateRange] = useState(() => presetRange('today', new Date(), 'Asia/Kuala_Lumpur'))
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('NON_VOIDED')
   const [selection, setSelection] = useState<{ orderId: string; voidsOnly?: boolean; unitId?: string } | null>(null)
   useEffect(() => {
-    let controller: AbortController | undefined
-    let refresh: ReturnType<typeof setTimeout> | undefined
-    let refreshPending = false
-
-    function scheduleRefresh() {
-      if (controller) {
-        refreshPending = true
-        return
-      }
-      clearTimeout(refresh)
-      refresh = setTimeout(fetchLatest, 150)
-    }
+    const controller = new AbortController()
+    let retry: ReturnType<typeof setTimeout> | undefined
 
     function fetchLatest() {
-      const request = new AbortController()
-      controller = request
-      Promise.allSettled([fetchOrderHistory(catalog, request.signal), fetchTables(catalog, request.signal)])
-        .then(([history, tableList]) => {
-          if (request.signal.aborted) return
-          if (history.status === 'rejected' || tableList.status === 'rejected') {
-            if (!loaded.current) setFailed(true)
-            refresh = setTimeout(fetchLatest, 5000)
-            return
-          }
-          const rows = history.value
-          setOrders([...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.number.localeCompare(a.number)))
-          setTables(tableList.value)
+      void fetchTables(catalog, controller.signal)
+        .then(tableRows => {
+          if (controller.signal.aborted) return
+          setTables(tableRows)
           loaded.current = true
           setFailed(false)
         })
+        .catch(() => {
+          if (controller.signal.aborted) return
+          if (!loaded.current) setFailed(true)
+          retry = setTimeout(fetchLatest, 5000)
+        })
         .finally(() => {
-          if (request.signal.aborted) return
-          controller = undefined
-          setLoading(false)
-          if (refreshPending) {
-            refreshPending = false
-            scheduleRefresh()
-          }
+          if (!controller.signal.aborted) setLoading(false)
         })
     }
 
     if (!loaded.current) setLoading(true)
     setFailed(false)
     fetchLatest()
-    const stop = subscribeOrderUpdates(posOwnerPath(catalog) + '/orders/live', scheduleRefresh, () => {}, ['orders.changed', 'tables.changed'])
-    return () => { stop(); controller?.abort(); clearTimeout(refresh) }
-  }, [catalog, revision])
+    return () => { controller.abort(); clearTimeout(retry) }
+  }, [catalog, revision, tableRevision])
   function tableName(id: number) { return tables.find(table => table.id === id)?.name ?? `#${id}` }
   function tableNames(order: SavedOrder) { return [...new Set(order.units.map(unit => tableName(unit.tableId)))].join(', ') }
   function status(value: string) {

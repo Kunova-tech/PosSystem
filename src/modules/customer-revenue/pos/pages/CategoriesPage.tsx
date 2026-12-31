@@ -1,3 +1,4 @@
+import { StatusButton } from '@/components/ui/StatusButton'
 import { PosDirectoryState } from '../components/PosDirectoryState'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -708,13 +709,13 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
             <td className="pos-categories__description">{category.description || '—'}</td>
             <td>{category.itemPrefix ? <span className="pos-categories__code">{category.itemPrefix}</span> : '—'}</td>
             <td><span title={t('pos.itemCountsAreNotAvailableYet')}>—</span></td>
-            <td><button type="button" role="switch" aria-label={t('pos.nameActive', { name: category.name })} aria-checked={category.status === 'active'} aria-busy={statusUpdatingId === category.id}
-              className={`pos-categories__status pos-categories__status--${category.status}`} disabled={mutationBusy || dialogOpen || Boolean(deleteTarget) || Boolean(statusError) || (hasChildren && category.status === 'active')}
+            <td><StatusButton active={category.status === 'active'} role="switch" aria-label={t('pos.nameActive', { name: category.name })} aria-checked={category.status === 'active'} aria-busy={statusUpdatingId === category.id}
+              disabled={mutationBusy || dialogOpen || Boolean(deleteTarget) || Boolean(statusError) || (hasChildren && category.status === 'active')}
               title={hasChildren && category.status === 'active' ? t('pos.moveOrDeleteSubcategoriesBeforeMakingThisCategoryInactive') : undefined}
               onClick={() => void toggleCategoryStatus(category)}>
               {statusUpdatingId === category.id ? <span className="pos-categories__status-progress" aria-hidden="true" /> : null}
               {category.status === 'active' ? t('pos.active') : t('pos.inactive')}
-            </button></td>
+            </StatusButton></td>
             <td><div className="pos-categories__actions">
               <button type="button" disabled={mutationBusy || dialogOpen || Boolean(deleteTarget)} aria-label={t('pos.viewName', { name: category.name })} title={t('pos.viewCategory')} onClick={event => openView(category, event.currentTarget)}><IconEye /></button>
               {category.status === 'active' ? <button type="button" disabled={mutationBusy} aria-label={t('pos.editName', { name: category.name })} onClick={event => openEdit(category, event.currentTarget)}><IconPencil /></button> : null}

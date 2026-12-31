@@ -1,5 +1,6 @@
+import { StatusButton } from '@/components/ui/StatusButton'
 import { AccountAccessFields } from '../components/AccountAccessFields'
-import { fetchAccounts, saveAccount, deleteAccount, type Account, type AccountGrantChange } from '../services/accountService'
+import { fetchAccounts, fetchAccountGrants, saveAccount, deleteAccount, type Account, type AccountGrant, type AccountGrantChange } from '../services/accountService'
 import type { PosCatalogContext } from '../services/posCatalogService'
 import { ApiError } from '@/services/httpClient'
 import { useCompanyStore } from '@/stores/companyStore'
@@ -16,15 +17,18 @@ import { TextField } from '@/components/ui/TextField'
 import { FormField } from '@/components/ui/FormField'
 import { SelectField } from '@/components/ui/SelectField'
 import { ColumnFilter } from '@/components/ui/ColumnFilter'
+import { Popover } from '@/components/ui/Popover'
 import { GlassFormDialog } from '@/components/ui/GlassFormDialog'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { IconPlus, IconPencil, IconTrash, IconEye } from '@/components/icons/Icons'
+import { IconBuilding } from '@/components/navigation/SidebarIcons'
 import { usePosCatalog } from '../hooks/usePosCatalog'
-import { posOwnerKey } from '../services/posCatalogService'
+import { fetchPosCatalog, posOwnerKey } from '../services/posCatalogService'
 import { PosDirectoryState } from '../components/PosDirectoryState'
 import './CategoriesPage.css'
 import './PosDirectory.css'
 import './AccountsPage.css'
+import '@/modules/core/identity/pages/UsersDirectoryDesign.css'
 
 const blank = { username: '', name: '', status: 'ACTIVE' as Account['status'], note: '' }
 
@@ -38,7 +42,7 @@ export function AccountsPage() {
 }
 
 function AccountDirectory({ catalog }: { catalog: PosCatalogContext }) {
-  const { i18n } = useTranslation()
+  const { i18n, t } = useTranslation()
   const text = (en: string, zh: string) => i18n.language.startsWith('zh') ? zh : en
   const companies = useCompanyStore(state => state.companies)
   const groups = useCompanyStore(state => state.groups)
@@ -57,6 +61,22 @@ function AccountDirectory({ catalog }: { catalog: PosCatalogContext }) {
     return () => controller.abort()
   }, [catalog, reload])
   const [accounts, setAccounts] = useState<Account[]>([])
+  const [grantsByAccount, setGrantsByAccount] = useState<Record<number, AccountGrant[]>>({})
+  const [scopeNames, setScopeNames] = useState<Record<number, string>>({})
+  useEffect(() => {
+    const controller = new AbortController()
+    const scopes = [
+      ...companies.map(company => ({ type: 'company' as const, id: company.value, name: company.label })),
+      ...groups.map(group => ({ type: 'group' as const, id: group.id.replace(/^group-/, ''), name: t('users.inviteGroupOption', { name: group.name }) })),
+    ]
+    void Promise.allSettled(scopes.map(async scope => {
+      const context = await fetchPosCatalog(scope, controller.signal)
+      return [context.catalogId, scope.name] as const
+    })).then(results => {
+      if (!controller.signal.aborted) setScopeNames(Object.fromEntries(results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])))
+    })
+    return () => controller.abort()
+  }, [companies, groups, t])
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [editing, setEditing] = useState<Account | null>(null)
@@ -72,6 +92,30 @@ function AccountDirectory({ catalog }: { catalog: PosCatalogContext }) {
   const [notice, setNotice] = useState('')
   const visible = useMemo(() => accounts.filter(account => (status === 'all' || account.status === status) && [account.username, account.name, account.note].join(' ').toLowerCase().includes(query.trim().toLowerCase())), [accounts, status, query])
   const pages = useTablePagination(visible, loading, query + ':' + status)
+  const visibleAccountIds = pages.rows.map(account => account.id).join(',')
+  useEffect(() => {
+    if (!visibleAccountIds || loading) return
+    const controller = new AbortController()
+    for (const id of visibleAccountIds.split(',').map(Number)) {
+      void fetchAccountGrants(catalog, id, controller.signal).then(grants => {
+        if (!controller.signal.aborted) setGrantsByAccount(current => ({ ...current, [id]: grants }))
+      }).catch(() => {})
+    }
+    return () => controller.abort()
+  }, [catalog, visibleAccountIds, loading, reload])
+  function companyAccess(account: Account) {
+    const currentName = scopeNames[catalog.catalogId] ?? ownerName ?? catalog.id
+    const extraScopes = (grantsByAccount[account.id] ?? []).filter(grant => grant.catalogId !== catalog.catalogId && scopeNames[grant.catalogId])
+    const accessLabel = t('users.entityAccessTitle')
+    return <div className="directory-design-companies"><span>{currentName}</span>
+      {extraScopes.length > 0 && <Popover label={accessLabel} trigger={<>+{extraScopes.length}</>}>
+        <header className="directory-company-popover__header"><h2>{accessLabel}</h2><span>{extraScopes.length + 1}</span></header>
+        <ul className="directory-company-popover__list" tabIndex={0} aria-label={accessLabel}>
+          {extraScopes.map(grant => <li key={grant.catalogId}><IconBuilding aria-hidden="true" /><span>{scopeNames[grant.catalogId]}</span></li>)}
+        </ul>
+      </Popover>}
+    </div>
+  }
   const statusText = (value: string) => value === 'ACTIVE' ? text('Active', '启用') : text('Inactive', '停用')
   function close() { setOpen(false); setPassword(''); setConfirmation(''); setError('') }
   function edit(account?: Account) {
@@ -118,12 +162,12 @@ function AccountDirectory({ catalog }: { catalog: PosCatalogContext }) {
       {loadError && <PosDirectoryState message={text('Could not load accounts.', '无法加载账号。')} error onRetry={() => setReload(value => value + 1)} />}
       {loading && <PosDirectoryState message={text('Loading accounts…', '正在加载账号…')} />}
       <DataTable className="pos-categories__table-wrap" tableClassName="pos-categories__table" scrollRef={pages.tableRef} ariaLabel={text('Accounts', '账号')} afterTable={!visible.length && <div className="pos-categories__empty">{accounts.length ? text('No matching accounts.', '没有符合条件的账号。') : text('No accounts yet. Add your first account.', '暂无账号，点击“新增账号”开始。')}</div>}>
-        <thead><tr><th>{text('Username', '用户名')}</th><th>{text('Display name', '显示名称')}</th><th><span className="ui-column-heading">{text('Status', '状态')}<ColumnFilter id="pos-account-status" label={text('Status', '状态')} value={status} onChange={setStatus} options={[{ value: 'all', label: text('All', '全部') }, { value: 'ACTIVE', label: statusText('ACTIVE') }, { value: 'INACTIVE', label: statusText('INACTIVE') }]} /></span></th><th>{text('Note', '备注')}</th><th>{text('Actions', '操作')}</th></tr></thead>
-        <tbody>{pages.rows.map(account => <tr key={account.id}><td><strong>{account.username}</strong></td><td>{account.name}</td><td><Button variant="ghost" aria-label={text('Toggle status for ', '切换账号状态：') + account.username} disabled={busy} onClick={() => void toggle(account)}>{statusText(account.status)}</Button></td><td>{account.note || '—'}</td><td><div className="pos-accounts__actions"><Button variant="secondary" size="icon" aria-label={text('View ', '查看 ') + account.username} onClick={() => setViewing(account)}><IconEye /></Button><Button variant="secondary" size="icon" aria-label={text('Edit ', '编辑 ') + account.username} onClick={() => edit(account)}><IconPencil /></Button><Button variant="danger" size="icon" aria-label={text('Remove company access for ', '移除公司权限：') + account.username} onClick={() => setDeleting(account)}><IconTrash /></Button></div></td></tr>)}</tbody>
+        <thead><tr><th>{text('Username', '用户名')}</th><th>{text('Display name', '显示名称')}</th><th>{text('Company', '公司')}</th><th>{text('Note', '备注')}</th><th><span className="ui-column-heading">{text('Status', '状态')}<ColumnFilter id="pos-account-status" label={text('Status', '状态')} value={status} onChange={setStatus} options={[{ value: 'all', label: text('All', '全部') }, { value: 'ACTIVE', label: statusText('ACTIVE') }, { value: 'INACTIVE', label: statusText('INACTIVE') }]} /></span></th><th className="pos-accounts__actions-heading">{text('Actions', '操作')}</th></tr></thead>
+        <tbody>{pages.rows.map(account => <tr key={account.id}><td><strong>{account.username}</strong></td><td>{account.name}</td><td>{companyAccess(account)}</td><td>{account.note || '—'}</td><td className="identity-table__status"><StatusButton active={account.status === 'ACTIVE'} aria-label={text('Toggle status for ', '切换账号状态：') + account.username} disabled={busy} onClick={() => void toggle(account)}>{statusText(account.status)}</StatusButton></td><td><div className="pos-accounts__actions"><Button variant="secondary" size="icon" aria-label={text('View ', '查看 ') + account.username} onClick={() => setViewing(account)}><IconEye /></Button><Button variant="secondary" size="icon" aria-label={text('Edit ', '编辑 ') + account.username} onClick={() => edit(account)}><IconPencil /></Button>{account.status === 'INACTIVE' && <Button variant="danger" size="icon" aria-label={text('Remove company access for ', '移除公司权限：') + account.username} onClick={() => setDeleting(account)}><IconTrash /></Button>}</div></td></tr>)}</tbody>
       </DataTable>
+      <span role="status" className="pos-accounts__notice">{notice}</span>
       <div className="pos-pagination"><TablePagination id="pos-accounts-pagination" {...pages.pagination} pagesLabel={text('Accounts', '账号')} menuPortal /></div>
     </TablePanel>
-    <span role="status" className="pos-accounts__notice">{notice}</span>
     <GlassFormDialog open={open} className="pos-accounts__grant-dialog" confirmDisabled={!accessReady} title={editing ? text('Edit account', '编辑账号') : text('Add account', '新增账号')} busy={busy} confirmLabel={text('Save', '保存')} cancelLabel={text('Cancel', '取消')} onConfirm={save} onCancel={close} error={error} description={<form id="pos-account-form" className="pos-accounts__form" onSubmit={event => { event.preventDefault(); save() }}>
       <FormField label={text('Username', '用户名')} htmlFor="pos-account-username"><TextField id="pos-account-username" autoComplete="off" maxLength={80} value={draft.username} onChange={event => setDraft(current => ({ ...current, username: event.target.value }))} /></FormField>
       <FormField label={text('Display name', '显示名称')} htmlFor="pos-account-name"><TextField id="pos-account-name" maxLength={80} value={draft.name} onChange={event => setDraft(current => ({ ...current, name: event.target.value }))} /></FormField>

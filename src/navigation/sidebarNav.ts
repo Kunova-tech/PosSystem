@@ -51,21 +51,22 @@ function link(label: string, basePath: string): SidebarLink {
   }
 }
 
-function group(label: string, basePath: string, childLabels: string[]): SidebarGroup {
-  const path = `${basePath}/${slugify(label)}`
+function group(label: string, basePath: string, childLabels: string[], pathSegment = slugify(label)): SidebarGroup {
+  const path = `${basePath}/${pathSegment}`
+  const id = `${basePath}/${slugify(label)}`.replace(/^\//, '').replace(/\//g, '.')
   return {
     kind: 'group',
-    id: path.replace(/^\//, '').replace(/\//g, '.'),
+    id,
     label,
-    children: childLabels.map((child) => link(child, path)),
+    children: childLabels.map((child) => ({ ...link(child, path), id: `${id}.${slugify(child)}` })),
   }
 }
 
 function moduleGroup(
   basePath: string,
-  modules: Array<{ label: string; items: string[] }>,
+  modules: Array<{ label: string; items: string[]; pathSegment?: string }>,
 ): SidebarGroup[] {
-  return modules.map((module) => group(module.label, basePath, module.items))
+  return modules.map((module) => group(module.label, basePath, module.items, module.pathSegment))
 }
 
 export const sidebarUtilities: SidebarUtilityItem[] = [
@@ -79,8 +80,8 @@ const posTerminalLink = link('POS Terminal', posPath)
 export const posFeDemoLink = link('POS FE Demo', posPath)
 export const floorManagementLink: SidebarLink = {
   kind: 'link',
-  id: 'customer-revenue.management',
-  label: 'Management',
+  id: 'customer-revenue.layout-management',
+  label: 'Layout Management',
   path: '/customer-revenue/management/tables',
 }
 export const orderManagementLink: SidebarLink = {
@@ -169,7 +170,8 @@ export const sidebarSections: SidebarSection[] = [
         items: [posTerminalLink, posFeDemoLink].map((item) => item.label),
       },
       {
-        label: 'Management',
+        label: floorManagementLink.label,
+        pathSegment: 'management',
         items: ['Tables', 'POS Layout'],
       },
       {
@@ -458,7 +460,7 @@ export function findSidebarLink(
 const accountSection = sidebarSections.find(section => section.id === 'customer-revenue')!
 accountSection.children.push({ kind: 'group', id: 'customer-revenue.accounts', label: 'Account', children: [{ ...accountLink, id: 'customer-revenue.accounts.account' }] })
 const revenueSection = sidebarSections.find(section => section.id === 'customer-revenue')!
-revenueSection.children.splice(revenueSection.children.findIndex(node => node.id === 'customer-revenue.management') + 1, 0, {
+revenueSection.children.splice(revenueSection.children.findIndex(node => node.id === floorManagementLink.id) + 1, 0, {
   kind: 'group', id: 'customer-revenue.order-management', label: 'Order Management', children: orderTabs,
 })
 

@@ -5,6 +5,7 @@ import com.aiosnova.possystem.table.DiningTableService.Position;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.List;
+import java.util.Map;
 import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.ResponseEntity;
@@ -27,6 +28,10 @@ public class DiningTableController {
     }
     private Long catalogId(String type, Long ownerId) {
         return ("companies".equals(type) ? catalogs.findForCompany(ownerId) : catalogs.findForGroup(ownerId)).id();
+    }
+    @ExceptionHandler(DiningTableService.TableConflict.class)
+    public ResponseEntity<Map<String, String>> tableConflict(DiningTableService.TableConflict failure) {
+        return ResponseEntity.status(failure.getStatusCode()).body(Map.of("message", failure.getReason()));
     }
     @GetMapping
     public List<DiningTableService.DiningTable> list(@PathVariable String ownerType, @PathVariable Long ownerId) {

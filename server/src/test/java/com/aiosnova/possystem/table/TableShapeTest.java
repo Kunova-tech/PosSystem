@@ -1,6 +1,7 @@
 package com.aiosnova.possystem.table;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
@@ -34,5 +35,18 @@ class TableShapeTest {
                 new DiningTableController.TableRequest("A1", 4, "INACTIVE", TableShape.SQUARE)));
         assertEquals(409, error.getStatusCode().value());
         verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void deletingATableReferencedByAnOrderReturnsAHistoryConflict() {
+        var jdbc = mock(JdbcTemplate.class);
+        when(jdbc.update("DELETE FROM dining_tables WHERE catalog_id = ? AND id = ? AND status = 'INACTIVE'", 1L, 7L))
+                .thenThrow(new DataIntegrityViolationException("Order references this table"));
+        var service = new DiningTableService(jdbc);
+        var controller = new DiningTableController(service, null);
+        var failure = assertThrows(DiningTableService.TableConflict.class, () -> service.delete(1L, 7L));
+        var response = controller.tableConflict(failure);
+        assertEquals(409, response.getStatusCode().value());
+        assertEquals("TABLE_HAS_TRANSACTION_HISTORY", response.getBody().get("message"));
     }
 }

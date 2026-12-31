@@ -14,7 +14,8 @@ import { useTablePagination } from '@/components/ui/useTablePagination'
 import { PosDetailsDialog } from '../components/PosDetailsDialog'
 import { PosDirectoryState } from '../components/PosDirectoryState'
 import { usePosCatalog } from '../hooks/usePosCatalog'
-import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
+import { posOwnerKey, posOwnerPath, type PosCatalogContext } from '../services/posCatalogService'
+import { subscribeOrderUpdates } from '../services/orderLive'
 import { fetchOrderHistory, type SavedOrder } from '../services/orderService'
 import { filterOrderHistory, groupOrderUnits, type OrderStatusFilter } from '../services/orderHistory'
 import { fetchTables, type DiningTable } from '../services/tableService'
@@ -45,26 +46,54 @@ function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voide
   const [query, setQuery] = useState('')
   const [dateRange, setDateRange] = useState(() => presetRange('today', new Date(), 'Asia/Kuala_Lumpur'))
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('NON_VOIDED')
-  const [selected, setSelected] = useState<SavedOrder | null>(null)
+  const [selection, setSelection] = useState<{ orderId: string; voidsOnly?: boolean; unitId?: string } | null>(null)
   useEffect(() => {
-    const controller = new AbortController()
-    let retry: ReturnType<typeof setTimeout> | undefined
+    let controller: AbortController | undefined
+    let refresh: ReturnType<typeof setTimeout> | undefined
+    let refreshPending = false
+
+    function scheduleRefresh() {
+      if (controller) {
+        refreshPending = true
+        return
+      }
+      clearTimeout(refresh)
+      refresh = setTimeout(fetchLatest, 150)
+    }
+
+    function fetchLatest() {
+      const request = new AbortController()
+      controller = request
+      Promise.allSettled([fetchOrderHistory(catalog, request.signal), fetchTables(catalog, request.signal)])
+        .then(([history, tableList]) => {
+          if (request.signal.aborted) return
+          if (history.status === 'rejected' || tableList.status === 'rejected') {
+            if (!loaded.current) setFailed(true)
+            refresh = setTimeout(fetchLatest, 5000)
+            return
+          }
+          const rows = history.value
+          setOrders([...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.number.localeCompare(a.number)))
+          setTables(tableList.value)
+          loaded.current = true
+          setFailed(false)
+        })
+        .finally(() => {
+          if (request.signal.aborted) return
+          controller = undefined
+          setLoading(false)
+          if (refreshPending) {
+            refreshPending = false
+            scheduleRefresh()
+          }
+        })
+    }
+
     if (!loaded.current) setLoading(true)
     setFailed(false)
-    Promise.all([fetchOrderHistory(catalog, controller.signal), fetchTables(catalog, controller.signal)])
-      .then(([rows, tableRows]) => {
-        if (controller.signal.aborted) return
-        setOrders([...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.number.localeCompare(a.number)))
-        setTables(tableRows)
-        loaded.current = true
-      }).catch(() => {
-        if (!controller.signal.aborted) {
-          setFailed(true)
-          retry = setTimeout(() => setRevision(value => value + 1), 5000)
-        }
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => { controller.abort(); clearTimeout(retry) }
+    fetchLatest()
+    const stop = subscribeOrderUpdates(posOwnerPath(catalog) + '/orders/live', scheduleRefresh, () => {}, ['orders.changed', 'tables.changed'])
+    return () => { stop(); controller?.abort(); clearTimeout(refresh) }
   }, [catalog, revision])
   function tableName(id: number) { return tables.find(table => table.id === id)?.name ?? `#${id}` }
   function tableNames(order: SavedOrder) { return [...new Set(order.units.map(unit => tableName(unit.tableId)))].join(', ') }
@@ -74,7 +103,11 @@ function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voide
   function orderStatus(order: SavedOrder) { return [...new Set(order.units.map(unit => status(unit.paymentStatus)))].join(' / ') }
   function voidReasons(order: SavedOrder) { return [...new Set(order.units.filter(unit => unit.paymentStatus === 'VOIDED').map(unit => unit.voidReason?.trim()).filter(Boolean))].join(' / ') || '—' }
   const voidedByOrder = new Map(orders.map(order => [order.id, order.units.filter(unit => unit.paymentStatus === 'VOIDED')]))
-  const viewingVoids = !!selected?.units.length && selected.units.every(unit => unit.paymentStatus === 'VOIDED')
+  const selectedOrder = orders.find(order => order.id === selection?.orderId)
+  const selected = selectedOrder && (selection?.voidsOnly
+    ? { ...selectedOrder, units: selectedOrder.units.filter(unit => unit.paymentStatus === 'VOIDED' && (!selection.unitId || unit.id === selection.unitId)) }
+    : filterOrderHistory([selectedOrder], 'all')[0])
+  const viewingVoids = !!selection?.voidsOnly || (!!selected?.units.length && selected.units.every(unit => unit.paymentStatus === 'VOIDED'))
   const selectedUnits = selected?.units.filter(unit => viewingVoids || unit.paymentStatus !== 'VOIDED') ?? []
   const term = query.trim().toLowerCase()
   // Pagination measures rows when this array changes. Keep it stable while
@@ -117,18 +150,18 @@ function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voide
           {voided ? <><td><strong>#{order.number}</strong></td><td><strong>{order.units[0].name}</strong><small className="pos-orders__unit-number">#{order.units[0].number}</small></td></> : <td><strong>#{order.number}</strong>
             {!!voidedByOrder.get(order.id)?.length && <button type="button" className="pos-orders__void-badge"
               aria-label={label(`View ${voidedByOrder.get(order.id)!.length} voided items for order #${order.number}`, `查看订单 #${order.number} 的 ${voidedByOrder.get(order.id)!.length} 项作废记录`)}
-              onClick={() => setSelected({ ...order, units: voidedByOrder.get(order.id)! })}>
+              onClick={() => setSelection({ orderId: order.id, voidsOnly: true })}>
               {label(`${voidedByOrder.get(order.id)!.length} item(s) voided`, `已作废 ${voidedByOrder.get(order.id)!.length} 项`)}
             </button>}
           </td>}
           <td data-column="table">{tableNames(order)}</td><td>{date(order.createdAt)}</td>
           <td data-column="portions">{voided ? order.units.length : order.units.filter(unit => unit.paymentStatus !== 'VOIDED').length}</td><td>{money(voided ? order.units : order.units.filter(unit => unit.paymentStatus !== 'VOIDED'))}</td><td>{orderStatus(order)}</td>
           {voided && <td className="pos-orders__void-reason">{voidReasons(order)}</td>}
-          <td data-column="details"><div className="pos-orders__actions"><Button variant="secondary" size="icon" aria-label={`${label('View order', '查看订单')} #${order.number}`} title={label('View order', '查看订单')} onClick={() => setSelected(order)}><IconEye /></Button></div></td>
+          <td data-column="details"><div className="pos-orders__actions"><Button variant="secondary" size="icon" aria-label={`${label('View order', '查看订单')} #${order.number}`} title={label('View order', '查看订单')} onClick={() => setSelection(voided ? { orderId: order.id, voidsOnly: true, unitId: order.units[0].id } : { orderId: order.id })}><IconEye /></Button></div></td>
         </tr>)}</tbody></DataTable>}
       <div className="pos-pagination"><TablePagination id="pos-orders-pagination" {...pages.pagination} pagesLabel={voided ? label('Voided Items', '已作废菜品') : label('Orders', '订单')} menuPortal /></div>
     </TablePanel>
-    {selected && <PosDetailsDialog className="pos-void-details-dialog" title={viewingVoids ? label('Voided items', '作废菜品记录') : label('Order details', '订单明细')} onClose={() => setSelected(null)} fields={[
+    {selected && <PosDetailsDialog className="pos-void-details-dialog" title={viewingVoids ? label('Voided items', '作废菜品记录') : label('Order details', '订单明细')} onClose={() => setSelection(null)} fields={[
       { label: label('Order', '订单号'), value: `#${selected.number}` },
       { label: label('Table', '桌台'), value: tableNames(selected) || tableName(selected.originalTableId) },
       { label: label('Placed at', '下单时间'), value: date(selected.createdAt) },

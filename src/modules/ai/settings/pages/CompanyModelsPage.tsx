@@ -1,3 +1,4 @@
+import { StatusButton } from '@/components/ui/StatusButton'
 import { SearchField } from '@/components/ui/SearchField'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -173,7 +174,7 @@ export function CompanyModelsWorkspace({ companyId, providerId, initialCreate = 
             return <tr key={model.id}>{selecting ? <td><input type="checkbox" aria-label={`Select ${model.name} (${parent?.name ?? model.providerId})`} checked={selectedIds.includes(model.id)} disabled={locked} onChange={event => setSelectedIds(ids => event.target.checked ? [...new Set([...ids, model.id])] : ids.filter(id => id !== model.id))} /></td> : null}
               <td><div className="ai-company-model-name"><strong title={model.name}>{model.name}</strong><small title={model.modelId}>{model.modelId}</small></div></td>
               <td className="ai-company-model-provider-cell"><span className="ai-company-model-provider" title={parent?.name}>{parent?.name ?? 'Unavailable'}</span></td>
-              <td className="ai-company-model-status"><button type="button" disabled={locked} className={`console-status console-status--${model.status === 'enabled' ? 'active' : model.status} console-status--clickable`} onClick={() => void toggleStatus(model)}>{model.status}</button></td>
+              <td className="ai-company-model-status"><StatusButton active={model.status === 'enabled'} disabled={locked} onClick={() => void toggleStatus(model)}>{model.status}</StatusButton></td>
               <td className="ai-company-model-type"><span className="console-chip">{model.type}</span></td><td>{model.contextWindow == null ? 'Unknown' : model.contextWindow.toLocaleString()}</td>
               <td className="console-table__actions"><div className="ai-company-model-row-actions">
                 {model.status === 'disabled' ? <IconButton variant="danger" label={`Delete ${model.name}`} disabled={locked} onClick={() => request('delete', [model], 'This model configuration')}><IconTrash /></IconButton> : <IconButton label={`Edit ${model.name}`} disabled={locked} onClick={() => setEditor({ target: structuredClone(model) })}><IconPencil /></IconButton>}

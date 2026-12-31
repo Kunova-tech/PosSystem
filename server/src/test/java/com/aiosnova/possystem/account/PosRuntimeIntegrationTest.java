@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @SpringBootTest(classes = PosRuntimeIntegrationTest.App.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
- properties = {"VITE_POS_CATALOG_ID=1", "spring.profiles.active=database,pos-runtime-integration", "spring.config.import=", "server.port=0", "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration"})
+ properties = {"POS_CATALOG_ID=1", "spring.profiles.active=database,pos-runtime-integration", "spring.config.import=", "server.port=0", "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration"})
 class PosRuntimeIntegrationTest {
  @Configuration @Profile("pos-runtime-integration") @EnableAutoConfiguration @org.springframework.transaction.annotation.EnableTransactionManagement
  @Import({PosEntryController.class, PosCatalogController.class, PosSessionService.class, PosRuntimeFilter.class, OrderSocket.class, OrderSocketConfig.class})
@@ -30,6 +30,7 @@ class PosRuntimeIntegrationTest {
    jdbc.execute("CREATE TABLE pos_catalogs (id BIGINT PRIMARY KEY)");
    jdbc.execute("CREATE TABLE companies (id BIGINT PRIMARY KEY, name VARCHAR(150))");
    jdbc.execute("CREATE TABLE company_groups (id BIGINT PRIMARY KEY, name VARCHAR(150))");
+   jdbc.update("INSERT INTO companies (id, name) VALUES (10, 'Garden Bistro')");
    jdbc.update("INSERT INTO pos_catalogs VALUES (1), (2)");
    new ResourceDatabasePopulator(new ClassPathResource("db/migration/V27__create_pos_accounts_and_access.sql")).execute(ds);
    return jdbc;
@@ -74,6 +75,14 @@ class PosRuntimeIntegrationTest {
   assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> accounts.find(1L, account.id()));
  }
  URI uri(String path) { return URI.create("http://127.0.0.1:" + port + path); }
+ @Test void brandingUsesConfiguredCatalogBeforeLogin() throws Exception {
+  try (var client = HttpClient.newHttpClient()) {
+   var response = client.send(HttpRequest.newBuilder(uri("/api/pos-entry/branding?catalogId=2")).GET().build(),
+    HttpResponse.BodyHandlers.ofString());
+   assertEquals(200, response.statusCode(), response.body());
+   assertEquals("{\"restaurantName\":\"Garden Bistro\"}", response.body());
+  }
+ }
  @Test void realLoginSessionRoutingWebSocketAndRevocation() throws Exception {
   var account = accounts.save(1L, null, new PosAccountService.Draft("integration-user", "User", "ACTIVE", "", "password-123"));
   accounts.grant(1L, account.id(), 2L, true, "ACTIVE");

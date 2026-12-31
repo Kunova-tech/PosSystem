@@ -1,8 +1,10 @@
 package com.aiosnova.possystem.catalog;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,7 +24,7 @@ public class PosEntryController {
     public PosEntryController(
             @Value("${VITE_POS_USERNAME:}") String username,
             @Value("${VITE_POS_PASSWORD:}") String password,
-            @Value("${VITE_POS_CATALOG_ID:}") String catalogId) {
+            @Value("${POS_CATALOG_ID:}") String catalogId) {
         this.username = username;
         this.password = password;
         this.catalogId = catalogId;
@@ -56,6 +58,16 @@ public class PosEntryController {
         return response;
     }
     public record SessionResponse(Long accountId, Long catalogId, String name, String ownerName) {}
+    public record BrandingResponse(String restaurantName) {}
+
+    @GetMapping("/api/pos-entry/branding")
+    public ResponseEntity<BrandingResponse> branding() {
+        if (accounts == null || catalogId.isBlank()) {
+            return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new BrandingResponse(accounts.ownerName(configuredCatalogId())));
+    }
 
     @org.springframework.web.bind.annotation.GetMapping("/api/pos-entry/session")
     public ResponseEntity<SessionResponse> session(jakarta.servlet.http.HttpServletRequest http) {
@@ -71,25 +83,12 @@ public class PosEntryController {
     }
     public ResponseEntity<LoginResponse> login(LoginRequest request) {
         if (accounts != null) {
-            Long selectedCatalog = null;
-            if (!catalogId.isBlank()) {
-                try {
-                    selectedCatalog = Long.parseLong(catalogId.trim());
-                    if (selectedCatalog <= 0 || selectedCatalog > 9007199254740991L) throw new NumberFormatException();
-                } catch (NumberFormatException failure) {
-                    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
-                }
-            }
+            Long selectedCatalog = catalogId.isBlank() ? null : configuredCatalogId();
             var access = accounts.authenticateRuntime(request.username(), request.password(), selectedCatalog);
             return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(new LoginResponse(access.catalogId(), access.companyId(), access.groupId(), access.companies(), access.accountId(), access.name()));
         }
-        long id;
-        try {
-            id = Long.parseLong(catalogId.trim());
-        } catch (NumberFormatException exception) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
-        }
-        if (username.isBlank() || password.isBlank() || id <= 0 || id > 9007199254740991L) {
+        long id = configuredCatalogId();
+        if (username.isBlank() || password.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         }
         if (!username.equals(request.username()) || !password.equals(request.password())) {
@@ -97,5 +96,15 @@ public class PosEntryController {
         }
         return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
                 .body(new LoginResponse(id));
+    }
+
+    private long configuredCatalogId() {
+        try {
+            long id = Long.parseLong(catalogId.trim());
+            if (id <= 0 || id > 9007199254740991L) throw new NumberFormatException();
+            return id;
+        } catch (NumberFormatException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        }
     }
 }

@@ -38,15 +38,6 @@ public class PosRuntimeFilter extends OncePerRequestFilter {
                 if (parts.length < 5) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
                 String resource = parts[4];
                 boolean floorWrite = "PUT".equals(request.getMethod()) && resource.equals("tables") && parts.length == 6 && "layout".equals(parts[5]);
-                
-                System.out.println("Method: " + request.getMethod());
-                System.out.println("Path: " + path);
-                System.out.println("Resource: " + resource);
-                System.out.println("Floor Write: " + floorWrite);
-                System.out.println("Actor Catalog: " + actor.catalogId());
-                System.out.println("Target Catalog: " + catalogId);
-
-
                 if (!(resource.equals("orders") || (read && java.util.Set.of("tables", "items", "categories", "item-classes", "pos-catalog", "void-reasons").contains(resource)) || floorWrite)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
             } else throw new ResponseStatusException(HttpStatus.FORBIDDEN);
             if (!actor.catalogId().equals(catalogId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);

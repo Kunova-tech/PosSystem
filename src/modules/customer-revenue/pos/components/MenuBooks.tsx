@@ -1,6 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { IconPlus } from '@/components/icons/Icons'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/Button'
+import { GlassFormDialog } from '@/components/ui/GlassFormDialog'
+import { CheckList } from '@/components/ui/CheckList'
+import { TextField } from '@/components/ui/TextField'
+import { SearchField } from '@/components/ui/SearchField'
+import { SelectField } from '@/components/ui/SelectField'
 import { apiRequest } from '@/services/httpClient'
 import { useCompanyStore } from '@/stores/companyStore'
 import { fetchPosCatalog } from '../services/posCatalogService'
@@ -10,10 +16,9 @@ type Book = { id: string | null; name: string; revision: number; itemIds: number
 const endpoint = '/api/item-library/1/menu-books'
 const empty: Book = { id: null, name: '', revision: 0, itemIds: [], catalogIds: [] }
 
-export function MenuBooks({ items, onFilter, disabled }: {
+export function MenuBooks({ items, onFilter }: {
   items: ItemResponse[]
   onFilter: (ids: Set<number> | null) => void
-  disabled: boolean
 }) {
   const { t } = useTranslation()
   const companies = useCompanyStore(state => state.companies)
@@ -25,7 +30,6 @@ export function MenuBooks({ items, onFilter, disabled }: {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [retry, reload] = useState(0)
-  const dialog = useRef<HTMLDialogElement>(null)
   const current = books.find(book => book.id === selected)
   const open = !!draft
 
@@ -46,8 +50,6 @@ export function MenuBooks({ items, onFilter, disabled }: {
   useEffect(() => {
     if (!open) return
     const controller = new AbortController()
-    const element = dialog.current
-    element?.showModal()
     setSearch('')
     setOutlets([])
     Promise.all(companies.map(async company => {
@@ -56,7 +58,7 @@ export function MenuBooks({ items, onFilter, disabled }: {
     })).then(rows => {
       if (!controller.signal.aborted) setOutlets(rows)
     }).catch(reason => { if (!controller.signal.aborted) setError(reason.message) })
-    return () => { controller.abort(); element?.close() }
+    return () => controller.abort()
   }, [open, companies])
 
   function toggle(field: 'itemIds' | 'catalogIds', id: number) {
@@ -84,38 +86,50 @@ export function MenuBooks({ items, onFilter, disabled }: {
   }
 
   return <div className="menu-books">
-    <strong>{t('pos.books')}</strong>
-    <select aria-label={t('pos.books')} value={selected} onChange={event => select(event.target.value)}>
-      <option value="">{t('pos.bookAll')}</option>
-      {books.map(book => <option key={book.id} value={book.id!}>{book.name} ({book.itemIds.length})</option>)}
-    </select>
-    <Button variant="secondary" disabled={disabled || !!error} onClick={() => edit(empty)}>{t('pos.bookNew')}</Button>
-    {current && <Button disabled={disabled || !!error} onClick={() => edit(current)}>{t('pos.bookEdit')}</Button>}
+    <div className="menu-books__filter">
+      <label htmlFor="pos-menu-book"><strong>{t('pos.books')}</strong></label>
+      <SelectField id="pos-menu-book" label={t('pos.books')} value={selected} onChange={select}
+        options={[{ value: '', label: t('pos.bookAll') }, ...books.map(book => ({
+          value: book.id!, label: `${book.name} (${book.itemIds.length})`,
+        }))]} />
+    </div>
+    {current && <Button disabled={!!error} onClick={() => edit(current)}>{t('pos.bookEdit')}</Button>}
+    <Button variant="secondary" disabled={!!error} onClick={() => edit(empty)}><IconPlus /> {t('pos.bookNew')}</Button>
     {!draft && error && <><span role="alert">{error}</span><Button onClick={() => reload(retry + 1)}>{t('pos.retry')}</Button></>}
-    {draft && <dialog ref={dialog} aria-label={t('pos.books')} onCancel={event => {
-      event.preventDefault()
-      if (!saving) { edit(null); setError('') }
-    }}>
-      <form onSubmit={event => { event.preventDefault(); void save() }}>
-        <h2>{t(draft.id ? 'pos.bookEdit' : 'pos.bookNew')}</h2>
-        <input required maxLength={100} placeholder={t('pos.bookName')} aria-label={t('pos.bookName')}
-          value={draft.name} onChange={event => edit({ ...draft, name: event.target.value })} />
-        <div className="menu-books__grid">
-          <section><strong>{t('pos.bookItems')} ({draft.itemIds.length})</strong>
-            <input type="search" placeholder={t('pos.bookSearch')} value={search} onChange={event => setSearch(event.target.value)} />
-            <div>{items.filter(item => (item.code + ' ' + item.name).toLowerCase().includes(search.trim().toLowerCase()))
-              .map(item => <label key={item.id}><input type="checkbox" checked={draft.itemIds.includes(item.id)}
-                onChange={() => toggle('itemIds', item.id)} />{item.code} · {item.name}</label>)}</div>
+    {draft && <GlassFormDialog open className="menu-book-editor" title={t(draft.id ? 'pos.bookEdit' : 'pos.bookNew')}
+      busy={saving} error={error} confirmDisabled={!draft.name.trim() || outlets.length !== companies.length}
+      confirmLabel={t('pos.bookSave')} cancelLabel={t('pos.bookCancel')} onConfirm={save}
+      onCancel={() => { edit(null); setError('') }}
+      description={<>
+        <div className="menu-book-editor__name">
+          <label htmlFor="menu-book-name">{t('pos.bookName')}</label>
+          <TextField id="menu-book-name" required maxLength={100} value={draft.name} disabled={saving}
+            onKeyDown={event => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing && draft.name.trim() && outlets.length === companies.length) void save()
+            }}
+            onChange={event => edit({ ...draft, name: event.target.value })} />
+        </div>
+        <div className="menu-book-editor__panels">
+          <section>
+            <h3>{t('pos.bookItems')} <span>{draft.itemIds.length}</span></h3>
+            <SearchField aria-label={t('pos.bookSearch')} placeholder={t('pos.bookSearch')} value={search}
+              onChange={event => setSearch(event.target.value)} />
+            <div className="menu-book-editor__list">
+              <CheckList ariaLabel={t('pos.bookItems')} emptyLabel={t('pos.noItemsFound')} disabled={saving}
+                items={items.filter(item => (item.code + ' ' + item.name).toLowerCase().includes(search.trim().toLowerCase()))
+                  .map(item => ({ value: String(item.id), label: item.name, hint: item.code }))}
+                selected={draft.itemIds.map(String)} onToggle={id => toggle('itemIds', Number(id))} />
+            </div>
           </section>
-          <section><strong>{t('pos.bookOutlets')} ({draft.catalogIds.length})</strong>
-            <div>{outlets.map(row => <label key={row.id}><input type="checkbox" checked={draft.catalogIds.includes(row.id)}
-              onChange={() => toggle('catalogIds', row.id)} />{row.name}</label>)}</div>
+          <section>
+            <h3>{t('pos.bookOutlets')} <span>{draft.catalogIds.length}</span></h3>
+            <div className="menu-book-editor__list">
+              <CheckList ariaLabel={t('pos.bookOutlets')} emptyLabel={error ? '—' : t(companies.length ? 'pos.loadingPosCatalog' : 'pos.bookNoOutlets')}
+                disabled={saving} items={outlets.map(row => ({ value: String(row.id), label: row.name }))}
+                selected={draft.catalogIds.map(String)} onToggle={id => toggle('catalogIds', Number(id))} />
+            </div>
           </section>
         </div>
-        {error && <p role="alert">{error}</p>}
-        <footer><Button type="button" variant="secondary" disabled={saving} onClick={() => { edit(null); setError('') }}>{t('pos.bookCancel')}</Button>
-          <Button type="submit" disabled={saving || !draft.name.trim() || outlets.length !== companies.length}>{t('pos.bookSave')}</Button></footer>
-      </form>
-    </dialog>}
+      </>} />}
   </div>
 }

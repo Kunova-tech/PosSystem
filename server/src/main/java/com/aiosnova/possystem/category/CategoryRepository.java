@@ -171,15 +171,8 @@ public class CategoryRepository {
     return !jdbc.queryForList("""
             SELECT catalog.id
             FROM pos_catalogs AS catalog
-            LEFT JOIN companies AS company
-                ON company.id = catalog.company_id
-            LEFT JOIN company_groups AS company_group
-                ON company_group.id = catalog.group_id
             WHERE catalog.id = ?
-              AND (
-                  company.status = 'ACTIVE'
-                  OR company_group.status = 'ACTIVE'
-              )
+              AND catalog.central_marker = 1
             FOR UPDATE
             """,
             Long.class,

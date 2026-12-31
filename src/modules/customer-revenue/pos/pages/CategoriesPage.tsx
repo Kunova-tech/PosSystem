@@ -14,8 +14,8 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ColumnFilter } from '@/components/ui/ColumnFilter'
 import { IconPlus, IconPencil, IconTrash, IconX, IconEye, IconFolder } from '@/components/icons/Icons'
 import { PosDetailsDialog } from '../components/PosDetailsDialog'
-import { usePosCatalog } from '../hooks/usePosCatalog'
-import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
+import { CentralCatalogGate } from '../components/CentralCatalogGate'
+import type { PosCatalogContext } from '../services/posCatalogService'
 import { ApiError } from '@/services/httpClient'
 import { useCodeGeneration } from '../hooks/useCodeGeneration'
 import { generateCategoryCode } from '../services/codeGenerationService'
@@ -89,19 +89,7 @@ function buildVisibleRows(categories: Category[], query: string, status: 'all' |
 }
 
 export function CategoriesPage() {
-  const { t } = useTranslation()
-  const { catalog, loading, error, retry } = usePosCatalog()
-  if (loading) {
-    return <main className="pos-categories"><div className="pos-categories__empty" role="status">{t('pos.loadingPosCatalog')}</div></main>
-  }
-  if (error) {
-    return <main className="pos-categories"><div className="pos-categories__empty"><p role="alert">{t('pos.couldNotLoadPosCatalog')}</p><Button onClick={retry}>{t('pos.retry')}</Button></div></main>
-  }
-  if (!catalog) {
-    return <main className="pos-categories"><div className="pos-categories__empty"><strong>{t('pos.selectCompanyOrGroup')}</strong><p>{t('pos.chooseOwnerForCategories')}</p></div></main>
-  }
-  // Clear forms and rows before showing another owner's catalog.
-  return <CatalogCategoriesPage key={`${posOwnerKey(catalog)}:${catalog.catalogId}`} catalog={catalog} />
+  return <CentralCatalogGate>{central => <CatalogCategoriesPage catalog={central} />}</CentralCatalogGate>
 }
 
 function SavedCategoryImage({ src, alt }: { src: string; alt: string }) {
@@ -661,6 +649,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
   if (loadError) return <main className="pos-categories"><PosDirectoryState message={t(loadError)} error onRetry={() => setReload(value => value + 1)} /></main>
 
   return <main className="pos-categories">
+    <h2 className="pos-items__library-heading">{t('pos.centralCategories')}</h2>
     <TablePanel className="pos-categories__panel pos-categories__category-panel" inert={Boolean(viewingCategory)}>
       <TableToolbar
         search={<SearchField value={query} onChange={event => setQuery(event.target.value)} placeholder={t('pos.searchCategories')} aria-label={t('pos.searchCategories')} />}

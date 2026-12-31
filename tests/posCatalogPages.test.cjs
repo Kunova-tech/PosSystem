@@ -35,7 +35,18 @@ function fixture(pageName) {
   }
 }
 
-for (const page of ['CategoriesPage', 'ItemsPage']) {
+test('CategoriesPage always edits the central catalog across owner changes', () => {
+  const f = fixture('CategoriesPage')
+  const central = { type: 'central', id: '1', catalogId: 11 }
+  for (const catalog of [null, { type: 'company', id: '1', catalogId: 2 }, { type: 'group', id: '1', catalogId: 8 }]) {
+    f.set({ catalog })
+    const gate = f.element()
+    assert.match(renderToStaticMarkup(gate), /pos.loadingPosCatalog/)
+    assert.equal(gate.props.children(central).props.catalog, central)
+  }
+})
+
+for (const page of ['ItemsPage']) {
   test(`${page}: equal company/group owner IDs remount catalog content with a distinct key`, () => {
     const f = fixture(page)
     const company = { type: 'company', id: '1', catalogId: 101 }
@@ -68,8 +79,8 @@ for (const page of ['CategoriesPage', 'ItemsPage']) {
     assert.equal(retries, 1)
   })
 
-  test(`${page}: no catalog prompts for a company or group instead of rendering data`, () => {
+  test(`${page}: no catalog opens the central library`, () => {
     const f = fixture(page)
-    assert.match(renderToStaticMarkup(f.element()), page === 'ItemsPage' ? /pos.loadingPosCatalog/ : /pos.selectCompanyOrGroup/)
+    assert.match(renderToStaticMarkup(f.element()), /pos.loadingPosCatalog/)
   })
 }

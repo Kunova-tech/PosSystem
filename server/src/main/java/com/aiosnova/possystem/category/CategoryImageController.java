@@ -67,7 +67,7 @@ class CategoryImageController {
     @GetMapping
     ResponseEntity<byte[]> read(@PathVariable String ownerType, @PathVariable Long ownerId,
                                 @PathVariable String resource, @PathVariable Long id, HttpServletRequest request) {
-        if ("categories".equals(resource)) {
+        if ("categories".equals(resource) && !"item-library".equals(ownerType)) {
             var catalog = "companies".equals(ownerType) ? catalogs.findForCompany(ownerId) : catalogs.findForGroup(ownerId);
             if (categories.findItemCategories(catalog.id()).stream().noneMatch(category -> category.id().equals(id))) {
                 categories.findById(catalog.id(), id);
@@ -108,9 +108,6 @@ class CategoryImageController {
         Long catalogId = resolveCatalogId(ownerType, ownerId);
         if ("items".equals(resource)) {
             return items.findById(catalogId, id).code();
-        }
-        if ("item-library".equals(ownerType)) {
-            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
         }
         categories.findById(catalogId, id);
         return null;

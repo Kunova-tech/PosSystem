@@ -112,7 +112,7 @@ public class ItemService {
         validateId(catalogId, "Catalog ID");
         requireActiveCatalog(catalogId);
         if (centralCatalogId() != null && !isCentral(catalogId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Create original items in the central item library.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Create original items in the Item Library.");
         }
         validateName(catalogId, request.name(), null);
         validateItemQuantity(request.itemQuantity());
@@ -314,7 +314,7 @@ public class ItemService {
     @Transactional(readOnly = true)
     public void requireItemOwner(Long catalogId, Long id) {
         if (!catalogId.equals(findById(catalogId, id).ownerCatalogId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Edit original items in the central item library.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Edit original items in the Item Library.");
         }
     }
 

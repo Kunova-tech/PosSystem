@@ -1,6 +1,10 @@
 package com.aiosnova.possystem.item;
 
 import com.aiosnova.possystem.category.Category;
+import com.aiosnova.possystem.category.CategoryService;
+import com.aiosnova.possystem.category.CreateCategoryRequest;
+import com.aiosnova.possystem.category.UpdateCategoryRequest;
+import com.aiosnova.possystem.category.ReorderCategoriesRequest;
 import com.aiosnova.possystem.code.CodeGenerationService;
 import com.aiosnova.possystem.code.GeneratedCodeResponse;
 import com.aiosnova.possystem.itemclass.ItemClassResponse;
@@ -26,7 +30,10 @@ public class CentralItemController {
     private final ItemClassService classes;
     private final CodeGenerationService codes;
 
-    public CentralItemController(ItemService items, ItemClassService classes, CodeGenerationService codes) {
+    private final CategoryService categories;
+
+    public CentralItemController(ItemService items, ItemClassService classes, CodeGenerationService codes, CategoryService categories) {
+        this.categories = categories;
         this.items = items;
         this.classes = classes;
         this.codes = codes;
@@ -40,6 +47,33 @@ public class CentralItemController {
     @GetMapping({"/categories", "/categories/item-categories"})
     public List<Category> categories() {
         return items.findCentralCategories();
+    }
+
+    @PostMapping("/categories")
+    public ResponseEntity<Category> createCategory(@Valid @RequestBody CreateCategoryRequest request) {
+        var saved = categories.create(items.centralCatalogId(), request);
+        return ResponseEntity.created(URI.create("/api/item-library/1/categories/" + saved.id())).body(saved);
+    }
+
+    @PostMapping("/categories/generate-code")
+    public GeneratedCodeResponse generateCategoryCode() {
+        return codes.generateCategoryCode(items.centralCatalogId());
+    }
+
+    @PutMapping("/categories/order")
+    public List<Category> reorderCategories(@Valid @RequestBody ReorderCategoriesRequest request) {
+        return categories.reorder(items.centralCatalogId(), request);
+    }
+
+    @PutMapping("/categories/{id}")
+    public Category updateCategory(@PathVariable Long id, @Valid @RequestBody UpdateCategoryRequest request) {
+        return categories.update(items.centralCatalogId(), id, request);
+    }
+
+    @DeleteMapping("/categories/{id}")
+    public ResponseEntity<Void> deleteCategory(@PathVariable Long id) {
+        categories.delete(items.centralCatalogId(), id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/items")

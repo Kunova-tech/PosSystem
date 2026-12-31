@@ -3,7 +3,7 @@ import { StatusButton } from '@/components/ui/StatusButton'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/Button'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import { IconButton } from '@/components/ui/IconButton'
 import { SelectField } from '@/components/ui/SelectField'
 import { TablePanel } from '@/components/ui/TablePanel'
@@ -598,13 +598,15 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
 
   return <main className="pos-items">
     {central && <h2 className="pos-items__library-heading">{t('pos.centralItemLibrary')}</h2>}
-    {central && <MenuBooks items={items} disabled={loading || !!loadError} onFilter={setMenuItems} />}
     <TablePanel className="pos-items__panel" inert={Boolean(viewingItem)}>
       <TableToolbar
         search={<SearchField value={query} onChange={event => setQuery(event.target.value)} placeholder={t('pos.searchCodeNameDescriptionOrBarcode')} aria-label={t('pos.searchItems')} />}
 
         actions={central
-          ? <Button ref={addButton} disabled={cannotEdit} onClick={openCreate}><IconPlus /> {t('pos.addItem')}</Button>
+          ? <>
+              <MenuBooks items={items} onFilter={setMenuItems} />
+              <Button ref={addButton} disabled={cannotEdit} onClick={openCreate}><IconPlus /> {t('pos.addItem')}</Button>
+            </>
           : <Button variant="secondary" onClick={() => openLibrary(null)}>{t('pos.centralItemLibrary')}</Button>}
       />
       {categoryError || actionError || (formNeedsReload && !dialogOpen && !deleteTarget) ? <div className="pos-items__page-error pos-list-recovery" role="alert"><span>{t(actionError || categoryError || formError || 'pos.reloadListBeforeContinuing')}</span><Button variant="secondary" disabled={busy || dialogOpen || Boolean(deleteTarget)} onClick={reloadList}>{t('pos.reloadList')}</Button></div> : null}
@@ -615,8 +617,12 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
           const defaultPrice = item.prices.find(price => price.isDefault)!
           const category = item.categoryId === null ? undefined : categoryById.get(item.categoryId)
           return <tr key={item.id}>
-            <td><div className="pos-items__item"><ItemPhoto src={photoUrl(item)} /><span><strong>{item.name}</strong><small>{item.description || item.shortDescription || item.longDescription || '—'}</small>
-              {item.ownerCatalogId && item.ownerCatalogId !== catalog.catalogId && <small>{t('pos.itemSourceCompany', { name: item.ownerName ?? t('pos.centralItemLibrary') })}</small>}</span></div></td>
+            <td><div className="pos-items__item"><ItemPhoto src={photoUrl(item)} />
+              <span><strong>{item.name}</strong><small>{item.description || item.shortDescription || item.longDescription || '—'}</small>
+                {/* {item.ownerCatalogId && item.ownerCatalogId !== catalog.catalogId && 
+                  <small>{t('pos.itemSourceCompany', { name: item.ownerName ?? t('pos.centralItemLibrary') })}</small>
+                } */}
+              </span></div></td>
             <td><span className="pos-items__identifier"><strong>{item.code}</strong><small>{item.barcode || '—'}</small></span></td>
             <td><span className="pos-items__category">{category ? category.name : item.categoryId === null ? '—' : t(categoryError ? 'pos.itemCategoryLoadFailed' : 'pos.unavailableCategory')}{category?.status === 'INACTIVE' ? <span className="pos-items__category-note"> · {t('pos.inactive')}</span> : null}</span></td>
             <td>{item.itemQuantity.toLocaleString(undefined, { maximumFractionDigits: 3 })}</td><td><span className="pos-items__code">{item.uomCode}</span></td>
@@ -666,10 +672,8 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       <AssignmentDetails item={viewingItem} {...lookup} />
     </PosDetailsDialog> : null}
 
-    <ConfirmDialog
-      className="pos-items__delete-dialog"
+    <DeleteDialog
       open={deleteTarget !== null}
-      variant="deletion"
       title={t('pos.deleteItemTitle')}
       description={<><p>{t('pos.removeNameCodeFromTheCatalogItsRecordAndPricesWillBeKept', { name: deleteTarget?.name, code: deleteTarget?.code })}</p>{requiresRefresh ? <Button variant="secondary" disabled={deleting} onClick={reloadList}>{t('pos.reloadList')}</Button> : null}</>}
       confirmLabel={t('pos.deleteItem')}

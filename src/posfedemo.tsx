@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Outlet, Route, Routes } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -30,7 +30,7 @@ function CatalogRoute({ onLogout, catalogId }: { onLogout: () => void; catalogId
   useEffect(() => {
     const controller = new AbortController()
     setCatalog(null)
-      setError('')
+    setError('')
     const id = String(catalogId)
     if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
       setError('pos.entryCatalogNotConfigured')
@@ -38,9 +38,7 @@ function CatalogRoute({ onLogout, catalogId }: { onLogout: () => void; catalogId
     }
     void apiRequest<{ id: number; companyId: number | null; groupId: number | null }>(
       `/api/pos-catalogs/${id}`, { signal: controller.signal, cache: 'no-store' },
-    ).then(async result => {
-      const response = await fetch('/api/pos-entry/session', { cache: 'no-store', signal: controller.signal })
-      if (!response.ok) throw new Error('Session unavailable')
+    ).then(result => {
       if (controller.signal.aborted) return
       const ownerId = result.companyId ?? result.groupId
       if (result.id !== Number(id) || !Number.isSafeInteger(ownerId) || Number(ownerId) <= 0 ||
@@ -73,7 +71,7 @@ function PosDemoApp() {
   const usernameError = validationAttempted && !username.trim() ? t('pos.entryUsernameRequired') : ''
   const passwordError = validationAttempted && !password ? t('pos.entryPasswordRequired') : ''
   useEffect(() => {
-    if (loggedIn) return
+    if (loggedIn || sessionCheck !== 'done') return
     const controller = new AbortController()
     setCatalogName('')
     void fetch('/api/pos-entry/branding', { signal: controller.signal })
@@ -86,7 +84,7 @@ function PosDemoApp() {
       })
       .catch(() => {})
     return () => controller.abort()
-  }, [loggedIn])
+  }, [loggedIn, sessionCheck])
   async function login(event: FormEvent) {
     event.preventDefault()
     if (busy) return
@@ -187,5 +185,5 @@ function PosDemoApp() {
 
 applyTheme(useThemeStore.getState().theme)
 installPosRuntimeFetch()
-createRoot(document.getElementById('root')!).render(<StrictMode><PosDemoApp /></StrictMode>)
+createRoot(document.getElementById('root')!).render(<PosDemoApp />)
 

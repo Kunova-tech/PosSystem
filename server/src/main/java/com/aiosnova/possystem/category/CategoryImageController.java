@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Profile("database")
-@RequestMapping("/api/{ownerType:companies|groups}/{ownerId}/{resource:categories|items}/{id}/image")
+@RequestMapping("/api/{ownerType:companies|groups|item-library}/{ownerId}/{resource:categories|items}/{id}/image")
 class CategoryImageController {
     private final ItemService items;
     private final ItemRepository itemRepository;
@@ -37,7 +37,7 @@ class CategoryImageController {
     @PutMapping(consumes = {MediaType.IMAGE_JPEG_VALUE, MediaType.IMAGE_PNG_VALUE})
     ResponseEntity<Void> save(@PathVariable String ownerType, @PathVariable Long ownerId,
                               @PathVariable String resource, @PathVariable Long id, HttpServletRequest request) throws IOException {
-        String code = resolveCode(ownerType, ownerId, resource, id);
+        String code = requireImageOwner(ownerType, ownerId, resource, id);
         String currentKey = storedKey(resource, id);
         String key = currentKey;
         if (code != null) {
@@ -54,7 +54,7 @@ class CategoryImageController {
     @DeleteMapping
     ResponseEntity<Void> delete(@PathVariable String ownerType, @PathVariable Long ownerId,
                                 @PathVariable String resource, @PathVariable Long id) {
-        resolveCode(ownerType, ownerId, resource, id);
+        requireImageOwner(ownerType, ownerId, resource, id);
         String key = storedKey(resource, id);
         if (!key.equals(legacyKey(resource, id))) {
             images.delete(legacyKey(resource, id));
@@ -67,7 +67,14 @@ class CategoryImageController {
     @GetMapping
     ResponseEntity<byte[]> read(@PathVariable String ownerType, @PathVariable Long ownerId,
                                 @PathVariable String resource, @PathVariable Long id, HttpServletRequest request) {
-        resolveCode(ownerType, ownerId, resource, id);
+        if ("categories".equals(resource)) {
+            var catalog = "companies".equals(ownerType) ? catalogs.findForCompany(ownerId) : catalogs.findForGroup(ownerId);
+            if (categories.findItemCategories(catalog.id()).stream().noneMatch(category -> category.id().equals(id))) {
+                categories.findById(catalog.id(), id);
+            }
+        } else {
+            resolveCode(ownerType, ownerId, resource, id);
+        }
         String validator = request.getHeader("If-None-Match");
         // Private browser cache: validate before reuse so edits and deletes appear immediately.
         CacheControl cache = CacheControl.noCache().cachePrivate();
@@ -90,13 +97,34 @@ class CategoryImageController {
                 .body(image.bytes());
     }
 
-    private String resolveCode(String ownerType, Long ownerId, String resource, Long id) {
-        var catalog = "companies".equals(ownerType) ? catalogs.findForCompany(ownerId) : catalogs.findForGroup(ownerId);
-        if ("items".equals(resource)) {
-            return items.findById(catalog.id(), id).code();
+    private String requireImageOwner(String ownerType, Long ownerId, String resource, Long id) {
+        if ("items".equals(resource) && !"item-library".equals(ownerType)) {
+            items.requireItemOwner(resolveCatalogId(ownerType, ownerId), id);
         }
-        categories.findById(catalog.id(), id);
+        return resolveCode(ownerType, ownerId, resource, id);
+    }
+
+    private String resolveCode(String ownerType, Long ownerId, String resource, Long id) {
+        Long catalogId = resolveCatalogId(ownerType, ownerId);
+        if ("items".equals(resource)) {
+            return items.findById(catalogId, id).code();
+        }
+        if ("item-library".equals(ownerType)) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
+        }
+        categories.findById(catalogId, id);
         return null;
+    }
+
+    private Long resolveCatalogId(String ownerType, Long ownerId) {
+        return switch (ownerType) {
+            case "item-library" -> {
+                if (ownerId != 1L) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
+                yield items.centralCatalogId();
+            }
+            case "companies" -> catalogs.findForCompany(ownerId).id();
+            default -> catalogs.findForGroup(ownerId).id();
+        };
     }
 
     private String storedKey(String resource, Long id) {

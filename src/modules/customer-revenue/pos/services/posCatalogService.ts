@@ -5,8 +5,12 @@ export type PosCatalogOwner = {
   id: string
 }
 
-export type PosCatalogContext = PosCatalogOwner & {
+type CatalogScope = PosCatalogOwner | { type: 'central'; id: '1' }
+
+export type PosCatalogContext = CatalogScope & {
   catalogId: number
+  classItemId?: number
+  classCatalogId?: number
 }
 
 type PosCatalogResponse = {
@@ -38,11 +42,12 @@ export function selectedPosOwner(
     : null
 }
 
-export function posOwnerKey(owner: PosCatalogOwner): string {
+export function posOwnerKey(owner: CatalogScope): string {
   return `${owner.type}:${owner.id}`
 }
 
-export function posOwnerPath(owner: PosCatalogOwner): string {
+export function posOwnerPath(owner: CatalogScope): string {
+  if (owner.type === 'central' && owner.id === '1') return '/api/item-library/1'
   if (
     !['company', 'group'].includes(owner.type)
     || !positiveId(owner.id)
@@ -56,7 +61,7 @@ export function posOwnerPath(owner: PosCatalogOwner): string {
 }
 
 export async function fetchPosCatalog(
-  owner: PosCatalogOwner,
+  owner: CatalogScope,
   signal?: AbortSignal,
 ): Promise<PosCatalogContext> {
   const result = await apiRequest<PosCatalogResponse>(
@@ -65,7 +70,9 @@ export async function fetchPosCatalog(
   )
 
   const matchesOwner = result && (
-    owner.type === 'company'
+    owner.type === 'central'
+      ? owner.id === '1'
+      : owner.type === 'company'
       ? result.companyId === Number(owner.id) && result.groupId === null
       : result.groupId === Number(owner.id) && result.companyId === null
   )
@@ -80,8 +87,7 @@ export async function fetchPosCatalog(
   }
 
   return {
-    type: owner.type,
-    id: owner.id,
+    ...owner,
     catalogId: result.id,
   }
 }

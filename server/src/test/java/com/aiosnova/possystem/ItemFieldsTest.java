@@ -93,7 +93,7 @@ class ItemFieldsTest {
     }
 
     @Test
-    void listPreservesPricesAssignmentsAndImagesWithOneReadPerRepository() {
+    void listPreservesPricesAssignmentsImagesAndSourceCompany() {
         var coffee = current(2L, BigDecimal.ONE);
         var tea = new Item(9L, 2L, null, "TEA", "Tea", null, null, null, null,
                 null, "CUP", BigDecimal.ZERO, null, false, false, false, false, ProductMode.ITEM, "INACTIVE", null, null);
@@ -105,12 +105,15 @@ class ItemFieldsTest {
         when(items.findAllByCatalogId(2L)).thenReturn(List.of(
                 new ItemListRow(coffee, true), new ItemListRow(tea, false)));
         when(prices.findAllByCatalogId(2L)).thenReturn(List.of(regular, promo, teaPrice));
+        when(items.findOwnerName(2L)).thenReturn("Acme Retail");
         when(assignments.byItem(2L)).thenReturn(java.util.Map.of(7L, List.of(sugar, ice)));
 
         assertEquals(List.of(
-                ItemResponse.from(coffee, List.of(regular, promo), List.of(sugar, ice), true),
-                ItemResponse.from(tea, List.of(teaPrice), List.of(), false)), service.findAll(2L));
+                ItemResponse.from(coffee, 2L, List.of(regular, promo), List.of(sugar, ice), true, "Acme Retail"),
+                ItemResponse.from(tea, 2L, List.of(teaPrice), List.of(), false, "Acme Retail")), service.findAll(2L));
         verify(items).findAllByCatalogId(2L);
+        verify(items).findCentralCatalog();
+        verify(items).findOwnerName(2L);
         verify(prices).findAllByCatalogId(2L);
         verify(assignments).byItem(2L);
         verifyNoMoreInteractions(items, prices, assignments);

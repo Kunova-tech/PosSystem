@@ -68,7 +68,7 @@ test('failed submission preserves the frozen draft, blocks table switching and r
     '../services/posCatalogService': { posOwnerKey: () => 'test' },
     '../services/posLayout': { usePosLayout: () => ({ rows: 2, columns: 2 }) },
     '../services/itemService': { fetchItems: async () => [item], isOpenItemPricingConflict: () => false },
-    '../services/categoryService': { fetchCategories: async () => [] },
+    '../services/categoryService': { fetchItemCategories: async () => [] },
     '../services/tableService': { fetchTables: async () => [1, 2].map(id => ({ id, name: 'Table ' + id, seats: 4, status: 'ACTIVE' })) },
     '../services/categoryNavigation': load('services/categoryNavigation.ts'),
     '../services/orderLines': load('services/orderLines.ts'),

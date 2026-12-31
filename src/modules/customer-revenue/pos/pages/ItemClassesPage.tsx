@@ -9,6 +9,7 @@ import { TablePagination } from '@/components/ui/TablePagination'
 import { TablePanel } from '@/components/ui/TablePanel'
 import { TableToolbar } from '@/components/ui/TableToolbar'
 import { useTablePagination } from '@/components/ui/useTablePagination'
+import { CentralCatalogGate } from '../components/CentralCatalogGate'
 import { ItemClassEditor } from '../components/ItemClassEditor'
 import { ItemClassNotice } from '../components/ItemClassNotice'
 import { ItemClassSkeleton } from '../components/ItemClassSkeleton'
@@ -30,6 +31,7 @@ export function ItemClassesPage() {
   const { t } = useTranslation()
   const { catalog, loading, error, retry } = usePosCatalog()
   if (!catalog && loading) return <ItemClassSkeleton page label={t('pos.loadingPosCatalog')} />
+  if (!catalog && !error) return <CentralCatalogGate>{central => <ClassDirectory catalog={central} />}</CentralCatalogGate>
   if (!catalog) return <main className="pos-categories">
     <PosDirectoryState message={t(error ? 'pos.couldNotLoadPosCatalog' : 'pos.selectCompanyOrGroup')}
       error={!!error} onRetry={error ? retry : undefined} />

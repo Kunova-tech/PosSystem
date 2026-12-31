@@ -18,7 +18,7 @@ export function AccountAccessFields({ account, catalog, busy, onChange, onReady 
       ...companies.map(company => ({ key: 'company:' + company.value, name: company.label, owner: { type: 'company' as const, id: company.value } })),
     ]
     const current = catalog.type + ':' + catalog.id
-    if (!values.some(value => value.key === current)) values.push({ key: current, name: current, owner: { type: catalog.type, id: catalog.id } })
+    if (catalog.type !== 'central' && !values.some(value => value.key === current)) values.push({ key: current, name: current, owner: { type: catalog.type, id: catalog.id } })
     return values
   }, [companies, groups, catalog.type, catalog.id])
   const [scopes, setScopes] = useState<Scope[]>([])

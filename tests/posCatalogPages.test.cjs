@@ -24,6 +24,7 @@ function fixture(pageName) {
       if (name === '@/stores/companyStore') return { useCompanyStore: select => select({ companyId: '1' }) }
       if (name === '../hooks/usePosCatalog') return { usePosCatalog: () => state }
       if (name === '../services/posCatalogService') return { posOwnerKey: owner => `${owner.type}:${owner.id}` }
+      if (name === '../components/CentralCatalogGate') return { CentralCatalogGate: () => jsx('div', { role: 'status', children: 'pos.loadingPosCatalog' }) }
       if (name === '@/components/ui/Button') return { Button: props => jsx('button', props) }
       return {}
     },
@@ -69,6 +70,6 @@ for (const page of ['CategoriesPage', 'ItemsPage']) {
 
   test(`${page}: no catalog prompts for a company or group instead of rendering data`, () => {
     const f = fixture(page)
-    assert.match(renderToStaticMarkup(f.element()), /pos.selectCompanyOrGroup/)
+    assert.match(renderToStaticMarkup(f.element()), page === 'ItemsPage' ? /pos.loadingPosCatalog/ : /pos.selectCompanyOrGroup/)
   })
 }

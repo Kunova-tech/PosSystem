@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { fetchItemClass } from '../services/itemClassService'
+import { fetchAssignedItemClass, fetchItemClass } from '../services/itemClassService'
 import { customizeItem, modifierOptions, type ModifierGroup, type ModifierSelection } from '../services/itemCustomization'
 import { itemImagePath, type ItemResponse } from '../services/itemService'
 import type { PosCatalogContext } from '../services/posCatalogService'
@@ -38,7 +38,9 @@ export function ItemCustomizationDialog({ item, items, catalog, onClose, onAdd, 
     const controller = new AbortController()
     setLoading(true); setFailed(false)
     void Promise.all([...item.classAssignments].sort((a, b) => a.displayOrder - b.displayOrder).map(async assignment => ({
-      assignment, detail: await fetchItemClass(catalog, assignment.classId, controller.signal),
+      assignment, detail: await ((item.assignmentCatalogId ?? item.ownerCatalogId ?? catalog?.catalogId) !== catalog?.catalogId
+        ? fetchAssignedItemClass(catalog, item, assignment.classId, controller.signal)
+        : fetchItemClass(catalog, assignment.classId, controller.signal)),
     }))).then(rows => { if (!controller.signal.aborted) setGroups(rows) })
       .catch(() => { if (!controller.signal.aborted) setFailed(true) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })

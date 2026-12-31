@@ -37,6 +37,9 @@ public class PosRuntimeFilter extends OncePerRequestFilter {
                 catalogId = ("companies".equals(parts[2]) ? catalogs.findForCompany(ownerId) : catalogs.findForGroup(ownerId)).id();
                 if (parts.length < 5) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
                 String resource = parts[4];
+                if (resource.equals("items") && parts.length >= 7 && parts[6].equals("companies")) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+                }
                 boolean floorWrite = "PUT".equals(request.getMethod()) && resource.equals("tables") && parts.length == 6 && "layout".equals(parts[5]);
                 if (!(resource.equals("orders") || (read && java.util.Set.of("tables", "items", "categories", "item-classes", "pos-catalog", "void-reasons").contains(resource)) || floorWrite)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
             } else throw new ResponseStatusException(HttpStatus.FORBIDDEN);

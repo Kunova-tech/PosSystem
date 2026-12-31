@@ -1,3 +1,15 @@
+.menu-books, .menu-books footer { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.menu-books dialog { background: var(--color-surface, #20263d); color: var(--color-text); width: min(760px, 90vw); border: 1px solid #8885; border-radius: 16px; padding: 24px; }
+.menu-books dialog::backdrop { background: #070a1db3; }
+.menu-books form, .menu-books section { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
+.menu-books h2, .menu-books footer { margin: 0; justify-content: flex-end; }
+.menu-books select, .menu-books input:not([type=checkbox]) { background: var(--color-surface, #20263d); color: inherit; border: 1px solid #8887; padding: 10px; border-radius: 8px; }
+.menu-books__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; height: min(45vh, 420px); }
+.menu-books section div { overflow: auto; }
+.menu-books label { display: flex; gap: 8px; padding: 10px 4px; cursor: pointer; overflow-wrap: anywhere; }
+.menu-books label:hover, .menu-books label:has(:checked) { background: #8888ff20; }
+.menu-books [role=alert] { color: #ef7777; }
+@media (max-width: 620px) { .menu-books__grid { grid-template-columns: 1fr; grid-template-rows: 3fr 2fr; height: 55vh; } }
 .pos-items { width: 100%; margin: 0; padding: 32px; box-sizing: border-box; color: var(--color-text); }
 .app-shell__main:has(> .pos-items) { padding: 0; }
 .pos-items__panel { min-width: 0; min-height: 31rem; overflow: hidden; }
@@ -154,3 +166,29 @@
 .pos-item-view .pos-details__prices tbody tr.is-default { background: var(--glass-hover); font-weight: 600; }
 .pos-item-view .pos-details__prices td:nth-child(2) { font-variant-numeric: tabular-nums; }
 
+
+.pos-company-listing {
+  width: min(44rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 0;
+  border-radius: 1.25rem;
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+}
+.pos-company-listing::backdrop { background: rgb(0 0 0 / .45); }
+.pos-company-listing .pos-items__dialog form { display: flex; flex-direction: column; align-items: stretch; }
+.pos-company-listing__choices { display: flex; flex-wrap: wrap; gap: .5rem; }
+.pos-company-listing fieldset {
+  display: grid;
+  gap: .5rem;
+  min-width: 0;
+  margin: 0;
+  padding: .85rem;
+  border: 1px solid var(--glass-edge);
+  border-radius: .75rem;
+}
+.pos-company-listing legend { padding-inline: .3rem; font-weight: 600; }
+.pos-company-listing fieldset > .ui-button { justify-self: start; }
+
+.pos-items__library-heading { margin: 0 0 1rem; font-size: 1.25rem; }

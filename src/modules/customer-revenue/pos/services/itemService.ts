@@ -37,6 +37,9 @@ export type ItemPriceResponse = {
 export type ItemResponse = {
   id: number
   catalogId: number
+  ownerCatalogId?: number
+  assignmentCatalogId?: number
+  ownerName?: string | null
   categoryId: number | null
   code: string
   name: string
@@ -68,7 +71,7 @@ export type ItemPriceRequest = {
   isDefault: boolean
 }
 
-export type CreateItemRequest = Omit<ItemResponse, 'id' | 'catalogId' | 'createdAt' | 'updatedAt' | 'status' | 'prices' | 'classAssignments' | 'hasImage'> & {
+export type CreateItemRequest = Omit<ItemResponse, 'id' | 'catalogId' | 'ownerCatalogId' | 'assignmentCatalogId' | 'ownerName' | 'createdAt' | 'updatedAt' | 'status' | 'prices' | 'classAssignments' | 'hasImage'> & {
   prices: ItemPriceRequest[]
   classAssignments: AssignmentRequest[]
 }
@@ -92,6 +95,7 @@ function itemPath(catalog: PosCatalogContext, itemId?: string): string {
 function assertItem(item: ItemResponse, catalog: PosCatalogContext, itemId?: string): void {
   const invalid = () => { throw new Error('Could not verify the selected catalog’s item data. Refresh the list.') }
   if (!item || !positiveId(item.id) || !positiveId(item.catalogId) || item.catalogId !== catalog.catalogId
+    || (item.ownerCatalogId !== undefined && !positiveId(item.ownerCatalogId))
     || (itemId !== undefined && String(item.id) !== itemId)
     || (item.categoryId !== null && !positiveId(item.categoryId))
     || !['ACTIVE', 'INACTIVE'].includes(item.status)
@@ -120,7 +124,7 @@ function assertItem(item: ItemResponse, catalog: PosCatalogContext, itemId?: str
   const assignments = new Set<number>()
   let itemPrices = 0
   for (const row of item.classAssignments) {
-    if (!row || !positiveId(row.id) || assignments.has(row.id) || row.catalogId !== catalog.catalogId
+    if (!row || !positiveId(row.id) || assignments.has(row.id) || row.catalogId !== (item.assignmentCatalogId ?? item.ownerCatalogId ?? catalog.catalogId)
       || row.itemId !== item.id || !positiveId(row.classId) || classes.has(row.classId)
       || ![row.minSelection, row.maxSelection, row.displayOrder].every(n => Number.isInteger(n) && n >= 0 && n <= 2147483647)
       || row.maxSelection < 1 || row.maxSelection < row.minSelection || row.required !== (row.minSelection > 0)
@@ -182,4 +186,33 @@ export async function saveItemImage(catalog: PosCatalogContext, id: number, file
 export async function removeItemImage(catalog: PosCatalogContext, id: number, signal: AbortSignal) {
   const response = await fetch(itemImagePath(catalog, id), { method: 'DELETE', credentials: 'include', signal })
   if (!response.ok) throw new Error('Could not remove item image.')
+}
+
+
+export type ItemCompanyListing = {
+  catalogId: number
+  enabled: boolean
+  revision: number | null
+  prices: CreateItemRequest['prices']
+}
+
+export function fetchItemCompanyListings(catalog: PosCatalogContext, id: number, signal: AbortSignal) {
+  return apiRequest<ItemCompanyListing[]>(itemPath(catalog, String(id)) + '/companies', { cache: 'no-store', signal })
+}
+
+export function saveItemCompanyListings(catalog: PosCatalogContext, id: number, changes: ItemCompanyListing[], signal: AbortSignal) {
+  return apiRequest<void>(itemPath(catalog, String(id)) + '/companies', { method: 'PUT', body: { changes }, signal })
+}
+
+export async function updateItemDetails(catalog: PosCatalogContext, itemId: string, body: UpdateItemRequest, signal: AbortSignal) {
+  const result = await apiRequest<ItemResponse>(itemPath(catalog, itemId) + '/details', { method: 'PUT', body, signal })
+  assertItem(result, catalog, itemId)
+  return result
+}
+
+
+export async function updateCompanyItemStatus(catalog: PosCatalogContext, itemId: string, status: ItemStatus, signal: AbortSignal) {
+  const result = await apiRequest<ItemResponse>(itemPath(catalog, itemId) + '/status', { method: 'PUT', body: { status }, signal })
+  assertItem(result, catalog, itemId)
+  return result
 }

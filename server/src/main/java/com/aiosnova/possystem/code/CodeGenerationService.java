@@ -36,6 +36,15 @@ public class CodeGenerationService {
     public GeneratedCodeResponse generateItemCode(
             Long catalogId,
             Long categoryId) {
+        return generateItemCode(catalogId, categoryId, false);
+    }
+
+    @Transactional(readOnly = true)
+    public GeneratedCodeResponse generateCentralItemCode(Long catalogId, Long categoryId) {
+        return generateItemCode(catalogId, categoryId, true);
+    }
+
+    private GeneratedCodeResponse generateItemCode(Long catalogId, Long categoryId, boolean central) {
         validateCatalogId(catalogId);
 
         String prefix = "";
@@ -47,7 +56,7 @@ public class CodeGenerationService {
                         "Invalid category ID.");
             }
 
-            Category category = categories.findById(catalogId, categoryId)
+            Category category = (central ? categories.findSharedById(categoryId) : categories.findById(catalogId, categoryId))
                     .orElseThrow(() -> new ResponseStatusException(
                             HttpStatus.BAD_REQUEST,
                             "Select a category from this catalog."));

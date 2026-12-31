@@ -44,7 +44,7 @@ export function AssignmentPreview({ catalog, items, draft, classes }: PreviewPro
     onClick={() => setRetry(value => value + 1)}>{t('pos.retry')}</Button></p>
   // A saved draft can replace the assignments one render before the previous effect is cleaned up.
   if (!details || details.length !== draft.classAssignments.length ||
-    details.some((group, index) => group.catalogId !== catalog.catalogId || group.id !== draft.classAssignments[index].classId)) {
+    details.some((group, index) => group.catalogId !== (catalog.classCatalogId ?? catalog.catalogId) || group.id !== draft.classAssignments[index].classId)) {
     return <p role="status">{t('pos.loadingClasses')}</p>
   }
 

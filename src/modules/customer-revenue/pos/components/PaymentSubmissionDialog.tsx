@@ -65,12 +65,14 @@ export function PaymentSubmissionDialog({ catalog, intent, recovered, stale, onB
         <div>{t('pos.checkoutDue')}<small>{t('pos.portionCount', { count: request.units.length })}</small></div>
         <strong>{money(total)}</strong></div>
       {request.tenders.map((part, index) => <div className="checkout-pay__line" key={index}>
-        <span>{methodNames[index]}</span><b>{money(Math.round(part.receivedAmount * 100))}</b>
+        <span>{part.expectedMethodName ?? methodNames[index]}</span><b>{money(Math.round(part.receivedAmount * 100))}</b>
       </div>)}
       {request.zeroAmountReason && <span>{t('pos.payReason')} · {request.zeroAmountReason}</span>}
       {received > total && <div className="checkout-pay__line checkout-review__change"><span>{t('pos.payChange')}</span>
         <b>{money(received - total)}</b></div>}
-      {!result && !changed && <div className="checkout-review__note"><IconInfo aria-hidden="true" />{t('pos.paymentCheckFunds')}</div>}
+      {!result && !changed && <div className="checkout-review__note">
+        <IconInfo aria-hidden="true" />{t(total === 0 ? 'pos.paymentCheckZero' : 'pos.paymentCheckFunds')}
+      </div>}
     </div>}
   />
 }

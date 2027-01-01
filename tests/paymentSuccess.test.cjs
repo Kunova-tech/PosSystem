@@ -10,13 +10,17 @@ const source = ts.transpileModule(fs.readFileSync('src/modules/customer-revenue/
   fileName: 'PaymentSuccessDialog.tsx',
 }).outputText
 const history = {}
+const paymentTime = {}
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/modules/customer-revenue/pos/services/paymentTime.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: paymentTime })
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/modules/customer-revenue/pos/services/orderHistory.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, { exports: history })
 const receipt = {
   receiptNumber: 'R001', tableName: 'Table 01', sessionId: 'A', paidAt: '2026-12-29T16:00:00Z',
   merchantName: 'Test Cafe', cashierName: 'Demo', totalAmount: 38, changeAmount: 12,
-  units: [{ id: '1', name: 'Fish', price: 38, options: [], orderNumber: '001' }],
+  units: [{ id: '1', name: 'Fish', price: 38, options: [], orderId: 'a', orderNumber: '001' }],
   tenders: [{ methodName: 'Cash', methodType: 'CASH', appliedAmount: 38, receivedAmount: 50 }],
 }
 const empty = { units: [], sessionId: null, totalAmount: 0 }
@@ -27,6 +31,7 @@ function render(balance, changes = {}, slip = false) {
     react: { ...React, useState: () => [slip, () => {}] },
     'react-i18next': { useTranslation: () => ({ t: key => key, i18n: { language: 'en-GB' } }) },
     '../services/orderHistory': history,
+    '../services/paymentTime': paymentTime,
     '../services/paymentDraft': { money: cents => 'RM ' + (cents / 100).toFixed(2) },
   }
   vm.runInNewContext(source, { exports, require: path => deps[path] })
@@ -34,6 +39,14 @@ function render(balance, changes = {}, slip = false) {
     balance, receipt: { ...receipt, ...changes }, onContinue() {}, onTables() {}, onRetry() {},
   }))
 }
+test('payment result and receipt agree at midnight across configured and legacy zones', () => {
+  for (const slip of [false, true]) {
+    assert.match(render(empty, { timeZone: 'UTC' }, slip), /29\/12\/2026, 16:00/)
+    assert.match(render(empty, { timeZone: 'Asia/Kuala_Lumpur' }, slip), /30\/12\/2026, 00:00/)
+    assert.match(render(empty, {}, slip), /30\/12\/2026, 00:00/)
+    assert.match(render(empty, { timeZone: 'Unknown/Zone' }, slip), /30\/12\/2026, 00:00/)
+  }
+})
 test('cash change is prominent, a settled table has no continue action', () => {
   const html = render(empty)
   assert.match(html, /pos.giveChange.*RM<\/span> 12.00/)
@@ -63,7 +76,28 @@ test('complimentary, card and receipt views use payment snapshots', () => {
 test('paper receipt groups identical units and separates applied cash from received and change', () => {
   const unit = { ...receipt.units[0], price: 19 }
   const html = render(empty, { units: [unit, { ...unit, id: '2' }] }, true)
-  assert.match(html, /<td>2<\/td><td>19\.00<\/td><td><b>38\.00/)
+  assert.match(html, /<td>2<\/td><td>Fish<span> @19\.00<\/span><\/td><td>38\.00/)
+  assert.equal(html.match(/pos.slipOrder/g).length, 1)
+  assert.match(html, /pos.slipOrder.*001.*pos.slipQty.*pos.item.*RM.*pos.slipSubtotal.*pos.slipTotal.*RM 38\.00/)
   assert.match(html, /pos.slipPaid.*Cash.*RM 38\.00.*pos.payCash.*RM 50\.00.*pos.payChange.*RM 12\.00/)
   assert.doesNotMatch(html, /pos.continueCheckout/)
+})
+test('split receipt keeps separate orders, modifiers and remarks with their items', () => {
+  const unit = { ...receipt.units[0], price: 19 }
+  const html = render(empty, {
+    units: [unit, { ...unit, orderId: 'b', orderNumber: '002', id: '2', remark: 'Less salt',
+      options: [{ classId: 1, optionId: 2, className: 'Spice', name: 'Mild' }] }],
+    tenders: [{ methodName: 'Card', methodType: 'CARD', appliedAmount: 20, receivedAmount: 20 },
+      { methodName: 'QR', methodType: 'QR', appliedAmount: 18, receivedAmount: 18 }],
+    changeAmount: 0,
+  }, true)
+  assert.equal(html.match(/pos.slipOrder/g).length, 2)
+  assert.match(html, /001.*Fish.*002.*Fish.*Spice: Mild.*Less salt.*Card.*RM 20\.00.*QR.*RM 18\.00/)
+  assert.doesNotMatch(html, /@19|pos.payCash|pos.payChange|slip-outlet|E-INVOICE/)
+})
+test('free receipt preserves reason without cash or change', () => {
+  const html = render(empty, { units: [{ ...receipt.units[0], price: 0 }], totalAmount: 0,
+    changeAmount: 0, tenders: [], zeroAmountReason: 'Birthday' }, true)
+  assert.match(html, /pos.slipTotal.*RM 0\.00.*pos.freeComplete.*Birthday/)
+  assert.doesNotMatch(html, /pos.payCash|pos.payChange/)
 })

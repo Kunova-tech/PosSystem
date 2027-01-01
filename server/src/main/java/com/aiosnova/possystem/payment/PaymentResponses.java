@@ -21,8 +21,15 @@ public final class PaymentResponses {
     public record Tender(Long paymentMethodId, String methodName, MethodType methodType, BigDecimal appliedAmount,
                          BigDecimal receivedAmount, BigDecimal changeAmount) {}
 
+    public record HistoryEntry(String paymentId, String receiptNumber, Instant paidAt, String tableName,
+                               String cashierName, BigDecimal totalAmount, BigDecimal matchedAmount,
+                               List<Tender> tenders) {}
+
+    public record HistoryPage(int page, int size, long totalCount, BigDecimal totalAmount, List<HistoryEntry> items,
+                              String timeZone) {}
+
     public record Receipt(String paymentId, String receiptNumber, String sessionId, String merchantName,
                           String tableName, String cashierName, Instant paidAt, String zeroAmountReason,
                           BigDecimal totalAmount, BigDecimal receivedAmount, BigDecimal changeAmount,
-                          List<Tender> tenders, List<Unit> units) {}
+                          List<Tender> tenders, List<Unit> units, String timeZone) {}
 }

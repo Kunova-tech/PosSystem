@@ -53,7 +53,7 @@ class PaymentRequestTest {
                 request(List.of(first, new Unit(UUID.randomUUID(), 1)), "18", tenders, null),
                 request(units, "18.01", tenders, null),
                 request(units, "18", tenders.reversed(), null),
-                request(units, "18", List.of(new Tender(1L, MethodType.QR, BigDecimal.TEN, BigDecimal.TEN), tenders.getLast()), null),
+                request(units, "18", List.of(new Tender(1L, MethodType.QR, "Cash", BigDecimal.TEN, BigDecimal.TEN), tenders.getLast()), null),
                 request(units, "18", List.of(tenders.getFirst(), tender(3, "8", "8")), null),
                 request(units, "18", List.of(tenders.getFirst(), tender(2, "8", "10")), null),
                 request(units, "18", List.of(tenders.getFirst(), tender(2, "7", "8")), null))) {
@@ -120,7 +120,7 @@ class PaymentRequestTest {
 
     private static Tender tender(long methodId, String applied, String received) {
         return new Tender(methodId, methodId == 1 ? MethodType.CASH : MethodType.CARD,
-                new BigDecimal(applied), new BigDecimal(received));
+                methodId == 1 ? "Cash" : "Card", new BigDecimal(applied), new BigDecimal(received));
     }
 
     private static boolean valid(PaymentRequest request) {

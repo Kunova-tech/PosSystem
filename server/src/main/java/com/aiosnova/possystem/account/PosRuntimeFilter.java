@@ -37,8 +37,13 @@ public class PosRuntimeFilter extends OncePerRequestFilter {
                 catalogId = ("companies".equals(parts[2]) ? catalogs.findForCompany(ownerId) : catalogs.findForGroup(ownerId)).id();
                 if (parts.length < 5) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
                 String resource = parts[4];
+                String expected = request.getHeader("X-POS-Expected-Cashier");
+                if ("payments".equals(resource) && expected != null && !expected.equals("pos:" + actor.accountId())) {
+                    throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+                }
                 boolean floorWrite = "PUT".equals(request.getMethod()) && resource.equals("tables") && parts.length == 6 && "layout".equals(parts[5]);
-                if (!(resource.equals("orders") || (read && java.util.Set.of("tables", "items", "categories", "item-classes", "pos-catalog", "void-reasons").contains(resource)) || floorWrite)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+                if (!(resource.equals("orders") || (read && java.util.Set.of("tables", "items", "categories", "item-classes", "pos-catalog", "void-reasons").contains(resource))
+                        || floorWrite || isCheckoutRequest(request, parts))) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
             } else throw new ResponseStatusException(HttpStatus.FORBIDDEN);
             if (!actor.catalogId().equals(catalogId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
             request.setAttribute("posActor", actor);
@@ -51,5 +56,19 @@ public class PosRuntimeFilter extends OncePerRequestFilter {
             // failure.printStackTrace();
             response.setStatus(failure.getStatusCode().value());
         } catch (NumberFormatException failure) { response.setStatus(HttpStatus.FORBIDDEN.value()); }
+    }
+
+    private static boolean isCheckoutRequest(HttpServletRequest request, String[] parts) {
+        if ("payment-methods".equals(parts[4])) {
+            var values = request.getParameterValues("activeOnly");
+            return "GET".equals(request.getMethod()) && parts.length == 5
+                    && values != null && values.length == 1 && "true".equals(values[0]);
+        }
+        if (!"payments".equals(parts[4])) return false;
+        return switch (request.getMethod()) {
+            case "POST" -> parts.length == 5 || (parts.length == 7 && "checkout".equals(parts[5]));
+            case "GET" -> parts.length == 7 && "by-request".equals(parts[5]);
+            default -> false;
+        };
     }
 }

@@ -27,9 +27,10 @@ function fixture() {
     if (answer instanceof Error) throw answer
     return answer
   }
-  function load() {
+  function load(cashier) {
     const exports = {}
     const dependencies = { '@/services/httpClient': { apiRequest, ApiError },
+      '@/services/posRuntime': { runtimeCashierId: () => cashier },
       './posCatalogService': { posOwnerPath: owner => '/api/companies/' + owner.id } }
     vm.runInNewContext(source, { exports, require: path => dependencies[path], AbortSignal, crypto,
       localStorage: { getItem: key => storage.get(key), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) } })
@@ -39,9 +40,18 @@ function fixture() {
   const intent = api.preparePayment(checkout, [units[0]], parts, '')
   const receipt = { paymentId: 'payment', receiptNumber: 'R001', sessionId: 'visit',
     units: [{ ...units[0], version: 3 }], totalAmount: 3.25, receivedAmount: 6.25, changeAmount: 3,
-    tenders: intent.request.tenders.map(t => ({ ...t, methodType: t.expectedMethodType })) }
+    tenders: intent.request.tenders.map(t => ({ ...t, methodType: t.expectedMethodType, methodName: t.expectedMethodName })) }
   return { ...api, intent, calls, answers, receipt, load, storage }
 }
+
+test('recovery drafts belong to the original POS account, separate from management', async () => {
+  const f = fixture()
+  f.answers.push(new ApiError(503))
+  await f.load('pos:7').submitPayment(catalog, f.intent, 'submit')
+  assert.equal(f.load('pos:7').pendingPayment(catalog).request.requestKey, f.intent.request.requestKey)
+  assert.equal(f.load('pos:8').pendingPayment(catalog), null)
+  assert.equal(f.pendingPayment(catalog), null)
+})
 
 test('only the chosen portion is submitted, mixed cash uses applied vs received, duplicate clicks send once', async () => {
   const f = fixture()
@@ -49,6 +59,8 @@ test('only the chosen portion is submitted, mixed cash uses applied vs received,
   assert.equal(r.units.length, 1)
   assert.equal(r.units[0].version, 2)
   assert.equal(r.tenders[0].expectedMethodType, 'CARD')
+  assert.equal(r.tenders[0].expectedMethodName, 'Card')
+  assert.equal(r.tenders[1].expectedMethodName, 'Cash')
   assert.equal(r.tenders[1].appliedAmount, 2)
   assert.equal(r.tenders[1].receivedAmount, 5)
   assert.equal(f.calls.length, 0)
@@ -77,6 +89,39 @@ test('unknown result survives reload, blocks new keys and 404 permits only an ex
   assert.equal(f.calls[1].path, '/api/companies/1/payments/by-request/' + pending.request.requestKey)
   assert.equal((await api.submitPayment(catalog, pending, 'retry')).status, 'paid')
   assert.equal(JSON.stringify(f.calls[2].body), JSON.stringify(f.calls[0].body))
+})
+
+test('legacy draft lookup preserves historical names and an explicit retry uses the original labels', async () => {
+  for (const found of [true, false]) {
+    const f = fixture()
+    for (const part of f.intent.request.tenders) delete part.expectedMethodName
+    f.storage.set('pos-pending-payment:/api/companies/1:2', JSON.stringify(f.intent))
+    const pending = f.pendingPayment(catalog)
+    if (found) {
+      f.receipt.tenders[0].methodName = 'Historical card'
+      f.answers.push(f.receipt)
+      assert.equal((await f.submitPayment(catalog, pending, 'lookup')).status, 'paid')
+      assert.equal(f.calls[0].method, 'GET')
+    } else {
+      f.answers.push(new ApiError(404), f.receipt)
+      assert.equal((await f.submitPayment(catalog, pending, 'lookup')).status, 'missing')
+      assert.equal((await f.submitPayment(catalog, pending, 'retry')).status, 'paid')
+      assert.equal(f.calls[1].body.requestKey, pending.request.requestKey)
+      assert.equal(f.calls[1].body.tenders[0].expectedMethodName, 'Card')
+      assert.equal(f.calls[1].body.tenders[1].expectedMethodName, 'Cash')
+    }
+  }
+})
+
+test('wrong method name preserves the pending key until the original receipt is recovered', async () => {
+  const f = fixture()
+  const tenders = [f.receipt.tenders[0], { ...f.receipt.tenders[1], methodName: 'Renamed' }]
+  f.answers.push({ ...f.receipt, tenders }, f.receipt)
+  assert.equal((await f.submitPayment(catalog, f.intent, 'submit')).status, 'unknown')
+  const pending = f.pendingPayment(catalog)
+  assert.equal(pending.request.requestKey, f.intent.request.requestKey)
+  assert.equal((await f.submitPayment(catalog, pending, 'lookup')).status, 'paid')
+  assert.equal(f.calls.filter(c => c.method === 'POST').length, 1)
 })
 
 test('mismatched receipt keeps the intent until the original record is verified', async () => {

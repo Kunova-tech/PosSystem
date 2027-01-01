@@ -36,7 +36,7 @@ public class PaymentMethodService {
         try {
             return find(catalogId, repository.insert(catalogId, request));
         } catch (DuplicateKeyException ex) {
-            throw conflict("Payment method name is already in use.");
+            throw new Conflict("DUPLICATE_NAME", "Payment method name is already in use.");
         }
     }
 
@@ -47,7 +47,7 @@ public class PaymentMethodService {
         try {
             repository.update(catalogId, id, request);
         } catch (DuplicateKeyException ex) {
-            throw conflict("Payment method name is already in use.");
+            throw new Conflict("DUPLICATE_NAME", "Payment method name is already in use.");
         }
         return find(catalogId, id);
     }
@@ -58,7 +58,7 @@ public class PaymentMethodService {
         var method = find(catalogId, id);
         if (method.active() == active) return method;
         if (!active && repository.list(catalogId, true).size() == 1) {
-            throw conflict("Keep at least one active payment method.");
+            throw new Conflict("LAST_ACTIVE", "Keep at least one active payment method.");
         }
         repository.setActive(catalogId, id, active);
         return find(catalogId, id);
@@ -73,7 +73,7 @@ public class PaymentMethodService {
         }
         var current = repository.list(catalogId, false);
         if (current.size() != ids.size() || current.stream().anyMatch(method -> !ids.contains(method.id()))) {
-            throw conflict("Refresh and reorder all payment methods, including inactive ones.");
+            throw new Conflict("STALE_ORDER", "Refresh and reorder all payment methods, including inactive ones.");
         }
         repository.reorder(catalogId, orderedIds);
         return repository.list(catalogId, false);
@@ -82,8 +82,8 @@ public class PaymentMethodService {
     @Transactional
     public void delete(Long catalogId, Long id) {
         lockCatalog(catalogId);
-        if (find(catalogId, id).active()) throw conflict("Deactivate the payment method before deleting it.");
-        if (repository.inUse(catalogId, id)) throw conflict("Payment history references this method. Keep it inactive.");
+        if (find(catalogId, id).active()) throw new Conflict("STILL_ACTIVE", "Deactivate the payment method before deleting it.");
+        if (repository.inUse(catalogId, id)) throw new Conflict("IN_USE", "Payment history references this method. Keep it inactive.");
         repository.delete(catalogId, id);
     }
 
@@ -94,7 +94,12 @@ public class PaymentMethodService {
         }
     }
 
-    private ResponseStatusException conflict(String message) {
-        return new ResponseStatusException(HttpStatus.CONFLICT, message);
+    static final class Conflict extends ResponseStatusException {
+        final String code;
+
+        Conflict(String code, String message) {
+            super(HttpStatus.CONFLICT, message);
+            this.code = code;
+        }
     }
 }

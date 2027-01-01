@@ -86,7 +86,7 @@ export const floorManagementLink: SidebarLink = {
 export const orderManagementLink: SidebarLink = {
   kind: 'link', id: 'customer-revenue.order-management', label: 'Order Management', path: '/customer-revenue/pos/orders',
 }
-const orderTabs = ['Orders', 'Voided Items', 'Payments'].map(label => link(label, posPath))
+const orderTabs = ['Orders', 'Voided Items', 'Payments', 'Payment Methods'].map(label => link(label, posPath))
 export const accountLink: SidebarLink = { kind: 'link', id: 'customer-revenue.accounts', label: 'Account', path: '/customer-revenue/accounts/account' }
 export const posSidebarLinks = [posTerminalLink, floorManagementLink, orderManagementLink, accountLink, posFeDemoLink]
 const posTabs = [

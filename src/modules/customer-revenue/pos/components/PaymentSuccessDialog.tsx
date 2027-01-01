@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { groupOrderUnits } from '../services/orderHistory'
 import { money } from '../services/paymentDraft'
+import { paymentClock } from '../services/paymentTime'
 import { openCheckout, type Checkout } from '../services/paymentService'
 import type { PaymentReceipt } from '../services/paymentSubmission'
 import type { PosCatalogContext } from '../services/posCatalogService'
@@ -58,9 +59,7 @@ export function PaymentResult({ receipt, balance, onTables, onContinue, onRetry 
   const change = receipt.changeAmount > 0
   const cash = receipt.tenders.some(part => part.methodType === 'CASH')
   const free = receipt.totalAmount === 0
-  const time = new Date(receipt.paidAt).toLocaleString('en-GB', {
-    timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'short', timeStyle: 'short',
-  })
+  const time = paymentClock(receipt.timeZone).timestamp(receipt.paidAt)
   const remaining = balance && balance !== 'error' && balance.sessionId === receipt.sessionId && balance.units.length > 0
     ? balance : null
   const nextVisit = balance && balance !== 'error' && balance.sessionId && balance.sessionId !== receipt.sessionId
@@ -115,31 +114,57 @@ export function PaymentResult({ receipt, balance, onTables, onContinue, onRetry 
   </dialog>
 }
 
-function SalesReceipt({ receipt, time }: { receipt: PaymentReceipt; time: string }) {
+type ReceiptProps = {
+  receipt: PaymentReceipt
+  time: string
+  header?: string
+  outletIndicator?: string
+}
+
+export function SalesReceipt({ receipt, time, header, outletIndicator }: ReceiptProps) {
   const { t } = useTranslation()
   const cash = receipt.tenders.filter(part => part.methodType === 'CASH')
   const received = cash.reduce((sum, part) => sum + Math.round(part.receivedAmount * 100), 0)
+  const orders = new Map<string, PaymentReceipt['units']>()
+  for (const unit of receipt.units) {
+    const items = orders.get(unit.orderId)
+    if (items) items.push(unit)
+    else orders.set(unit.orderId, [unit])
+  }
+  const groups = [...orders.values()]
   return <article className="paper" aria-label={t('pos.receiptTitle')}>
-    <header className="center"><h2>{receipt.merchantName}</h2><div className="slip-title">SALES RECEIPT</div></header>
-    <div className="slip-meta">
+    <header className="center">
+      {header?.trim() ? <div className="slip-header">{header}</div> : <h2>{receipt.merchantName}</h2>}
+      {outletIndicator?.trim() && <div className="slip-outlet">{outletIndicator}</div>}
+      <div className="slip-title">SALES RECEIPT</div>
+    </header>
+    <div className="spread"><strong>{receipt.tableName} · {t('pos.slipDineIn')}</strong>
+      <span>{t('pos.receiptCashier')} · {receipt.cashierName}</span>
+    </div>
+    <div className="slip-meta rule">
       <div className="spread"><span>{t('pos.slipNumber')}</span><b>{receipt.receiptNumber}</b></div>
+      {groups.length === 1 && <div className="spread"><span>{t('pos.slipOrder')}</span><b>{groups[0][0].orderNumber}</b></div>}
       <div className="spread"><span>{t('pos.slipTime')}</span><b>{time}</b></div>
-      <div className="spread"><span>{t('pos.slipDineIn')} · {receipt.tableName}</span><b>{t('pos.receiptCashier')} · {receipt.cashierName}</b></div>
     </div>
     <table className="slip-lines">
-      <thead><tr><th>{t('pos.item')}</th><th>{t('pos.slipQty')}</th><th>{t('pos.slipPrice')}</th><th>{t('pos.slipSubtotal')} (RM)</th></tr></thead>
-      <tbody>{groupOrderUnits(receipt.units).map(({ unit, units }) => <tr key={unit.id}>
-        <td><strong>{unit.name}</strong>
-          {unit.options.map(option => <div className="sub" key={option.classId + ':' + option.optionId}>{option.className}: {option.name}</div>)}
-          {unit.remark && <div className="sub">{unit.remark}</div>}
-          <div className="slip-order">#{unit.orderNumber}</div>
-        </td>
-        <td>{units.length}</td><td>{unit.price.toFixed(2)}</td>
-        <td><b>{(Math.round(unit.price * 100) * units.length / 100).toFixed(2)}</b></td>
-      </tr>)}</tbody>
+      <thead><tr><th scope="col">{t('pos.slipQty')}</th><th scope="col">{t('pos.item')}</th><th scope="col">RM</th></tr></thead>
+      {groups.map(items => <tbody key={items[0].orderId}>
+        {groups.length > 1 && <tr><th className="slip-order" scope="rowgroup" colSpan={3}>
+          {t('pos.slipOrder')} {items[0].orderNumber}
+        </th></tr>}
+        {groupOrderUnits(items).map(({ unit, units }) => <tr key={unit.id}>
+          <td>{units.length}</td>
+          <td>{unit.name}{units.length > 1 && <span> @{unit.price.toFixed(2)}</span>}
+            {unit.options.map(option => <div className="sub" key={option.classId + ':' + option.optionId}>{option.className}: {option.name}</div>)}
+            {unit.remark && <div className="sub">{unit.remark}</div>}
+          </td>
+          <td>{(Math.round(unit.price * 100) * units.length / 100).toFixed(2)}</td>
+        </tr>)}
+      </tbody>)}
     </table>
-    <div className="spread slip-total"><span>{t('pos.slipTotal')} · {t('pos.portionCount', { count: receipt.units.length })}</span>
-      <b>{amount(receipt.totalAmount)}</b></div>
+    <div className="spread rule"><span>{t('pos.slipSubtotal')} ({t('pos.portionCount', { count: receipt.units.length })})</span>
+      <span>{receipt.totalAmount.toFixed(2)}</span></div>
+    <div className="spread slip-total"><span>{t('pos.slipTotal')}</span><b>{amount(receipt.totalAmount)}</b></div>
     <div className="smallstack">
       <div className="spread"><strong>{t('pos.slipPayment')}</strong>
         <span className="slip-paid"><Glyph name="check" size={14} />{t(receipt.totalAmount ? 'pos.slipPaid' : 'pos.freeComplete')}</span>
@@ -154,8 +179,12 @@ function SalesReceipt({ receipt, time }: { receipt: PaymentReceipt; time: string
         <div className="spread change"><span>{t('pos.payChange')}</span><b>{amount(receipt.changeAmount)}</b></div>
       </div>}
     </div>
-    <footer className="center rule">谢谢惠顾 · Thank you</footer>
+    <footer className="center rule">THANK YOU, PLEASE COME AGAIN<br />谢谢惠顾，欢迎再来</footer>
   </article>
+}
+
+export function PaymentMethodIcon({ type }: { type: keyof typeof methodGlyph }) {
+  return <Glyph name={methodGlyph[type]} />
 }
 
 const methodGlyph = { CASH: 'cash', CARD: 'card', QR: 'qr', OTHER: 'other' } as const

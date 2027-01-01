@@ -7,7 +7,7 @@ const ts = require('typescript')
 function load(name, dependencies) {
   const exports = {}
   const source = fs.readFileSync('src/modules/customer-revenue/pos/services/' + name + '.ts', 'utf8')
-  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
     { exports, require: path => dependencies[path] })
   return exports
 }
@@ -16,7 +16,74 @@ const catalog = { type: 'company', id: '1', catalogId: 2 }
 const unit = { id: 'a', orderId: 'o1', orderNumber: '001', price: 0, name: 'Gift', version: 0, options: [] }
 const checkout = { tableId: 1, tableName: 'Table 1', sessionId: 'visit', totalAmount: 0, units: [unit] }
 const owner = load('posCatalogService', {})
-const service = apiRequest => load('paymentService', { '@/services/httpClient': { apiRequest }, './posCatalogService': owner })
+class ApiError extends Error {
+  constructor(status, code) { super(); this.status = status; this.code = code }
+}
+const service = apiRequest => load('paymentService', { '@/services/httpClient': { apiRequest, ApiError }, './posCatalogService': owner })
+
+const methods = [
+  { id: 1, catalogId: 2, methodType: 'CASH', name: 'Cash', active: true },
+  { id: 2, catalogId: 2, methodType: 'QR', name: 'QR', active: false },
+]
+
+test('method errors distinguish confirmed business rules from ambiguous writes', async () => {
+  const api = service()
+  for (const [status, code, expected] of [
+    [409, 'DUPLICATE_NAME', 'pmDuplicate'], [409, 'IN_USE', 'pmReferenced'], [409, 'LAST_ACTIVE', 'pmLast'],
+    [409, 'OTHER', 'pmConflict'], [409, undefined, 'pmConflict'], [400, undefined, 'pmInvalid'],
+    [403, undefined, 'pmDenied'], [500, undefined, 'pmUnconfirmed'],
+  ]) assert.equal(api.methodChangeError(new ApiError(status, code)), 'pos.' + expected)
+  assert.equal(api.methodChangeError(new TypeError('offline')), 'pos.pmUnconfirmed')
+  await assert.rejects(api.changePaymentMethods(catalog, methods, { action: 'save', name: ' ' }),
+    error => api.methodChangeError(error) === 'pos.pmInvalid')
+})
+
+test('method management scopes writes and preserves inactive rows in the full order', async () => {
+  const card = { ...methods[0], id: 3, methodType: 'CARD', name: 'Visa' }
+  const edited = { ...card, name: 'Card' }
+  const responses = [card, edited, { ...edited, active: false }, [methods[1], methods[0]], undefined]
+  const calls = []
+  const api = service(async (path, { method, body }) => {
+    calls.push([method, path, body && JSON.parse(JSON.stringify(body))])
+    return responses.shift()
+  })
+  const change = (rows, action) => api.changePaymentMethods(catalog, rows, action)
+  const created = await change(methods, { action: 'save', name: ' Visa ', methodType: 'CARD' })
+  const renamed = await change(created, { action: 'save', id: 3, name: 'Card', methodType: 'CARD' })
+  assert.equal((await change(renamed, { action: 'toggle', id: 3 }))[2].active, false)
+  const sorted = await change(methods, { action: 'order', orderedIds: [2, 1] })
+  assert.equal((await change(sorted, { action: 'delete', id: 2 }))[0].id, 1)
+  const base = '/api/companies/1/payment-methods'
+  assert.deepEqual(calls, [
+    ['POST', base, { name: 'Visa', methodType: 'CARD' }],
+    ['PUT', base + '/3', { name: 'Card', methodType: 'CARD' }],
+    ['PUT', base + '/3/active', { active: false }],
+    ['PUT', base + '/order', { orderedIds: [2, 1] }],
+    ['DELETE', base + '/2', undefined],
+  ])
+})
+
+test('invalid changes and removal of the last active method never reach the API', async () => {
+  let calls = 0
+  const api = service(async () => { calls++ })
+  for (const change of [
+    { action: 'toggle', id: 1 }, { action: 'delete', id: 1 },
+    { action: 'order', orderedIds: [1] }, { action: 'order', orderedIds: [2, 2] },
+    { action: 'save', name: ' '.repeat(3) }, { action: 'save', name: 'a'.repeat(101) },
+  ]) await assert.rejects(api.changePaymentMethods(catalog, methods, change))
+  assert.equal(calls, 0)
+})
+
+test('method management propagates conflicts without retry and rejects mismatched catalog responses', async () => {
+  let calls = 0
+  const conflict = new Error('Referenced')
+  const api = service(async () => { calls++; throw conflict })
+  await assert.rejects(api.changePaymentMethods(catalog, methods, { action: 'delete', id: 2 }), conflict)
+  assert.equal(calls, 1)
+  const wrong = service(async () => ({ ...methods[1], catalogId: 3, active: true }))
+  await assert.rejects(wrong.changePaymentMethods(catalog, methods, { action: 'toggle', id: 2 }), /Invalid/)
+  assert.equal(methods[1].active, false)
+})
 
 test('checkout starts both requests together and returns the selected table with its methods', async () => {
   const { signal } = new AbortController()

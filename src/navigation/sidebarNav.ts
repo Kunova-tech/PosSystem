@@ -89,7 +89,20 @@ export const orderManagementLink: SidebarLink = {
 }
 const orderTabs = ['Orders', 'Voided Items', 'Payments'].map(label => link(label, posPath))
 export const accountLink: SidebarLink = { kind: 'link', id: 'customer-revenue.accounts', label: 'Account', path: '/customer-revenue/accounts/account' }
-export const posSidebarLinks = [posTerminalLink, floorManagementLink, orderManagementLink, accountLink, posFeDemoLink]
+export const companyProfileLink = link('Company Profile', `${posPath}/settings`)
+const posSettingsGroup: SidebarGroup = {
+  kind: 'group',
+  id: 'customer-revenue.pos.settings',
+  label: 'Settings',
+  children: [companyProfileLink],
+}
+export const posSettingsLink: SidebarLink = {
+  kind: 'link',
+  id: posSettingsGroup.id,
+  label: posSettingsGroup.label,
+  path: companyProfileLink.path,
+}
+export const posSidebarLinks = [posTerminalLink, floorManagementLink, orderManagementLink, accountLink, posSettingsLink, posFeDemoLink]
 const posTabs = [
   { ...posTerminalLink, label: 'Dashboard' },
   ...[
@@ -459,6 +472,7 @@ export function findSidebarLink(
 
 const accountSection = sidebarSections.find(section => section.id === 'customer-revenue')!
 accountSection.children.push({ kind: 'group', id: 'customer-revenue.accounts', label: 'Account', children: [{ ...accountLink, id: 'customer-revenue.accounts.account' }] })
+accountSection.children.push(posSettingsGroup)
 const revenueSection = sidebarSections.find(section => section.id === 'customer-revenue')!
 revenueSection.children.splice(revenueSection.children.findIndex(node => node.id === floorManagementLink.id) + 1, 0, {
   kind: 'group', id: 'customer-revenue.order-management', label: 'Order Management', children: orderTabs,

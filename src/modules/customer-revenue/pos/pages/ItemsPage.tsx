@@ -25,6 +25,7 @@ import { ApiError } from '@/services/httpClient'
 import { useCodeGeneration } from '../hooks/useCodeGeneration'
 import { generateItemCode, itemCodeExample } from '../services/codeGenerationService'
 import { fetchCategoriesWithItemReferences, type CategoryResponse } from '../services/categoryService'
+import { catalogImageMaxBytes } from '../services/catalogImageLimits'
 import { isOpenItemPricingConflict, itemImagePath, saveItemImage, removeItemImage, createItem, deleteItem, fetchItem, fetchItems, updateItem, updateItemDetails, updateCompanyItemStatus, type ItemResponse } from '../services/itemService'
 import { buildItemRequest, ItemFormError, itemToDraft, itemUpdateBody, newItemDraft, normalizeItemQuantity, type ItemDraft, type PriceDraft } from '../services/itemForm'
 import './ItemsPage.css'
@@ -113,7 +114,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
   const [preview, setPreview] = useState<string>()
   const [photoUploadFailed, setPhotoUploadFailed] = useState(false)
   const [photoVersions, setPhotoVersions] = useState<Record<number, number>>({})
-  const invalidPhoto = photo && (!['image/jpeg', 'image/png'].includes(photo.type) || !photo.size || photo.size > 50_000_000)
+  const invalidPhoto = photo && (!['image/jpeg', 'image/png'].includes(photo.type) || !photo.size || photo.size > catalogImageMaxBytes)
   useEffect(() => {
     if (!dialogOpen) {
       setPhoto(null)

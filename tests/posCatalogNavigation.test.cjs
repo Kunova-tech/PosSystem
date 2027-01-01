@@ -59,7 +59,10 @@ async function fixture(t) {
   dependencies['@/' + base + 'fe-demo/PosFeDemoPage'] = { PosFeDemoPage: Probe }
   dependencies['@/routes/ProtectedRoute'] = { ProtectedRoute: router.Outlet }
   dependencies['@/layouts/AppShell'] = { AppShell: router.Outlet }
-  dependencies['@/navigation/sidebarNav'] = { posFeDemoLink: { path: '/demo' } }
+  dependencies['@/navigation/sidebarNav'] = {
+    ...load('navigation/sidebarNav.ts', {}),
+    posFeDemoLink: { path: '/demo' },
+  }
   dependencies['@/' + base + 'hooks/usePosCatalog'] = hooks
   for (const page of ['CategoriesPage', 'ItemsPage', 'ItemClassesPage', 'TablesPage', 'PosLayoutPage']) {
     dependencies['@/' + base + 'pages/' + page] = { [page]: () => React.createElement(Probe) }

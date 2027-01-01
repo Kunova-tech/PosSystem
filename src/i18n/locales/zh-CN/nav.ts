@@ -1,6 +1,8 @@
 export const nav: Record<string, string> = {
   'nav.customer-revenue.accounts': '账号',
   'nav.customer-revenue.accounts.account': '账号',
+  'nav.customer-revenue.pos.settings': '设置',
+  'nav.customer-revenue.pos.settings.company-profile': '公司资料',
   'nav.customer-revenue.product-management': '商品管理',
   'nav.customer-revenue.order-management': '订单管理',
   "nav.customer-revenue.layout-management": "布局管理",

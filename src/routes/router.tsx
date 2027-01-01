@@ -16,7 +16,7 @@ import { OAuthCallbackPage } from '@/modules/core/auth/pages/OAuthCallbackPage'
 import { IdentityAccessRoute } from '@/modules/core/identity/IdentityAccessRoute'
 import { CategoriesPage } from '@/modules/customer-revenue/pos/pages/CategoriesPage'
 import { usePosCatalogLookup } from '@/modules/customer-revenue/pos/hooks/usePosCatalog'
-import { posFeDemoLink } from '@/navigation/sidebarNav'
+import { companyProfileLink, posFeDemoLink } from '@/navigation/sidebarNav'
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage'
 
 const UsersPage = lazyPage(() => import('@/modules/core/identity/pages/UsersPage').then(module => module.UsersPage))
@@ -30,6 +30,7 @@ const OrdersPage = lazyPage(() => import('@/modules/customer-revenue/pos/pages/O
 const ItemsPage = lazyPage(() => import('@/modules/customer-revenue/pos/pages/ItemsPage').then(module => module.ItemsPage))
 const ItemClassesPage = lazyPage(() => import('@/modules/customer-revenue/pos/pages/ItemClassesPage').then(module => module.ItemClassesPage))
 const PosFeDemoPage = lazyPage(() => import('@/modules/customer-revenue/pos/fe-demo/PosFeDemoPage').then(module => module.PosFeDemoPage))
+const CompanyProfilePage = lazyPage(() => import('@/modules/customer-revenue/pos/pages/CompanyProfilePage').then(module => module.CompanyProfilePage))
 
 function PosCatalogRoute() {
   const catalog = usePosCatalogLookup()
@@ -84,6 +85,7 @@ export function AppRouter() {
             <Route path="/mfa/setup" element={<MfaSetupPage />} />
             <Route path="/overview/dashboard/executive-dashboard" element={<ModulePlaceholderPage />} />
             <Route path="/customer-revenue/floor-management/tables" element={<Navigate to="/customer-revenue/management/tables" replace />} />
+            <Route path={companyProfileLink.path} element={<CompanyProfilePage />} />
             <Route element={<PosCatalogRoute />}>
               <Route path="/customer-revenue/accounts/account" element={<AccountsPage />} />
               <Route path="/customer-revenue/pos/categories" element={<CategoriesPage />} />

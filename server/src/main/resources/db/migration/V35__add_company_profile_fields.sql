@@ -1,0 +1,6 @@
+ALTER TABLE companies ADD COLUMN (
+    address VARCHAR(500) NOT NULL DEFAULT '',
+    phone VARCHAR(50) NOT NULL DEFAULT '',
+    email VARCHAR(254) NOT NULL DEFAULT '',
+    logo MEDIUMTEXT NULL
+);

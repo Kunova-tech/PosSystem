@@ -31,7 +31,7 @@ Use `catalog_id BIGINT` throughout, referencing `pos_catalogs.id`. Use UUID stri
 | --- | --- | --- |
 | `pos_table_sessions` | id, table_id, status, opened_at, closed_at, version | One OPEN session per catalog and table. A generated column returns table_id for OPEN and NULL for CLOSED. Make it unique with catalog_id. |
 | `pos_payment_methods` | id, name, method_type, display_order, active, created_at, updated_at | Unique normalized name per catalog. Types CASH, CARD, QR, OTHER. Index catalog, active, display_order and id. |
-| `pos_payments` | id, session_id, request_key, request_fingerprint, receipt_number, total_amount, paid_at, zero_amount_reason, table_name, merchant_name, cashier_id, cashier_name | Separate unique keys on (catalog_id, request_key) and (catalog_id, receipt_number). Index history by catalog, paid_at and id. Cashier identity type awaits authentication design. |
+| `pos_payments` | id, session_id, request_key, request_fingerprint, receipt_number, total_amount, paid_at, zero_amount_reason, table_name, merchant_name, cashier_id, cashier_name | Separate unique keys on (catalog_id, request_key) and (catalog_id, receipt_number). Index history by catalog, paid_at and id. Standalone POS uses the stable account ID with a `pos:` prefix. |
 | `pos_payment_tenders` | id, payment_id, payment_method_id, method_name, method_type, applied_amount, received_amount, display_order, created_at | Unique position per payment. Index catalog, payment_method_id and payment_id. Keep repeated methods as separate entries. |
 | `pos_receipt_daily_sequences` | catalog_id, receipt_date, last_sequence | Composite primary key (catalog_id, receipt_date). Lock the counter until commit. |
 
@@ -56,7 +56,7 @@ Store `pos_payments.paid_at` and `pos_payment_tenders.created_at` as UTC values 
 3. Do not infer historical visits from table ID alone. Reconcile legacy paid and voided units separately. Leave unresolved historical links nullable until a migration policy is approved.
 4. Verify totals, row counts, orphan checks and session uniqueness before enforcing constraints. Test rollback on a disposable copy. Preserve recorded payments during an application rollback.
 
-[V26](../../server/src/main/resources/db/migration/V26__create_pos_payments.sql) is the expansion step only. Flyway runs by default on database profile startup. Set `FLYWAY_ENABLED=false` for local runs until the migration is approved. V26 seeds existing catalogs only. Provision future catalogs when implementing method management. The optional cashier ID is an opaque string pending authentication integration.
+[V26](../../server/src/main/resources/db/migration/V26__create_pos_payments.sql) is the expansion step only. Flyway runs by default on database profile startup. Set `FLYWAY_ENABLED=false` for local runs until the migration is approved. V26 seeds existing catalogs only. Provision future catalogs when implementing method management. The optional cashier ID stores an opaque string. Existing demo receipts keep their original identity.
 
 [TableSessionService](../../server/src/main/java/com/aiosnova/possystem/table/TableSessionService.java) detects the session column on first use and caches the result. Restart every backend instance after upgrading. Avoid mixed writers because a V25 transfer only changes table_id and cannot move a session-linked unit. Coordinate rollback before any session links are written.
 

@@ -184,6 +184,6 @@ function PosDemoApp() {
 }
 
 applyTheme(useThemeStore.getState().theme)
-installPosRuntimeFetch()
+installPosRuntimeFetch(() => useAuthStore.getState().user?.id)
 createRoot(document.getElementById('root')!).render(<PosDemoApp />)
 

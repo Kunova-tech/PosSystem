@@ -64,7 +64,8 @@ export function CheckoutPayment({ catalog, initialMethods, due, count, parts, on
             onClick={() => setMethodId(item.id)}>{item.name}</button>)}
         </div>
         <PaymentAmount key={selectionKey + ':' + method.id + ':' + remaining} method={method} remaining={remaining} staged={parts.length}
-          initial={last?.paymentMethodId === method.id && last.expectedMethodType === method.methodType ? last.receivedAmount : undefined}
+          initial={last?.paymentMethodId === method.id && last.expectedMethodType === method.methodType
+            && last.expectedMethodName === method.name ? last.receivedAmount : undefined}
           onReview={cents => onReview([...parts, { method, cents }], '')}
           onAdd={cents => onChange([...parts, { method, cents }])} />
       </>}

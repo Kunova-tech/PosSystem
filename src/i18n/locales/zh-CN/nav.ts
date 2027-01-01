@@ -56,6 +56,7 @@ export const nav: Record<string, string> = {
   'nav.customer-revenue.pos.orders': '订单',
   'nav.customer-revenue.pos.voided-items': '已作废菜品',
   'nav.customer-revenue.pos.payments': '支付',
+  'nav.customer-revenue.pos.payment-methods': '付款方式',
   'nav.customer-revenue.pos.refunds': '退款',
   'nav.customer-revenue.pos.discounts': '折扣',
   'nav.customer-revenue.pos.promotions': '促销活动',

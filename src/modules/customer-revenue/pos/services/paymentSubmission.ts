@@ -1,4 +1,5 @@
 import { apiRequest, ApiError } from '@/services/httpClient'
+import { runtimeCashierId } from '@/services/posRuntime'
 import { posOwnerPath, type PosCatalogContext } from './posCatalogService'
 import type { Checkout, CheckoutUnit, PaymentMethod } from './paymentService'
 import type { DraftTender } from './paymentDraft'
@@ -6,6 +7,7 @@ import type { DraftTender } from './paymentDraft'
 type Tender = {
   paymentMethodId: number
   expectedMethodType: PaymentMethod['methodType']
+  expectedMethodName: string
   appliedAmount: number
   receivedAmount: number
 }
@@ -33,13 +35,14 @@ export type PaymentReceipt = {
   cashierName: string
   tableName: string
   paidAt: string
+  timeZone?: string
   zeroAmountReason: string | null
   sessionId: string
   totalAmount: number
   receivedAmount: number
   changeAmount: number
   units: CheckoutUnit[]
-  tenders: (Omit<Tender, 'expectedMethodType'> & { methodType: PaymentMethod['methodType']; methodName: string })[]
+  tenders: (Omit<Tender, 'expectedMethodType' | 'expectedMethodName'> & { methodType: PaymentMethod['methodType']; methodName: string })[]
 }
 
 const cents = (amount: number) => Math.round(amount * 100)
@@ -55,12 +58,12 @@ export function preparePayment(checkout: Checkout, portions: CheckoutUnit[], par
   let remaining = total
   const tenders = parts.map(({ method, cents: received }, index) => {
     const applied = Math.min(received, remaining)
-    if (!Number.isSafeInteger(received) || applied <= 0 || !method.active
+    if (!Number.isSafeInteger(received) || applied <= 0 || !method.active || !method.name?.trim() || method.name.length > 100
       || (received > applied && (method.methodType !== 'CASH' || index !== parts.length - 1))) {
       throw new Error('Invalid tender.')
     }
     remaining -= applied
-    return { paymentMethodId: method.id, expectedMethodType: method.methodType,
+    return { paymentMethodId: method.id, expectedMethodType: method.methodType, expectedMethodName: method.name,
       appliedAmount: applied / 100, receivedAmount: received / 100 }
   })
   if (remaining) throw new Error('Incomplete payment.')
@@ -73,7 +76,8 @@ export function preparePayment(checkout: Checkout, portions: CheckoutUnit[], par
 }
 
 function storageKey(catalog: PosCatalogContext) {
-  return 'pos-pending-payment:' + posOwnerPath(catalog) + ':' + catalog.catalogId
+  const cashier = runtimeCashierId()
+  return 'pos-pending-payment:' + posOwnerPath(catalog) + ':' + catalog.catalogId + (cashier ? ':' + cashier : '')
 }
 
 export function pendingPayment(catalog: PosCatalogContext): PaymentIntent | null {
@@ -98,6 +102,7 @@ function verifyReceipt(receipt: PaymentReceipt, request: PaymentRequest) {
     || receipt.tenders.length !== request.tenders.length || request.tenders.some((part, i) => {
       const saved = receipt.tenders[i]
       return saved.paymentMethodId !== part.paymentMethodId || saved.methodType !== part.expectedMethodType
+        || (part.expectedMethodName !== undefined && saved.methodName !== part.expectedMethodName)
         || saved.appliedAmount !== part.appliedAmount || saved.receivedAmount !== part.receivedAmount
     })) throw new Error('Unexpected payment receipt.')
   return receipt
@@ -123,14 +128,20 @@ export async function submitPayment(catalog: PosCatalogContext, intent: PaymentI
   } catch { return { status: 'storage' } }
 
   const clear = () => {
-    if (pendingPayment(catalog)?.request.requestKey === request.requestKey) localStorage.removeItem(key)
+    if (storageKey(catalog) === key && pendingPayment(catalog)?.request.requestKey === request.requestKey) localStorage.removeItem(key)
   }
   const lookup = action === 'lookup'
+  // Older drafts kept the cashier's labels separately. Never substitute names from a refreshed catalog.
+  const payload = action === 'retry' && request.tenders.some(part => part.expectedMethodName === undefined)
+    ? { ...request, tenders: request.tenders.map((part, i) => ({
+      ...part, expectedMethodName: part.expectedMethodName ?? intent.methodNames[i],
+    })) }
+    : request
   try {
     const result = await apiRequest<PaymentReceipt>(lookup ? path + '/by-request/' + encodeURIComponent(request.requestKey) : path, {
-      method: lookup ? 'GET' : 'POST', body: lookup ? undefined : request, signal: AbortSignal.timeout(20000), cache: 'no-store',
+      method: lookup ? 'GET' : 'POST', body: lookup ? undefined : payload, signal: AbortSignal.timeout(20000), cache: 'no-store',
     })
-    const receipt = verifyReceipt(result, request)
+    const receipt = verifyReceipt(result, payload)
     clear()
     return { status: 'paid', receipt }
   } catch (error) {

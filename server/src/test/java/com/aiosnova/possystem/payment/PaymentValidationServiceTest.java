@@ -161,7 +161,13 @@ class PaymentValidationServiceTest {
             case 4 -> MethodType.OTHER;
             default -> MethodType.CASH;
         };
-        return new PaymentRequest.Tender(method, type, new BigDecimal(applied), new BigDecimal(received));
+        String name = switch (type) {
+            case CASH -> "Cash";
+            case CARD -> "Card";
+            case QR -> "DuitNow";
+            case OTHER -> "Voucher";
+        };
+        return new PaymentRequest.Tender(method, type, name, new BigDecimal(applied), new BigDecimal(received));
     }
 
     private void reject(int status, PaymentRequest request) {

@@ -27,6 +27,7 @@ public record PaymentRequest(
     public record Tender(
             @NotNull @Positive Long paymentMethodId,
             @NotNull MethodType expectedMethodType,
+            @Size(max = 100) String expectedMethodName,
             @NotNull @Positive @Digits(integer = 14, fraction = 2) BigDecimal appliedAmount,
             @NotNull @Positive @Digits(integer = 14, fraction = 2) BigDecimal receivedAmount) {}
 

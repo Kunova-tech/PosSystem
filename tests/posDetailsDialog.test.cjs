@@ -53,3 +53,20 @@ test('view actions only close the dialog and optional price content is retained'
   for (const button of buttons) button.onClick()
   assert.equal(closed, 2)
 })
+
+test('the busy deletion dialog keeps its confirmation copy accessible and blocks closing', () => {
+  let closed = 0
+  const { html, buttons } = render({
+    title: 'Delete item?', role: 'alertdialog', fields: [], busy: true,
+    onClose: () => closed++, children: jsx('p', { children: 'Remove Latte from the catalog?' }),
+    footer: jsx('button', { disabled: true, children: 'Deleting…' }),
+  })
+  assert.match(html, /role="alertdialog"/)
+  assert.match(html, /aria-busy="true"/)
+  const descriptionId = html.match(/aria-describedby="([^"]+)"/)[1]
+  assert.ok(html.includes(`id="${descriptionId}" class="pos-details__body"`))
+  assert.match(html, /Remove Latte from the catalog\?/)
+  assert.equal(buttons[0].disabled, true)
+  buttons[0].onClick()
+  assert.equal(closed, 0)
+})

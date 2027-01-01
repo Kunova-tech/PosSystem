@@ -649,7 +649,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
   if (loadError) return <main className="pos-categories"><PosDirectoryState message={t(loadError)} error onRetry={() => setReload(value => value + 1)} /></main>
 
   return <main className="pos-categories">
-    <h2 className="pos-items__library-heading">{t('pos.centralCategories')}</h2>
+    {/* <h2 className="pos-items__library-heading">{t('pos.centralCategories')}</h2> */}
     <TablePanel className="pos-categories__panel pos-categories__category-panel" inert={Boolean(viewingCategory)}>
       <TableToolbar
         search={<SearchField value={query} onChange={event => setQuery(event.target.value)} placeholder={t('pos.searchCategories')} aria-label={t('pos.searchCategories')} />}

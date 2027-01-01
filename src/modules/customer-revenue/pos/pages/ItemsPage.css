@@ -1,7 +1,7 @@
 .menu-books { display: contents; }
 .menu-books > .ui-button { height: 2.25rem; min-height: 2.25rem; padding: 0.25rem 1rem; border-radius: 0.65rem; }
 .menu-books__filter { display: flex; align-items: center; gap: var(--space-2); min-width: 0; max-width: 100%; white-space: nowrap; }
-.menu-books__filter .ui-select-field { width: 10rem; min-width: 0; }
+.menu-books__filter .sidebar-select { width: 10rem; min-width: 0; }
 .ui-glass-form-dialog.menu-book-editor { width: min(53rem, calc(100vw - 2rem)); }
 .menu-book-editor__name { display: grid; gap: .45rem; margin-bottom: 1rem; }
 .menu-book-editor__name label, .menu-book-editor__panels h3 { font-weight: 600; color: var(--color-text); font-size: var(--text-sm); }
@@ -53,6 +53,8 @@
 .pos-items__empty p { margin: 0; font-size: .75rem; }
 .pos-items__page-error, .pos-items__error { margin: 0; padding: .75rem 1rem; border: 1px solid color-mix(in srgb, var(--color-danger) 25%, var(--glass-edge)); color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 10%, var(--glass-hover)); font-size: .75rem; }
 .pos-items__error { grid-area: form-error; border-radius: .65rem; }
+.pos-items__delete-dialog .pos-details__body > p { margin: 0; font-size: var(--text-sm); line-height: 1.6; overflow-wrap: anywhere; }
+.pos-items__delete-dialog .pos-items__error { margin-top: var(--space-3); }
 .pos-items__spinner { display: inline-block; width: .75rem; height: .75rem; border: 1px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pos-item-saving .8s linear infinite; }
 @keyframes pos-item-saving { to { transform: rotate(360deg); } }
 

@@ -3,7 +3,6 @@ import { StatusButton } from '@/components/ui/StatusButton'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/Button'
-import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import { IconButton } from '@/components/ui/IconButton'
 import { SelectField } from '@/components/ui/SelectField'
 import { TablePanel } from '@/components/ui/TablePanel'
@@ -538,8 +537,9 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     }
   }
 
-  function openDelete(item: ItemResponse) {
+  function openDelete(item: ItemResponse, trigger: HTMLElement) {
     if (writeBusy.current || busy || dialogOpen || deleteTarget || requiresRefresh || item.status !== 'INACTIVE') return
+    dialogTrigger.current = trigger
     setDeleteError('')
     setDeleteTarget(item)
   }
@@ -597,7 +597,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
   if (loadError) return <main className="pos-items"><div className="pos-items__empty"><p role="alert">{t(loadError)}</p><Button onClick={() => setReload(value => value + 1)}>{t('pos.retry')}</Button></div></main>
 
   return <main className="pos-items">
-    {central && <h2 className="pos-items__library-heading">{t('pos.centralItemLibrary')}</h2>}
+    {/* {central && <h2 className="pos-items__library-heading">{t('pos.centralItemLibrary')}</h2>} */}
     <TablePanel className="pos-items__panel" inert={Boolean(viewingItem)}>
       <TableToolbar
         search={<SearchField value={query} onChange={event => setQuery(event.target.value)} placeholder={t('pos.searchCodeNameDescriptionOrBarcode')} aria-label={t('pos.searchItems')} />}
@@ -631,7 +631,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
             <td><div className="pos-items__actions">{central && developerMode && (!item.ownerCatalogId || item.ownerCatalogId === catalog.catalogId || !item.classAssignments.length) && <button type="button" aria-label={t('pos.cloneItemName', { name: item.name })} title={t('pos.cloneItem')} disabled={cannotEdit} aria-busy={openingId === item.id && openingMode === 'clone'} onClick={event => void openItemDetails(item.id, event.currentTarget, 'clone')}>{openingId === item.id && openingMode === 'clone' ? <span className="pos-items__spinner" aria-hidden="true" /> : <IconCopy />}</button>}<button type="button" aria-label={t('pos.viewName', { name: item.name })} title={t('pos.viewItem')} aria-busy={openingId === item.id && openingMode === 'view'} disabled={busy || dialogOpen || Boolean(deleteTarget)} onClick={event => void openItemDetails(item.id, event.currentTarget, 'view')}>{openingId === item.id && openingMode === 'view' ? <span className="pos-items__spinner" aria-hidden="true" /> : <IconEye />}</button>{central && (!item.ownerCatalogId || item.ownerCatalogId === catalog.catalogId) && <button type="button" aria-label={t('pos.editItemDetails')} title={t('pos.editItemDetails')} aria-busy={openingId === item.id && openingMode === 'edit'} disabled={cannotEdit} onClick={event => void openItemDetails(item.id, event.currentTarget, 'edit')}>{openingId === item.id && openingMode === 'edit' ? <span className="pos-items__spinner" aria-hidden="true" /> : <IconPencil />}</button>}{(catalog.type === 'company' || central) && <button type="button"
                 aria-label={t(central ? 'pos.manageItemListings' : 'pos.editItemCompaniesAndPrices')} title={t(central ? 'pos.manageItemListings' : 'pos.editItemCompaniesAndPrices')}
                 disabled={cannotEdit || dialogOpen} onClick={() => setCompanyItem(item)}><IconSliders /></button>}{central && item.status === 'INACTIVE' && (!item.ownerCatalogId || item.ownerCatalogId === catalog.catalogId) &&
-              <button type="button" className="pos-items__action--danger" aria-label={t('pos.deleteName', { name: item.name })} disabled={busy || requiresRefresh || dialogOpen || Boolean(deleteTarget)} onClick={() => openDelete(item)}><IconTrash /></button>}</div></td>
+              <button type="button" className="pos-items__action--danger" aria-label={t('pos.deleteName', { name: item.name })} disabled={busy || requiresRefresh || dialogOpen || Boolean(deleteTarget)} onClick={event => openDelete(item, event.currentTarget)}><IconTrash /></button>}</div></td>
           </tr>
         })}</tbody>
       </table>{filteredItems.length === 0 ? <div className="pos-items__empty"><strong>{items.length ? t('pos.noItemsFound') : t('pos.noItemsYet')}</strong><p>{items.length ? t('pos.tryAnotherSearchOrStatus') : central ? '' : t('pos.noItemsListedForCompany')}</p></div> : null}</div>
@@ -672,18 +672,28 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       <AssignmentDetails item={viewingItem} {...lookup} />
     </PosDetailsDialog> : null}
 
-    <DeleteDialog
-      open={deleteTarget !== null}
+    {deleteTarget && <PosDetailsDialog
+      className="pos-items__delete-dialog"
+      role="alertdialog"
+      icon={<IconTrash />}
       title={t('pos.deleteItemTitle')}
-      description={<><p>{t('pos.removeNameCodeFromTheCatalogItsRecordAndPricesWillBeKept', { name: deleteTarget?.name, code: deleteTarget?.code })}</p>{requiresRefresh ? <Button variant="secondary" disabled={deleting} onClick={reloadList}>{t('pos.reloadList')}</Button> : null}</>}
-      confirmLabel={t('pos.deleteItem')}
-      busyLabel={t('pos.deleting')}
+      fields={[]}
       busy={deleting}
-      error={t(deleteError)}
-      confirmDisabled={requiresRefresh || !deleteTarget || !items.some(item => item.id === deleteTarget.id && item.status === 'INACTIVE')}
-      onConfirm={confirmDelete}
-      onCancel={closeDelete}
-    />
+      onClose={closeDelete}
+      returnFocusTo={dialogTrigger.current}
+      footer={<>
+        <Button variant="secondary" disabled={deleting} onClick={closeDelete}>{t('pos.cancel')}</Button>
+        <Button variant="danger" disabled={deleting || requiresRefresh || !items.some(item => item.id === deleteTarget.id && item.status === 'INACTIVE')} onClick={() => void confirmDelete()}>
+          {t(deleting ? 'pos.deleting' : 'pos.deleteItem')}
+        </Button>
+      </>}
+    >
+      <p>{t('pos.removeNameCodeFromTheCatalogItsRecordAndPricesWillBeKept', { name: deleteTarget.name, code: deleteTarget.code })}</p>
+      {deleteError && <div className="pos-items__error pos-list-recovery" role="alert">
+        <span>{t(deleteError)}</span>
+        {requiresRefresh && <Button variant="secondary" disabled={deleting} onClick={reloadList}>{t('pos.reloadList')}</Button>}
+      </div>}
+    </PosDetailsDialog>}
 
     {dialogOpen ? <div className="pos-items__scrim" onMouseDown={event => { if (event.target === event.currentTarget) closeDialog() }}>
       <section ref={dialogRef} tabIndex={-1} className="pos-items__dialog app-modal-template" role="dialog" aria-modal="true" aria-labelledby="item-dialog-title" aria-busy={saving}>

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { IconPlus } from '@/components/icons/Icons'
+import { SidebarSelect } from '@/components/navigation/SidebarSelect'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/Button'
 import { GlassFormDialog } from '@/components/ui/GlassFormDialog'
 import { CheckList } from '@/components/ui/CheckList'
 import { TextField } from '@/components/ui/TextField'
 import { SearchField } from '@/components/ui/SearchField'
-import { SelectField } from '@/components/ui/SelectField'
 import { apiRequest } from '@/services/httpClient'
 import { useCompanyStore } from '@/stores/companyStore'
 import { fetchPosCatalog } from '../services/posCatalogService'
@@ -88,7 +88,7 @@ export function MenuBooks({ items, onFilter }: {
   return <div className="menu-books">
     <div className="menu-books__filter">
       <label htmlFor="pos-menu-book"><strong>{t('pos.books')}</strong></label>
-      <SelectField id="pos-menu-book" label={t('pos.books')} value={selected} onChange={select}
+      <SidebarSelect menuPortal hideLabel id="pos-menu-book" label={t('pos.books')} value={selected} onChange={select}
         options={[{ value: '', label: t('pos.bookAll') }, ...books.map(book => ({
           value: book.id!, label: `${book.name} (${book.itemIds.length})`,
         }))]} />

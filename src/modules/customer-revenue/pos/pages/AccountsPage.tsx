@@ -158,7 +158,7 @@ function AccountDirectory({ catalog }: { catalog: PosCatalogContext }) {
   return <main className="pos-categories pos-accounts">
     <TablePanel className="pos-categories__panel">
       <TableToolbar search={<SearchField aria-label={text('Search accounts', '搜索账号')} placeholder={text('Username or display name…', '搜索用户名或显示名称…')} value={query} onChange={event => setQuery(event.target.value)} />} actions={<><Button disabled={loading || busy || loadError} onClick={() => edit()}><IconPlus />{text('Add account', '新增账号')}</Button></>} />
-      <p className="pos-accounts__preview-note">{text('Owner: ', '所属：') + (catalog.type === 'company' ? text('Company · ', '公司 · ') : text('Group · ', '群组 · ')) + (ownerName ?? catalog.id)}</p>
+      {/* <p className="pos-accounts__preview-note">{text('Owner: ', '所属：') + (catalog.type === 'company' ? text('Company · ', '公司 · ') : text('Group · ', '群组 · ')) + (ownerName ?? catalog.id)}</p> */}
       {loadError && <PosDirectoryState message={text('Could not load accounts.', '无法加载账号。')} error onRetry={() => setReload(value => value + 1)} />}
       {loading && <PosDirectoryState message={text('Loading accounts…', '正在加载账号…')} />}
       <DataTable className="pos-categories__table-wrap" tableClassName="pos-categories__table" scrollRef={pages.tableRef} ariaLabel={text('Accounts', '账号')} afterTable={!visible.length && <div className="pos-categories__empty">{accounts.length ? text('No matching accounts.', '没有符合条件的账号。') : text('No accounts yet. Add your first account.', '暂无账号，点击“新增账号”开始。')}</div>}>

@@ -32,6 +32,16 @@ export type PaymentReceipt = {
   paymentId: string
   receiptNumber: string
   merchantName: string
+  outletAddress?: string | null
+  profile?: {
+    address?: string | null
+    phone?: string | null
+    email?: string | null
+    logo?: string | null
+    ssmRegistrationNo?: string | null
+    oldRegistrationNo?: string | null
+    sstRegistrationNo?: string | null
+  } | null
   cashierName: string
   tableName: string
   paidAt: string

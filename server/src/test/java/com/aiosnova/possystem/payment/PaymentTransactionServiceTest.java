@@ -71,7 +71,8 @@ class PaymentTransactionServiceTest {
         var payments = new PaymentRepository(jdbc) {
             @Override SettlementContext settlementContext(Long catalogId) {
                 var context = super.settlementContext(catalogId);
-                return new SettlementContext(context.merchantName(), Instant.ofEpochSecond(time.instant().getEpochSecond()));
+                return new SettlementContext(context.merchantName(), Instant.ofEpochSecond(time.instant().getEpochSecond()),
+                        context.profile());
             }
         };
         var target = new PaymentTransactionService(methods, payments, validation,
@@ -93,8 +94,14 @@ class PaymentTransactionServiceTest {
     @BeforeEach void setup() {
         jdbc.execute("CREATE TABLE pos_catalogs (id BIGINT PRIMARY KEY, company_id BIGINT, group_id BIGINT)");
         jdbc.execute("INSERT INTO pos_catalogs VALUES (1, 1, NULL), (2, NULL, 2)");
-        jdbc.execute("CREATE TABLE companies (id BIGINT, name VARCHAR, status VARCHAR)");
-        jdbc.execute("INSERT INTO companies VALUES (1, 'Cafe', 'ACTIVE')");
+        jdbc.execute("""
+                CREATE TABLE companies (id BIGINT, name VARCHAR, status VARCHAR, address VARCHAR, phone VARCHAR,
+                    email VARCHAR, logo VARCHAR, ssm_registration_no VARCHAR, old_registration_no VARCHAR, sst_registration_no VARCHAR)
+                """);
+        jdbc.execute("""
+                INSERT INTO companies VALUES (1, 'Cafe', 'ACTIVE', '12 Test Street', '0123456789', 'cafe@example.test',
+                    'data:image/png;base64,AAAA', 'SSM1', 'OLD1', 'SST1')
+                """);
         jdbc.execute("CREATE TABLE company_groups (id BIGINT, name VARCHAR, status VARCHAR)");
         jdbc.execute("INSERT INTO company_groups VALUES (2, 'Group', 'ACTIVE')");
         jdbc.execute("CREATE TABLE dining_tables (id BIGINT, catalog_id BIGINT, name VARCHAR, status VARCHAR)");
@@ -122,7 +129,12 @@ class PaymentTransactionServiceTest {
                     PRIMARY KEY (catalog_id, receipt_date))
                 """);
         jdbc.execute("""
+                CREATE TABLE pos_receipt_logos (catalog_id BIGINT, logo_hash BINARY(32), logo VARCHAR,
+                    PRIMARY KEY (catalog_id, logo_hash))
+                """);
+        jdbc.execute("""
                 CREATE TABLE pos_payments (id VARCHAR PRIMARY KEY, catalog_id BIGINT, session_id VARCHAR,
+                    receipt_profile_snapshot VARCHAR, receipt_logo_hash BINARY(32),
                     request_key VARCHAR, request_fingerprint VARCHAR, receipt_number VARCHAR, total_amount DECIMAL(16,2),
                     table_name VARCHAR, merchant_name VARCHAR, cashier_id VARCHAR, cashier_name VARCHAR,
                     zero_amount_reason VARCHAR, paid_at TIMESTAMP,
@@ -184,6 +196,7 @@ class PaymentTransactionServiceTest {
         var paid = service.settle(1L, PaymentCashier.DEMO, request(false));
         assertEquals("R202612300001", paid.receiptNumber());
         assertEquals("Cafe", paid.merchantName());
+        assertEquals("12 Test Street", paid.profile().address());
         assertEquals("Demo User", paid.cashierName());
         assertEquals("Table 10", paid.tableName());
         assertEquals(new BigDecimal("2.00"), paid.tenders().getLast().changeAmount());
@@ -193,6 +206,8 @@ class PaymentTransactionServiceTest {
         var request = free(UUID.randomUUID(), visit, 10, gift);
         var zero = service.settle(1L, PaymentCashier.DEMO, request);
         assertEquals("R202612300002", zero.receiptNumber());
+        assertEquals(paid.profile(), zero.profile());
+        assertEquals(1, count("pos_receipt_logos"));
         assertTrue(zero.tenders().isEmpty());
         assertEquals("Gift", zero.zeroAmountReason());
         assertEquals(zero, service.settle(1L, PaymentCashier.DEMO, request));
@@ -252,10 +267,38 @@ class PaymentTransactionServiceTest {
         verify(socket).changed(1L);
     }
 
+    @Test void unreadableProfileDoesNotBlockReceiptOrReplayAndIsNeverRewritten() {
+        var input = request(true);
+        var paid = service.settle(1L, PaymentCashier.DEMO, input);
+        var repository = new PaymentRepository(jdbc);
+        for (String snapshot : List.of("{", "null", "{}", "{\"version\":2}", "{\"version\":1.5}",
+                "{\"version\":1,\"address\":{}}")) {
+            jdbc.update("UPDATE pos_payments SET receipt_profile_snapshot=? WHERE id=?", snapshot, paid.id());
+            var receipt = repository.findById(1L, paid.id()).orElseThrow();
+            assertNull(receipt.profile());
+            assertEquals(paid.totalAmount(), receipt.totalAmount());
+            assertEquals(paid.tenders(), receipt.tenders());
+            assertEquals(receipt, service.settle(1L, PaymentCashier.DEMO, input));
+            assertEquals(snapshot, jdbc.queryForObject("SELECT receipt_profile_snapshot FROM pos_payments", String.class));
+        }
+        assertEquals(1, count("pos_payments"));
+    }
+
+    @Test void legacyReceiptDoesNotInheritCurrentCompanyProfileOnRetry() {
+        var input = request(true);
+        var paid = service.settle(1L, PaymentCashier.DEMO, input);
+        jdbc.update("UPDATE pos_payments SET receipt_profile_snapshot=NULL, receipt_logo_hash=NULL WHERE id=?", paid.id());
+        var retry = service.settle(1L, PaymentCashier.DEMO, input);
+        assertNull(retry.profile());
+        assertEquals(paid.id(), retry.id());
+        assertEquals(1, count("pos_payments WHERE receipt_profile_snapshot IS NULL"));
+    }
+
     @Test void failedSessionCloseRollsBackEvenTheAllocatedNumberAndLegacyLinks() {
         jdbc.execute("ALTER TABLE pos_table_sessions ADD CONSTRAINT fail_close CHECK (status='OPEN')");
         var request = request(true);
         assertThrows(DataIntegrityViolationException.class, () -> service.settle(1L, PaymentCashier.DEMO, request));
+        assertEquals(0, count("pos_receipt_logos"));
         assertEquals(0, count("pos_payments"));
         assertEquals(0, count("pos_payment_tenders"));
         assertEquals(0, count("pos_receipt_daily_sequences"));
@@ -353,7 +396,23 @@ class PaymentTransactionServiceTest {
         var second = service.settle(2L, PaymentCashier.DEMO, free(request.requestKey(), another, 20, id));
         assertEquals(first.receiptNumber(), second.receiptNumber());
         assertEquals("Group", second.merchantName());
+        assertNull(second.profile());
         assertNotEquals(first.id(), second.id());
+    }
+
+    @Test void contactDetailsStillAvailableBeforeV36() {
+        jdbc.execute("ALTER TABLE companies RENAME COLUMN ssm_registration_no TO legacy_ssm");
+        var profile = service.settle(1L, PaymentCashier.DEMO, request(true)).profile();
+        assertEquals("0123456789", profile.phone());
+        assertNull(profile.sstRegistrationNo());
+    }
+
+    @Test void paymentWorksWithoutCompanyAddressBeforeV35() {
+        jdbc.execute("ALTER TABLE companies RENAME COLUMN address TO legacy_address");
+        var input = request(true);
+        var saved = service.settle(1L, PaymentCashier.DEMO, input);
+        assertNull(saved.profile());
+        assertEquals(saved.id(), service.settle(1L, PaymentCashier.DEMO, input).id());
     }
 
     @Test void concurrentSameKeyReplaysOneReceipt() throws Exception {
@@ -783,6 +842,13 @@ class PaymentTransactionServiceTest {
                     .andExpect(jsonPath("$.paidAt").value("2026-12-29T16:00:00Z"))
                     .andExpect(jsonPath("$.timeZone").value("Asia/Kuala_Lumpur"))
                     .andExpect(jsonPath("$.receiptNumber").value("R202612300001"))
+                    .andExpect(jsonPath("$.outletAddress").value("12 Test Street"))
+                    .andExpect(jsonPath("$.profile.ssmRegistrationNo").value("SSM1"))
+                    .andExpect(jsonPath("$.profile.oldRegistrationNo").value("OLD1"))
+                    .andExpect(jsonPath("$.profile.sstRegistrationNo").value("SST1"))
+                    .andExpect(jsonPath("$.profile.phone").value("0123456789"))
+                    .andExpect(jsonPath("$.profile.email").value("cafe@example.test"))
+                    .andExpect(jsonPath("$.profile.logo").value("data:image/png;base64,AAAA"))
                     .andExpect(jsonPath("$.totalAmount").value(18.0))
                     .andExpect(jsonPath("$.receivedAmount").value(20.0))
                     .andExpect(jsonPath("$.changeAmount").value(2.0))
@@ -794,6 +860,7 @@ class PaymentTransactionServiceTest {
             String id = mapper.readTree(response).get("paymentId").asString();
             jdbc.update("UPDATE pos_payment_methods SET name='Renamed', active=FALSE");
             jdbc.update("UPDATE dining_tables SET name='New table'");
+            jdbc.update("UPDATE companies SET address='New address', sst_registration_no=NULL, logo='data:image/png;base64,BBBB'");
             mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isOk()).andExpect(content().string(response));
             for (var path : List.of("/" + id, "/by-request/" + input.requestKey())) {
@@ -807,6 +874,8 @@ class PaymentTransactionServiceTest {
             mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
                     .content(mapper.writeValueAsString(free(UUID.randomUUID(), visit, 10, gift))))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.zeroAmountReason").value("Gift"))
+                    .andExpect(jsonPath("$.profile.address").value("New address"))
+                    .andExpect(jsonPath("$.profile.logo").value("data:image/png;base64,BBBB"))
                     .andExpect(jsonPath("$.tenders").isEmpty()).andExpect(jsonPath("$.changeAmount").value(0.0));
             mvc.perform(post(PATH + "/checkout/10")).andExpect(status().isOk())
                     .andExpect(jsonPath("$.units").isEmpty()).andExpect(jsonPath("$.sessionId").doesNotExist());

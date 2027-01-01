@@ -109,12 +109,12 @@ function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voide
   }, [orders, voided, statusFilter, term, tables, i18n.language, dateRange.from, dateRange.to])
   const pages = useTablePagination(visible, loading, query + ':' + statusFilter + ':' + dateRange.from + ':' + dateRange.to)
   const date = (value: string) => new Date(value).toLocaleString(i18n.resolvedLanguage)
+  if (loading) return <main className="pos-categories pos-orders"><PosDirectoryState message={label('Loading orders…', '正在加载订单…')} /></main>
+  if (failed) return <main className="pos-categories pos-orders"><PosDirectoryState message={label('Could not load orders.', '无法加载订单。')} error onRetry={() => setRevision(value => value + 1)} /></main>
   return <main className="pos-categories pos-orders">
     <TablePanel className="pos-categories__panel" inert={!!selected}>
       <TableToolbar actions={<div className="pos-orders__date-filter"><label htmlFor="pos-order-date-range">{label('Date range', '日期范围')}</label><DateRangeField id="pos-order-date-range" label={label('Order date', '下单日期')} timeZone="Asia/Kuala_Lumpur" value={dateRange} onChange={setDateRange} /></div>} search={<SearchField aria-label={label('Search orders', '搜索订单')} placeholder={label('Order number, table or item…', '搜索订单号、桌台或菜品…')} value={query} onChange={event => setQuery(event.target.value)} />} />
-      {loading ? <PosDirectoryState message={label('Loading orders…', '正在加载订单…')} />
-        : failed ? <PosDirectoryState message={label('Could not load orders.', '无法加载订单。')} error onRetry={() => setRevision(value => value + 1)} />
-        : <DataTable scrollRef={pages.tableRef} className="pos-categories__table-wrap" tableClassName="pos-categories__table" ariaLabel={voided ? label('Voided Items', '已作废菜品') : label('Orders', '订单')} afterTable={!visible.length && <div className="pos-categories__empty">{label('No orders found.', '暂无符合条件的订单。')}</div>}><thead><tr>
+      <DataTable scrollRef={pages.tableRef} className="pos-categories__table-wrap" tableClassName="pos-categories__table" ariaLabel={voided ? label('Voided Items', '已作废菜品') : label('Orders', '订单')} afterTable={!visible.length && <div className="pos-categories__empty">{label('No orders found.', '暂无符合条件的订单。')}</div>}><thead><tr>
           {[
             { key: 'order', title: label('Order', '订单号') },
             ...(voided ? [{ key: 'item', title: label('Item', '菜品') }] : []),
@@ -144,7 +144,7 @@ function OrderDirectory({ catalog, voided }: { catalog: PosCatalogContext; voide
           <td data-column="portions">{voided ? order.units.length : order.units.filter(unit => unit.paymentStatus !== 'VOIDED').length}</td><td>{money(voided ? order.units : order.units.filter(unit => unit.paymentStatus !== 'VOIDED'))}</td><td>{orderStatus(order)}</td>
           {voided && <td className="pos-orders__void-reason">{voidReasons(order)}</td>}
           <td data-column="details"><div className="pos-orders__actions"><Button variant="secondary" size="icon" aria-label={`${label('View order', '查看订单')} #${order.number}`} title={label('View order', '查看订单')} onClick={() => setSelection(voided ? { orderId: order.id, voidsOnly: true, unitId: order.units[0].id } : { orderId: order.id })}><IconEye /></Button></div></td>
-        </tr>)}</tbody></DataTable>}
+        </tr>)}</tbody></DataTable>
       <div className="pos-pagination"><TablePagination id="pos-orders-pagination" {...pages.pagination} pagesLabel={voided ? label('Voided Items', '已作废菜品') : label('Orders', '订单')} menuPortal /></div>
     </TablePanel>
     {selected && <PosDetailsDialog className="pos-void-details-dialog" title={viewingVoids ? label('Voided items', '作废菜品记录') : label('Order details', '订单明细')} onClose={() => setSelection(null)} fields={[

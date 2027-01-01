@@ -19,7 +19,7 @@ class PaymentModelsTest {
 
     private Payment payment(String total, String reason, PaymentTender... tenders) {
         return new Payment("payment", 1L, "visit", "request", "a".repeat(64), "R202612280001",
-                new BigDecimal(total), "Table 01", "Demo", null, "Cashier", reason, NOW, List.of(tenders));
+                new BigDecimal(total), "Table 01", "Demo", null, null, "Cashier", reason, NOW, List.of(tenders));
     }
 
     @Test

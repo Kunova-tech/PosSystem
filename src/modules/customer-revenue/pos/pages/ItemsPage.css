@@ -122,9 +122,8 @@
 @media (max-width: 760px) { .pos-items__footer > span:last-child { display: none; } }
 @media (max-width: 620px) { .pos-items { padding: 1rem; } .pos-items__scrim { padding: .5rem; } .pos-items__dialog { max-height: calc(100dvh - 1rem); } .pos-items__dialog form { padding: 1rem; grid-template-columns: minmax(0, 1fr); grid-template-areas: "category" "item-id" "name" "description" "barcode" "uom" "quantity" "queue" "long-description" "short-description" "kitchen-description" "settings" "assignments" "prices" "form-error"; } .pos-items__settings { grid-template-columns: minmax(0, 1fr); } .pos-items__price-row, .pos-items__price-head { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) 2.75rem 2rem; gap: .4rem; } .pos-items__price-row, .pos-items__price-head { padding-inline: .25rem; } }
 
-.pos-items__preview { display: grid; place-items: center; width: min(100%, 9rem); aspect-ratio: 1; margin-inline: auto; background: var(--glass-active); border-radius: .85rem; font-size: 2rem; }
-.pos-items__preview, .pos-items__photo { overflow: hidden; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-.pos-items__preview img, .pos-items__photo img { width: 100%; height: 100%; object-fit: contain; }
+.pos-items__photo { overflow: hidden; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.pos-items__photo img { width: 100%; height: 100%; object-fit: contain; }
 .pos-items__upload [role="alert"] { color: var(--color-danger, #c33); }
 
 .pos-item-view__summary {

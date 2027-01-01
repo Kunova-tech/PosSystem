@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/Button'
-import { FileDropZone } from '@/components/ui/FileDropZone'
 import { FormField } from '@/components/ui/FormField'
 import { TablePanel } from '@/components/ui/TablePanel'
 import { TextField } from '@/components/ui/TextField'
@@ -78,14 +77,19 @@ export function CompanyProfilePage() {
 function CompanyProfileForm({ companyId }: { companyId: string }) {
   const { t } = useTranslation()
   const [draft, setDraft] = useState<CompanyProfile | null>(null)
-  const [logoFiles, setLogoFiles] = useState<File[]>([])
+  const [logoFile, setLogoFile] = useState<File | null>(null)
+  const [removeLogo, setRemoveLogo] = useState(false)
   const [logoPreview, setLogoPreview] = useState<string | null>(null)
+  const [failedPreview, setFailedPreview] = useState<string | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [feedback, setFeedback] = useState<'saved' | 'saveFailed' | 'logoInvalid' | null>(null)
+  const [nameValidationShown, setNameValidationShown] = useState(false)
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
-  const logoFile = logoFiles[0]
+  const invalidLogo = logoFile && (
+    !['image/jpeg', 'image/png'].includes(logoFile.type) || !logoFile.size || logoFile.size > catalogImageMaxBytes
+  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -98,14 +102,14 @@ function CompanyProfileForm({ companyId }: { companyId: string }) {
   }, [companyId, attempt])
 
   useEffect(() => {
-    if (!logoFile) {
+    if (!logoFile || invalidLogo) {
       setLogoPreview(null)
       return
     }
     const url = URL.createObjectURL(logoFile)
     setLogoPreview(url)
     return () => URL.revokeObjectURL(url)
-  }, [logoFile])
+  }, [logoFile, invalidLogo])
 
   if (loadError) return (
     <PosDirectoryState error message={t('pos.companyProfile.loadFailed')} onRetry={() => {
@@ -116,7 +120,8 @@ function CompanyProfileForm({ companyId }: { companyId: string }) {
   if (!draft) return <PosDirectoryState message={t('common.loading')} />
 
   const profile = draft
-  const preview = logoFile ? logoPreview : profile.logo
+  const nameError = nameValidationShown && !profile.name.trim() ? t('pos.companyProfile.nameRequired') : undefined
+  const preview = logoFile ? logoPreview : removeLogo ? null : profile.logo
 
   function updateField(field: keyof CompanyProfile, value: string | null) {
     setDraft({ ...profile, [field]: value })
@@ -125,13 +130,18 @@ function CompanyProfileForm({ companyId }: { companyId: string }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (savingRef.current || !profile.name.trim()) return
+    if (savingRef.current || invalidLogo) return
+    if (!profile.name.trim()) {
+      setNameValidationShown(true)
+      setFeedback(null)
+      return
+    }
     const token = useAuthStore.getState().accessToken
     savingRef.current = true
     setSaving(true)
     setFeedback(null)
     try {
-      let logo = profile.logo
+      let logo = removeLogo ? null : profile.logo
       if (logoFile) {
         try {
           logo = await readLogo(await prepareLogo(logoFile))
@@ -145,7 +155,9 @@ function CompanyProfileForm({ companyId }: { companyId: string }) {
       if (useAuthStore.getState().accessToken !== token) return
       useCompanyStore.getState().renameCompany(companyId, updated.name)
       setDraft(updated)
-      setLogoFiles([])
+      setLogoFile(null)
+      setRemoveLogo(false)
+      setNameValidationShown(false)
       setFeedback('saved')
     } catch (error) {
       setFeedback(logoFile && error instanceof ApiError && error.status === 400 ? 'logoInvalid' : 'saveFailed')
@@ -158,22 +170,46 @@ function CompanyProfileForm({ companyId }: { companyId: string }) {
   return (
     <form className="company-profile__form" onSubmit={submit}>
       <div className="pos-layout-editor__workspace">
-        <section className="pos-layout-editor__preview-panel">
-          <h2>{t('pos.companyProfile.logo')}</h2>
-          <div className="company-profile__logo">
-            {preview && <img className="company-profile__logo-preview" src={preview} alt={t('pos.companyProfile.logo')} />}
-            <FileDropZone value={logoFiles} onChange={files => { setLogoFiles(files); setFeedback(null) }}
-              disabled={saving} accept="image/png,image/jpeg" maxSizeBytes={catalogImageMaxBytes} hint={t('pos.companyProfile.logoHint')} />
-            {profile.logo && !logoFile && (
-              <Button variant="secondary" disabled={saving} onClick={() => updateField('logo', null)}>
-                {t('pos.companyProfile.removeLogo')}
-              </Button>
-            )}
-          </div>
+        <section className="pos-photo-upload" aria-labelledby="company-logo-title">
+          <h3 id="company-logo-title"><label htmlFor="company-logo-image">{t('pos.companyProfile.logo')}</label></h3>
+          <span className="pos-photo-upload__preview">
+            {preview && failedPreview !== preview
+              ? <img src={preview} alt={t('pos.companyProfile.logo')} onError={() => setFailedPreview(preview)} />
+              : <span aria-hidden="true">🏢</span>}
+          </span>
+          <small id="company-logo-formats">{t('pos.companyProfile.logoHint')}</small>
+          <input id="company-logo-image" type="file" accept="image/jpeg,image/png" disabled={saving}
+            aria-describedby="company-logo-formats" onChange={event => {
+              const file = event.target.files?.[0]
+              if (file) {
+                setLogoFile(file)
+                setRemoveLogo(false)
+                setFeedback(null)
+              }
+              event.target.value = ''
+            }} />
+          {logoFile && <small>{logoFile.name}</small>}
+          {logoFile && <Button variant="secondary" disabled={saving} onClick={() => {
+            setLogoFile(null)
+            setFeedback(null)
+          }}>{t('pos.clearItemImage')}</Button>}
+          {profile.logo && <Button variant="secondary" disabled={saving} onClick={() => {
+            setLogoFile(null)
+            setRemoveLogo(!removeLogo)
+            setFeedback(null)
+          }}>{t(removeLogo ? 'pos.undoImageRemoval' : 'pos.companyProfile.removeLogo')}</Button>}
+          {invalidLogo && <small className="pos-photo-upload__error" role="alert">{t('pos.companyProfile.logoInvalid')}</small>}
         </section>
         <section className="pos-layout-editor__preview-panel company-profile__details">
-          <FormField label={t('pos.companyProfile.name')} htmlFor="profile-name" className="company-profile__wide">
+          <FormField label={<>{t('pos.companyProfile.name')} <b className="company-profile__required" aria-hidden="true">*</b></>}
+            htmlFor="profile-name" error={nameError} className="company-profile__wide">
             <TextField id="profile-name" autoComplete="organization" required maxLength={150} disabled={saving}
+              hasError={!!nameError} aria-invalid={!!nameError} aria-describedby={nameError ? 'profile-name-error' : undefined}
+              onInvalid={event => {
+                event.preventDefault()
+                setNameValidationShown(true)
+                setFeedback(null)
+              }}
               value={profile.name} onChange={event => updateField('name', event.target.value)} />
           </FormField>
           <FormField label={t('pos.companyProfile.address')} htmlFor="profile-address" className="company-profile__wide">
@@ -200,8 +236,10 @@ function CompanyProfileForm({ companyId }: { companyId: string }) {
         
       </div>
       <div className="pos-layout-editor__actions">
-        <Button type="submit" disabled={saving || !profile.name.trim()}>{t(saving ? 'pos.companyProfile.saving' : 'common.saveChanges')}</Button>
         {feedback && <p role={feedback === 'saved' ? 'status' : 'alert'}>{t(`pos.companyProfile.${feedback}`)}</p>}
+        <Button className="pos-layout-editor__save" type="submit" disabled={saving || !!invalidLogo}>
+          {t(saving ? 'pos.companyProfile.saving' : 'common.saveChanges')}
+        </Button>
       </div>
     </form>
   )

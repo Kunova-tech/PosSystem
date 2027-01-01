@@ -33,7 +33,7 @@ import './PosDirectory.css'
 
 function ItemPhoto({ src, large = false }: { src?: string; large?: boolean }) {
   const [failed, setFailed] = useState<string>()
-  return <span className={large ? 'pos-items__preview' : 'pos-items__photo'} aria-hidden="true">
+  return <span className={large ? 'pos-photo-upload__preview' : 'pos-items__photo'} aria-hidden="true">
     {src && failed !== src ? <img loading="lazy" src={src} alt="" onError={() => setFailed(src)} /> : '🍴'}
   </span>
 }

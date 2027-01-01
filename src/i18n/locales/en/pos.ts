@@ -4,6 +4,7 @@ export const pos: Record<string, string> = {
   "pos.companyProfile.sstRegistrationNo": "SST Registration No.",
   "pos.companyProfile.selectCompany": "Select a company to edit its profile.",
   "pos.companyProfile.name": "Company name",
+  "pos.companyProfile.nameRequired": "Enter a company name.",
   "pos.companyProfile.address": "Company address",
   "pos.companyProfile.phone": "Phone number",
   "pos.companyProfile.logo": "Company logo",

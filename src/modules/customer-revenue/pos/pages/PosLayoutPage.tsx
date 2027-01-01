@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
+import { FormField } from '@/components/ui/FormField'
 import { SidebarSelect } from '@/components/navigation/SidebarSelect'
 import { TablePanel } from '@/components/ui/TablePanel'
 import { TextField } from '@/components/ui/TextField'
@@ -48,18 +49,36 @@ function LayoutEditor({ catalog }: { catalog: PosCatalogContext }) {
     <div className="pos-layout-editor__workspace">
     <section className="pos-layout-editor__settings"><h2>{label('Display settings', '显示设置')}</h2>
     <div className="pos-layout-editor__controls">
-      <label>{label('Item columns (1–20)', '商品列数（1–20）')}<TextField type="number" min="1" max="20" step="1" value={columns} aria-invalid={!validGridDimension(Number(columns))} onChange={e => changeDimension('columns', e.target.value)} /></label>
-      <label>{label('Item rows per page (1–20)', '每页商品行数（1–20）')}<TextField type="number" min="1" max="20" step="1" value={rows} aria-invalid={!validGridDimension(Number(rows))} onChange={e => changeDimension('rows', e.target.value)} /></label>
-      <SidebarSelect menuPortal id="pos-layout-categoryPosition" label={label('Category position', '分类位置')} value={draft.categoryPosition} onChange={value => update({ categoryPosition: value as PosLayout['categoryPosition'] })} options={[{ value: 'top', label: label('Top', '上方') }, { value: 'left', label: label('Left of items', '商品左边') }, { value: 'right', label: label('Right of items', '商品右边') }]} />
-      <SidebarSelect menuPortal id="pos-layout-categoryDisplay" label={label('Category display', '分类显示')} value={draft.categoryDisplay} onChange={value => update({ categoryDisplay: value as PosLayout['categoryDisplay'] })} options={[{ value: 'image', label: label('Image and text', '图片和文字') }, { value: 'text', label: label('Text only', '仅文字') }]} />
-      <SidebarSelect menuPortal id="pos-layout-side" label={label('Order total panel', '订单总价栏')} value={draft.side} onChange={value => update({ side: value as PosLayout['side'] })} options={[{ value: 'left', label: label('Left', '左边') }, { value: 'right', label: label('Right', '右边') }]} />
-      <SidebarSelect menuPortal id="pos-layout-display" label={label('Item display', '商品显示')} value={draft.display} onChange={value => update({ display: value as PosLayout['display'] })} options={[{ value: 'image', label: label('Image and text', '图片和文字') }, { value: 'text', label: label('Text only', '仅文字') }]} />
-      <SidebarSelect menuPortal id="pos-layout-font-size" label={label('Item font size', '商品字体大小')} value={String(draft.fontSize)} onChange={value => update({ fontSize: Number(value) })} options={[10,12,14,16,18,20].map(size => ({ value: String(size), label: size + ' px' }))} />
-      <SidebarSelect menuPortal id="pos-layout-descriptions" label={label('Show descriptions', '显示商品描述')} value={draft.descriptions ? 'show' : 'hide'} onChange={value => update({ descriptions: value === 'show' })} options={[{ value: 'show', label: label('Show', '显示') }, { value: 'hide', label: label('Hide', '隐藏') }]} />
+      <FormField label={label('Item columns (1–20)', '商品列数（1–20）')} htmlFor="pos-layout-columns">
+        <TextField id="pos-layout-columns" type="number" min="1" max="20" step="1" value={columns} aria-invalid={!validGridDimension(Number(columns))} onChange={e => changeDimension('columns', e.target.value)} />
+      </FormField>
+      <FormField label={label('Item rows (1–20)', '商品行数（1–20）')} htmlFor="pos-layout-rows">
+        <TextField id="pos-layout-rows" type="number" min="1" max="20" step="1" value={rows} aria-invalid={!validGridDimension(Number(rows))} onChange={e => changeDimension('rows', e.target.value)} />
+      </FormField>
+      <FormField className="pos-layout-editor__select" label={label('Category position', '分类位置')} htmlFor="pos-layout-categoryPosition">
+        <SidebarSelect menuPortal hideLabel id="pos-layout-categoryPosition" label={label('Category position', '分类位置')} value={draft.categoryPosition} onChange={value => update({ categoryPosition: value as PosLayout['categoryPosition'] })} options={[{ value: 'top', label: label('Top', '上方') }, { value: 'left', label: label('Left of items', '商品左边') }, { value: 'right', label: label('Right of items', '商品右边') }]} />
+      </FormField>
+      <FormField className="pos-layout-editor__select" label={label('Category display', '分类显示')} htmlFor="pos-layout-categoryDisplay">
+        <SidebarSelect menuPortal hideLabel id="pos-layout-categoryDisplay" label={label('Category display', '分类显示')} value={draft.categoryDisplay} onChange={value => update({ categoryDisplay: value as PosLayout['categoryDisplay'] })} options={[{ value: 'image', label: label('Image and text', '图片和文字') }, { value: 'text', label: label('Text only', '仅文字') }]} />
+      </FormField>
+      <FormField className="pos-layout-editor__select" label={label('Order total panel', '订单总价栏')} htmlFor="pos-layout-side">
+        <SidebarSelect menuPortal hideLabel id="pos-layout-side" label={label('Order total panel', '订单总价栏')} value={draft.side} onChange={value => update({ side: value as PosLayout['side'] })} options={[{ value: 'left', label: label('Left', '左边') }, { value: 'right', label: label('Right', '右边') }]} />
+      </FormField>
+      <FormField className="pos-layout-editor__select" label={label('Item display', '商品显示')} htmlFor="pos-layout-display">
+        <SidebarSelect menuPortal hideLabel id="pos-layout-display" label={label('Item display', '商品显示')} value={draft.display} onChange={value => update({ display: value as PosLayout['display'] })} options={[{ value: 'image', label: label('Image and text', '图片和文字') }, { value: 'text', label: label('Text only', '仅文字') }]} />
+      </FormField>
+      <FormField className="pos-layout-editor__select" label={label('Item font size', '商品字体大小')} htmlFor="pos-layout-font-size">
+        <SidebarSelect menuPortal hideLabel id="pos-layout-font-size" label={label('Item font size', '商品字体大小')} value={String(draft.fontSize)} onChange={value => update({ fontSize: Number(value) })} options={[10,12,14,16,18,20].map(size => ({ value: String(size), label: size + ' px' }))} />
+      </FormField>
+      <FormField className="pos-layout-editor__select" label={label('Show descriptions', '显示商品描述')} htmlFor="pos-layout-descriptions">
+        <SidebarSelect menuPortal hideLabel id="pos-layout-descriptions" label={label('Show descriptions', '显示商品描述')} value={draft.descriptions ? 'show' : 'hide'} onChange={value => update({ descriptions: value === 'show' })} options={[{ value: 'show', label: label('Show', '显示') }, { value: 'hide', label: label('Hide', '隐藏') }]} />
+      </FormField>
     </div>
     {!validGrid && <p role="alert">{label('Enter whole numbers from 1 to 20 for columns and rows.', '列数和行数请输入 1 至 20 的整数。')}</p>}
     </section>
-    <section className="pos-layout-editor__preview-panel"><h2>{label('Live preview', '即时预览')}</h2>
+    <section className="pos-layout-editor__preview-panel">
+    <h2 id="pos-layout-preview-title">{label('Sample preview', '示例预览')}</h2>
+    <div className="pos-layout-preview-scroll" role="region" aria-labelledby="pos-layout-preview-title" tabIndex={0}>
     <div className="pos-layout-preview" data-side={draft.side} data-display={draft.display} style={{ '--pos-font-size': draft.fontSize + 'px', '--layout-size': draft.columns, '--layout-rows': draft.rows } as CSSProperties}>
       <div className="pos-layout-preview__menu" data-category-position={draft.categoryPosition}>
       <div className="pos-layout-preview__categories" aria-label={label('Categories', '分类')}>{[label('All dishes', '全部商品'), label('Hotpot', '火锅'), label('Drinks', '饮料')].map((name, i) => <span key={name}>{draft.categoryDisplay === 'image' && i > 0 && <span aria-hidden="true">{i === 1 ? '🍲' : '🥤'}</span>}{name}</span>)}</div>
@@ -72,8 +91,17 @@ function LayoutEditor({ catalog }: { catalog: PosCatalogContext }) {
         <footer><div><span>{label('Draft subtotal', '待提交小计')}</span><strong>RM 0.00</strong></div><span className="pos-layout-preview__send">{label('Save and send', '保存并送单')}</span></footer>
       </aside>
     </div>
+    </div>
     </section>
     </div>
-    <div className="pos-layout-editor__actions"><Button disabled={!validGrid} onClick={save}>{label('Save layout', '保存布局')}</Button><Button variant="secondary" onClick={() => { setDraft(defaultLayout); setColumns(String(defaultLayout.columns)); setRows(String(defaultLayout.rows)); setMessage('') }}>{label('Restore defaults', '恢复默认')}</Button><span role="status">{message}</span></div>
+    <div className="pos-layout-editor__actions">
+      <Button variant="secondary" onClick={() => { setDraft(defaultLayout); setColumns(String(defaultLayout.columns)); setRows(String(defaultLayout.rows)); setMessage('') }}>
+        {label('Restore defaults', '恢复默认')}
+      </Button>
+      <span role="status">{message}</span>
+      <Button className="pos-layout-editor__save" disabled={!validGrid} onClick={save}>
+        {label('Save layout', '保存布局')}
+      </Button>
+    </div>
   </TablePanel></main>
 }

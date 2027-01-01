@@ -64,6 +64,7 @@
 .ui-table-panel .identity-pagination-select .sidebar-select__trigger,
 .ui-table-panel .ui-table-toolbar__search:not(:has(> .ui-search-field)),
 .ui-table-panel .ui-table-toolbar .sidebar-select__trigger,
+.ui-table-panel .pos-layout-editor__select .sidebar-select__trigger,
 .ui-table-panel .ui-table-toolbar .ui-button--secondary {
   border: 1px solid var(--glass-edge);
   border-radius: 0.85rem;

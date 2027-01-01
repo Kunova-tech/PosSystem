@@ -194,7 +194,24 @@
 }
 
 .pos-photo-upload { display: grid; gap: var(--space-2); width: min(100%, 11rem); box-sizing: border-box; justify-self: start; min-width: 0; padding: var(--space-3); border: 1px solid var(--glass-edge); border-radius: var(--radius-lg); background: var(--glass-hover); font-size: var(--text-xs); overflow-wrap: anywhere; }
+:is(.company-profile, .pos-layout-page) .ui-text-field {
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+  background: var(--glass-hover);
+  color: var(--color-text);
+}
+
+:is(.company-profile, .pos-layout-page) .ui-text-field:not(.ui-text-field--error) {
+  border-color: var(--glass-edge);
+}
+
+:is(.company-profile, .pos-layout-page) .ui-text-field:not(.ui-text-field--error):focus {
+  border-color: var(--color-brand);
+}
+
 .pos-photo-upload h3 { margin: 0 0 var(--space-1); font-size: var(--text-sm); }
+.pos-photo-upload__preview { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; width: min(100%, 9rem); aspect-ratio: 1; margin-inline: auto; overflow: hidden; background: var(--glass-active); border-radius: .85rem; font-size: 2rem; }
+.pos-photo-upload__preview img { width: 100%; height: 100%; object-fit: contain; }
 .pos-photo-upload small { color: var(--glass-muted); }
 .pos-photo-upload input { width: 100%; min-width: 0; color: transparent; font-size: 0; }
 .pos-photo-upload input::file-selector-button { width: 100%; padding: .55rem; border: 1px solid var(--glass-edge); border-radius: .6rem; cursor: pointer; color: var(--glass-active-ink); background: var(--glass-active); font-size: .8rem; }

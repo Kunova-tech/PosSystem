@@ -4,6 +4,7 @@ export const pos: Record<string, string> = {
   "pos.companyProfile.sstRegistrationNo": "SST 注册号码",
   "pos.companyProfile.selectCompany": "请选择要编辑资料的公司。",
   "pos.companyProfile.name": "公司名称",
+  "pos.companyProfile.nameRequired": "请输入公司名称。",
   "pos.companyProfile.address": "公司地址",
   "pos.companyProfile.phone": "电话号码",
   "pos.companyProfile.logo": "公司 Logo",

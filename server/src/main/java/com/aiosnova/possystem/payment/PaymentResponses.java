@@ -29,6 +29,7 @@ public final class PaymentResponses {
                               String timeZone) {}
 
     public record Receipt(String paymentId, String receiptNumber, String sessionId, String merchantName,
+                          String outletAddress, PaymentModels.ReceiptProfile profile,
                           String tableName, String cashierName, Instant paidAt, String zeroAmountReason,
                           BigDecimal totalAmount, BigDecimal receivedAmount, BigDecimal changeAmount,
                           List<Tender> tenders, List<Unit> units, String timeZone) {}

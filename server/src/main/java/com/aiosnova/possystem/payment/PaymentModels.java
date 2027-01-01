@@ -72,9 +72,12 @@ public final class PaymentModels {
     }
 
     // A completed receipt contains every tender in display order, including repeated methods.
+    public record ReceiptProfile(String address, String phone, String email, String logo,
+                                 String ssmRegistrationNo, String oldRegistrationNo, String sstRegistrationNo) {}
+
     public record Payment(String id, Long catalogId, String sessionId, String requestKey, String requestFingerprint,
                           String receiptNumber, BigDecimal totalAmount, String tableName, String merchantName,
-                          String cashierId, String cashierName, String zeroAmountReason, Instant paidAt,
+                          ReceiptProfile profile, String cashierId, String cashierName, String zeroAmountReason, Instant paidAt,
                           List<PaymentTender> tenders) {
         public Payment {
             Objects.requireNonNull(id);

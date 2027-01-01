@@ -5,12 +5,12 @@ export type OrderStatusFilter = 'all' | 'NON_VOIDED' | 'UNPAID' | 'PAID' | 'VOID
 type GroupableUnit = Pick<SavedOrderUnit, 'orderId' | 'itemId' | 'code' | 'name' | 'price' | 'remark' | 'options'>
   & Partial<Pick<SavedOrderUnit, 'tableId' | 'paymentStatus' | 'kitchenStatus' | 'voidReason'>>
 
-export function groupOrderUnits<T extends GroupableUnit>(units: T[]) {
+export function groupOrderUnits<T extends GroupableUnit>(units: T[], scope: 'order' | 'receipt' = 'order') {
   const groups = new Map<string, { unit: T; units: T[] }>()
   for (const unit of units) {
     const options = unit.options.map(option => [option.classId, option.optionId, option.itemId, option.className, option.name, option.pricingMode, option.price])
       .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
-    const key = JSON.stringify([unit.orderId, unit.itemId, unit.code, unit.name, unit.price, unit.tableId,
+    const key = JSON.stringify([scope === 'order' ? unit.orderId : null, unit.itemId, unit.code, unit.name, unit.price, unit.tableId,
       unit.paymentStatus, unit.kitchenStatus, unit.remark ?? '', unit.voidReason ?? '', options])
     const existing = groups.get(key)
     if (existing) existing.units.push(unit)

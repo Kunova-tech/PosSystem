@@ -77,12 +77,18 @@ test('paper receipt groups identical units and separates applied cash from recei
   const unit = { ...receipt.units[0], price: 19 }
   const html = render(empty, { units: [unit, { ...unit, id: '2' }] }, true)
   assert.match(html, /<td>2<\/td><td>Fish<span> @19\.00<\/span><\/td><td>38\.00/)
-  assert.equal(html.match(/pos.slipOrder/g).length, 1)
-  assert.match(html, /pos.slipOrder.*001.*pos.slipQty.*pos.item.*RM.*pos.slipSubtotal.*pos.slipTotal.*RM 38\.00/)
+  assert.doesNotMatch(html, /pos.slipOrder|>001</)
+  assert.match(html, /R001.*pos.slipQty.*pos.item.*RM.*pos.slipSubtotal.*pos.slipTotal.*RM 38\.00/)
   assert.match(html, /pos.slipPaid.*Cash.*RM 38\.00.*pos.payCash.*RM 50\.00.*pos.payChange.*RM 12\.00/)
   assert.doesNotMatch(html, /pos.continueCheckout/)
 })
-test('split receipt keeps separate orders, modifiers and remarks with their items', () => {
+test('receipt combines matching portions across orders without exposing order numbers', () => {
+  const unit = { ...receipt.units[0], price: 19, orderNumber: 'ORDER-A' }
+  const html = render(empty, { units: [unit, { ...unit, id: '2', orderId: 'b', orderNumber: 'ORDER-B' }] }, true)
+  assert.doesNotMatch(html, /pos.slipOrder|ORDER-A|ORDER-B/)
+  assert.match(html, /<td>2<\/td><td>Fish<span> @19\.00<\/span><\/td><td>38\.00/)
+})
+test('split receipt keeps modifiers and remarks with their items', () => {
   const unit = { ...receipt.units[0], price: 19 }
   const html = render(empty, {
     units: [unit, { ...unit, orderId: 'b', orderNumber: '002', id: '2', remark: 'Less salt',
@@ -91,8 +97,8 @@ test('split receipt keeps separate orders, modifiers and remarks with their item
       { methodName: 'QR', methodType: 'QR', appliedAmount: 18, receivedAmount: 18 }],
     changeAmount: 0,
   }, true)
-  assert.equal(html.match(/pos.slipOrder/g).length, 2)
-  assert.match(html, /001.*Fish.*002.*Fish.*Spice: Mild.*Less salt.*Card.*RM 20\.00.*QR.*RM 18\.00/)
+  assert.doesNotMatch(html, /pos.slipOrder|002/)
+  assert.match(html, /Fish.*Fish.*Spice: Mild.*Less salt.*Card.*RM 20\.00.*QR.*RM 18\.00/)
   assert.doesNotMatch(html, /@19|pos.payCash|pos.payChange|slip-outlet|E-INVOICE/)
 })
 test('free receipt preserves reason without cash or change', () => {

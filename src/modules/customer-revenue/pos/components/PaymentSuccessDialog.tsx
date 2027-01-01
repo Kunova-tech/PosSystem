@@ -125,17 +125,30 @@ export function SalesReceipt({ receipt, time, header, outletIndicator }: Receipt
   const { t } = useTranslation()
   const cash = receipt.tenders.filter(part => part.methodType === 'CASH')
   const received = cash.reduce((sum, part) => sum + Math.round(part.receivedAmount * 100), 0)
-  const orders = new Map<string, PaymentReceipt['units']>()
-  for (const unit of receipt.units) {
-    const items = orders.get(unit.orderId)
-    if (items) items.push(unit)
-    else orders.set(unit.orderId, [unit])
-  }
-  const groups = [...orders.values()]
+  const profile = receipt.profile
+  const address = profile?.address?.trim() || receipt.outletAddress?.trim()
+  const ssm = profile?.ssmRegistrationNo?.trim()
+  const oldNo = profile?.oldRegistrationNo?.trim()
+  const sst = profile?.sstRegistrationNo?.trim()
+  const phone = profile?.phone?.trim()
+  const email = profile?.email?.trim()
+  const logo = profile?.logo?.trim()
   return <article className="paper" aria-label={t('pos.receiptTitle')}>
     <header className="center">
+      {logo && /^data:image\/(png|jpeg);base64,/i.test(logo) &&
+        <img className="slip-logo" src={logo} alt="" onError={event => { event.currentTarget.hidden = true }} />}
       {header?.trim() ? <div className="slip-header">{header}</div> : <h2>{receipt.merchantName}</h2>}
       {outletIndicator?.trim() && <div className="slip-outlet">{outletIndicator}</div>}
+      {(ssm || oldNo || sst) && <div className="slip-profile">
+        {ssm && <div>SSM: {ssm}{oldNo && oldNo !== ssm && ` (${oldNo})`}</div>}
+        {!ssm && oldNo && <div>{t('pos.companyProfile.oldRegistrationNo')}: {oldNo}</div>}
+        {sst && <div>SST: {sst}</div>}
+      </div>}
+      {(address || phone || email) && <div className="slip-profile">
+        {address && <div>{address}</div>}
+        {phone && <div>Tel: {phone}</div>}
+        {email && <div>{email}</div>}
+      </div>}
       <div className="slip-title">SALES RECEIPT</div>
     </header>
     <div className="spread"><strong>{receipt.tableName} · {t('pos.slipDineIn')}</strong>
@@ -143,16 +156,12 @@ export function SalesReceipt({ receipt, time, header, outletIndicator }: Receipt
     </div>
     <div className="slip-meta rule">
       <div className="spread"><span>{t('pos.slipNumber')}</span><b>{receipt.receiptNumber}</b></div>
-      {groups.length === 1 && <div className="spread"><span>{t('pos.slipOrder')}</span><b>{groups[0][0].orderNumber}</b></div>}
       <div className="spread"><span>{t('pos.slipTime')}</span><b>{time}</b></div>
     </div>
     <table className="slip-lines">
       <thead><tr><th scope="col">{t('pos.slipQty')}</th><th scope="col">{t('pos.item')}</th><th scope="col">RM</th></tr></thead>
-      {groups.map(items => <tbody key={items[0].orderId}>
-        {groups.length > 1 && <tr><th className="slip-order" scope="rowgroup" colSpan={3}>
-          {t('pos.slipOrder')} {items[0].orderNumber}
-        </th></tr>}
-        {groupOrderUnits(items).map(({ unit, units }) => <tr key={unit.id}>
+      <tbody>
+        {groupOrderUnits(receipt.units, 'receipt').map(({ unit, units }) => <tr key={unit.id}>
           <td>{units.length}</td>
           <td>{unit.name}{units.length > 1 && <span> @{unit.price.toFixed(2)}</span>}
             {unit.options.map(option => <div className="sub" key={option.classId + ':' + option.optionId}>{option.className}: {option.name}</div>)}
@@ -160,14 +169,14 @@ export function SalesReceipt({ receipt, time, header, outletIndicator }: Receipt
           </td>
           <td>{(Math.round(unit.price * 100) * units.length / 100).toFixed(2)}</td>
         </tr>)}
-      </tbody>)}
+      </tbody>
     </table>
     <div className="spread rule"><span>{t('pos.slipSubtotal')} ({t('pos.portionCount', { count: receipt.units.length })})</span>
       <span>{receipt.totalAmount.toFixed(2)}</span></div>
     <div className="spread slip-total"><span>{t('pos.slipTotal')}</span><b>{amount(receipt.totalAmount)}</b></div>
     <div className="smallstack">
       <div className="spread"><strong>{t('pos.slipPayment')}</strong>
-        <span className="slip-paid"><Glyph name="check" size={14} />{t(receipt.totalAmount ? 'pos.slipPaid' : 'pos.freeComplete')}</span>
+        <span className="slip-paid">{t(receipt.totalAmount ? 'pos.slipPaid' : 'pos.freeComplete')}</span>
       </div>
       {receipt.tenders.map((part, index) => <div key={index} className="spread">
         <span>{part.methodName}</span>

@@ -73,7 +73,8 @@ public class PaymentTransactionService {
                     tender.methodType(), tender.appliedAmount(), tender.receivedAmount(), tenders.size() + 1, paidAt));
         }
         payments.insert(new Payment(id, catalogId, session, key, fingerprint, number, calculation.totalAmount(),
-                calculation.tableName(), context.merchantName(), cashier.id(), cashier.name(), request.zeroAmountReason(), paidAt, tenders));
+                calculation.tableName(), context.merchantName(), context.profile(), cashier.id(), cashier.name(),
+                request.zeroAmountReason(), paidAt, tenders));
         payments.markPaid(catalogId, request, id, paidAt);
         sessions.reconcileAfterRemoval(catalogId, request.tableId(), paidAt);
         var saved = payments.findByKey(catalogId, key).orElseThrow();

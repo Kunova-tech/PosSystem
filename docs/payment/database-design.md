@@ -1,5 +1,14 @@
 # Payment schema proposal
 
+## Receipt profile snapshots (V37)
+
+[V37](../../server/src/main/resources/db/migration/V37__add_receipt_profile_snapshots.sql) adds nullable fields without backfilling previous sales. Apply V37 before deploying the snapshot reader and writer. Keep Flyway disabled until rollout is approved.
+
+- Store the six contact and registration fields in version 1 JSON. The existing merchant name stays on the payment. A blank captured profile has a version. A missing snapshot stays SQL NULL.
+- Hash the exact ASCII PNG or JPEG data URL with SHA-256 and store the 32 raw digest bytes. Reuse identical logos within a catalog. Insert a new row when the logo changes and retain referenced rows.
+- During settlement, check for an existing request first. Capture the profile and logo together for new payments in the payment transaction. A retry must reuse the saved receipt even after a profile edit. Profile data stays outside the request fingerprint.
+- On receipt reads, use only the saved fields and the referenced logo. For legacy payments or a group without a company profile, omit unavailable fields. Never reconstruct history from current settings.
+
 ## Existing contracts
 
 - [V10](../../server/src/main/resources/db/migration/V10__add_pos_catalog_ownership.sql) scopes a catalog to a company or group. Resolve the catalog from the route and authorized owner as in [OrderController](../../server/src/main/java/com/aiosnova/possystem/order/OrderController.java).

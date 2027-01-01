@@ -37,12 +37,14 @@ public class PaymentService {
     }
 
     @Transactional
-    public Receipt settle(Long catalogId, PaymentRequest request) {
-        return receipt(transactions.settle(catalogId, request));
+    public Receipt settle(Long catalogId, PaymentCashier cashier, PaymentRequest request) {
+        return receipt(transactions.settle(catalogId, cashier, request));
     }
 
-    public Receipt byRequest(Long catalogId, UUID key) {
-        return receipt(payments.findByKey(catalogId, key.toString()).orElseThrow(PaymentService::missing));
+    public Receipt byRequest(Long catalogId, PaymentCashier cashier, UUID key) {
+        var saved = payments.findByKey(catalogId, key.toString()).orElseThrow(PaymentService::missing);
+        cashier.requireOwner(saved.cashierId());
+        return receipt(saved);
     }
 
     public Receipt byId(Long catalogId, UUID id) {

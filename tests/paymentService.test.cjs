@@ -7,7 +7,7 @@ const ts = require('typescript')
 function load(name, dependencies) {
   const exports = {}
   const source = fs.readFileSync('src/modules/customer-revenue/pos/services/' + name + '.ts', 'utf8')
-  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
     { exports, require: path => dependencies[path] })
   return exports
 }
@@ -16,12 +16,27 @@ const catalog = { type: 'company', id: '1', catalogId: 2 }
 const unit = { id: 'a', orderId: 'o1', orderNumber: '001', price: 0, name: 'Gift', version: 0, options: [] }
 const checkout = { tableId: 1, tableName: 'Table 1', sessionId: 'visit', totalAmount: 0, units: [unit] }
 const owner = load('posCatalogService', {})
-const service = apiRequest => load('paymentService', { '@/services/httpClient': { apiRequest }, './posCatalogService': owner })
+class ApiError extends Error {
+  constructor(status, code) { super(); this.status = status; this.code = code }
+}
+const service = apiRequest => load('paymentService', { '@/services/httpClient': { apiRequest, ApiError }, './posCatalogService': owner })
 
 const methods = [
   { id: 1, catalogId: 2, methodType: 'CASH', name: 'Cash', active: true },
   { id: 2, catalogId: 2, methodType: 'QR', name: 'QR', active: false },
 ]
+
+test('method errors distinguish confirmed business rules from ambiguous writes', async () => {
+  const api = service()
+  for (const [status, code, expected] of [
+    [409, 'DUPLICATE_NAME', 'pmDuplicate'], [409, 'IN_USE', 'pmReferenced'], [409, 'LAST_ACTIVE', 'pmLast'],
+    [409, 'OTHER', 'pmConflict'], [409, undefined, 'pmConflict'], [400, undefined, 'pmInvalid'],
+    [403, undefined, 'pmDenied'], [500, undefined, 'pmUnconfirmed'],
+  ]) assert.equal(api.methodChangeError(new ApiError(status, code)), 'pos.' + expected)
+  assert.equal(api.methodChangeError(new TypeError('offline')), 'pos.pmUnconfirmed')
+  await assert.rejects(api.changePaymentMethods(catalog, methods, { action: 'save', name: ' ' }),
+    error => api.methodChangeError(error) === 'pos.pmInvalid')
+})
 
 test('method management scopes writes and preserves inactive rows in the full order', async () => {
   const card = { ...methods[0], id: 3, methodType: 'CARD', name: 'Visa' }

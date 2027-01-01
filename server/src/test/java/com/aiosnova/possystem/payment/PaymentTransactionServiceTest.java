@@ -1,5 +1,8 @@
 package com.aiosnova.possystem.payment;
 
+import com.aiosnova.possystem.account.PosRuntimeFilter;
+import com.aiosnova.possystem.account.PosSessionService;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -158,7 +161,7 @@ class PaymentTransactionServiceTest {
     }
 
     private void conflict(PaymentRequest request) {
-        var error = assertThrows(ResponseStatusException.class, () -> service.settle(1L, request));
+        var error = assertThrows(ResponseStatusException.class, () -> service.settle(1L, PaymentCashier.DEMO, request));
         assertEquals(409, error.getStatusCode().value());
     }
 
@@ -168,7 +171,7 @@ class PaymentTransactionServiceTest {
         var live = transactional(new PaymentTransactionService(methods, new PaymentRepository(jdbc), validation,
                 new TableSessionService(jdbc), new OrderUpdates(socket), "Asia/Kuala_Lumpur"));
         long start = jdbc.queryForObject("SELECT UNIX_TIMESTAMP()", Long.class);
-        var paid = live.settle(1L, request(true));
+        var paid = live.settle(1L, PaymentCashier.DEMO, request(true));
         long end = jdbc.queryForObject("SELECT UNIX_TIMESTAMP()", Long.class);
         assertTrue(paid.paidAt().getEpochSecond() >= start && paid.paidAt().getEpochSecond() <= end);
         assertEquals(0, paid.paidAt().getNano());
@@ -178,7 +181,7 @@ class PaymentTransactionServiceTest {
     }
 
     @Test void partialCheckoutKeepsFreePortionOpenAndFinalCheckoutClosesVisit() {
-        var paid = service.settle(1L, request(false));
+        var paid = service.settle(1L, PaymentCashier.DEMO, request(false));
         assertEquals("R202612300001", paid.receiptNumber());
         assertEquals("Cafe", paid.merchantName());
         assertEquals("Demo User", paid.cashierName());
@@ -188,11 +191,11 @@ class PaymentTransactionServiceTest {
         assertEquals(1, count("pos_order_units WHERE payment_status='UNPAID' AND session_id IS NOT NULL"));
         assertEquals(paid.id(), jdbc.queryForObject("SELECT payment_id FROM pos_order_units WHERE id=?", String.class, fish.toString()));
         var request = free(UUID.randomUUID(), visit, 10, gift);
-        var zero = service.settle(1L, request);
+        var zero = service.settle(1L, PaymentCashier.DEMO, request);
         assertEquals("R202612300002", zero.receiptNumber());
         assertTrue(zero.tenders().isEmpty());
         assertEquals("Gift", zero.zeroAmountReason());
-        assertEquals(zero, service.settle(1L, request));
+        assertEquals(zero, service.settle(1L, PaymentCashier.DEMO, request));
         assertEquals(2, count("pos_order_units WHERE payment_status='PAID' AND version=1 AND updated_at IS NOT NULL"));
         assertEquals(1, count("pos_table_sessions WHERE status='CLOSED' AND version=1 AND closed_at IS NOT NULL"));
         assertEquals(LocalDateTime.ofInstant(zero.paidAt(), ZoneId.of("UTC")),
@@ -221,11 +224,11 @@ class PaymentTransactionServiceTest {
                 session.toString(), portion.toString(), fish.toString());
         var input = new PaymentRequest(UUID.randomUUID(), session, 10L, List.of(new PaymentRequest.Unit(portion, 0)),
                 new BigDecimal("18"), request(false).tenders(), null);
-        var saved = service.settle(1L, input);
+        var saved = service.settle(1L, PaymentCashier.DEMO, input);
         jdbc.update("UPDATE pos_payments SET request_fingerprint=? WHERE id=?",
                 "cad47bf85530c242c1ba2819ed32630f600cfb4b559701bac097b7b7f9a8851d", saved.id());
         jdbc.update("UPDATE pos_payment_methods SET method_type='QR' WHERE id=2");
-        assertEquals(saved.id(), service.settle(1L, input).id());
+        assertEquals(saved.id(), service.settle(1L, PaymentCashier.DEMO, input).id());
         conflict(new PaymentRequest(input.requestKey(), session, 10L, input.units(), input.totalAmount(),
                 List.of(new PaymentRequest.Tender(2L, MethodType.QR, "Card", BigDecimal.TEN, BigDecimal.TEN),
                         input.tenders().getLast()), null));
@@ -234,13 +237,13 @@ class PaymentTransactionServiceTest {
 
     @Test void closedVisitReplayUsesStoredLabelsAndRejectsKeyReuse() {
         var request = request(true);
-        var saved = service.settle(1L, request);
+        var saved = service.settle(1L, PaymentCashier.DEMO, request);
         jdbc.update("UPDATE pos_payment_methods SET active=FALSE, name='Changed'");
         jdbc.update("UPDATE companies SET name='Changed'");
         jdbc.update("UPDATE dining_tables SET name='Changed'");
         var retry = new PaymentRequest(request.requestKey(), visit, 10L, request.units().reversed(),
                 new BigDecimal("18.00"), request.tenders(), null);
-        assertEquals(saved, service.settle(1L, retry));
+        assertEquals(saved, service.settle(1L, PaymentCashier.DEMO, retry));
         conflict(new PaymentRequest(request.requestKey(), visit, 10L, request.units(), request.totalAmount(),
                 request.tenders().reversed(), null));
         conflict(request(true));
@@ -252,7 +255,7 @@ class PaymentTransactionServiceTest {
     @Test void failedSessionCloseRollsBackEvenTheAllocatedNumberAndLegacyLinks() {
         jdbc.execute("ALTER TABLE pos_table_sessions ADD CONSTRAINT fail_close CHECK (status='OPEN')");
         var request = request(true);
-        assertThrows(DataIntegrityViolationException.class, () -> service.settle(1L, request));
+        assertThrows(DataIntegrityViolationException.class, () -> service.settle(1L, PaymentCashier.DEMO, request));
         assertEquals(0, count("pos_payments"));
         assertEquals(0, count("pos_payment_tenders"));
         assertEquals(0, count("pos_receipt_daily_sequences"));
@@ -260,14 +263,14 @@ class PaymentTransactionServiceTest {
         assertEquals(1, count("pos_order_units WHERE session_id IS NULL"));
         verifyNoInteractions(socket);
         jdbc.execute("ALTER TABLE pos_table_sessions DROP CONSTRAINT fail_close");
-        assertEquals("R202612300001", service.settle(1L, request).receiptNumber());
+        assertEquals("R202612300001", service.settle(1L, PaymentCashier.DEMO, request).receiptNumber());
     }
 
     @Test void notificationsWaitForTheOutermostCommit() {
         var transaction = new TransactionTemplate(new DataSourceTransactionManager(pool));
         var request = request(true);
         transaction.executeWithoutResult(status -> {
-            service.settle(1L, request);
+            service.settle(1L, PaymentCashier.DEMO, request);
             assertEquals(1, count("pos_payments"));
             verifyNoInteractions(socket);
             status.setRollbackOnly();
@@ -276,7 +279,7 @@ class PaymentTransactionServiceTest {
         assertEquals(0, count("pos_payments"));
         assertEquals(1, count("pos_table_sessions WHERE status='OPEN'"));
         transaction.executeWithoutResult(status -> {
-            service.settle(1L, request);
+            service.settle(1L, PaymentCashier.DEMO, request);
             verifyNoInteractions(socket);
         });
         verify(socket).changed(1L);
@@ -284,7 +287,7 @@ class PaymentTransactionServiceTest {
 
     @Test void invalidAndStaleRequestsCannotOpenVisitsOrLinkLegacyUnits() {
         var invalid = new PaymentRequest(UUID.randomUUID(), visit, 10L, List.of(), BigDecimal.ZERO, List.of(), "Gift");
-        var error = assertThrows(ResponseStatusException.class, () -> service.settle(1L, invalid));
+        var error = assertThrows(ResponseStatusException.class, () -> service.settle(1L, PaymentCashier.DEMO, invalid));
         assertEquals(400, error.getStatusCode().value());
         conflict(free(UUID.randomUUID(), UUID.randomUUID(), 10, gift));
         conflict(free(UUID.randomUUID(), visit, 10, fish));
@@ -297,7 +300,7 @@ class PaymentTransactionServiceTest {
     @Test void malaysiaMidnightChangesReceiptDateWhileStorageAndRetriesStayUtc() {
         var before = service(Clock.offset(clock, java.time.Duration.ofMillis(-1)));
         var first = request(false);
-        var paid = before.settle(1L, first);
+        var paid = before.settle(1L, PaymentCashier.DEMO, first);
         assertEquals("R202612290001", paid.receiptNumber());
         var expected = LocalDateTime.parse("2026-12-29T15:59:59");
         assertEquals(Instant.parse("2026-12-29T15:59:59Z"), paid.paidAt());
@@ -308,12 +311,12 @@ class PaymentTransactionServiceTest {
         assertEquals(1, count("pos_table_sessions WHERE status='OPEN' AND closed_at IS NULL"));
         assertEquals(List.of(expected, expected),
                 jdbc.queryForList("SELECT created_at FROM pos_payment_tenders", LocalDateTime.class));
-        var zero = service.settle(1L, free(UUID.randomUUID(), visit, 10, gift));
+        var zero = service.settle(1L, PaymentCashier.DEMO, free(UUID.randomUUID(), visit, 10, gift));
         assertEquals("R202612300001", zero.receiptNumber());
         assertEquals(clock.instant(), zero.paidAt());
         assertEquals(LocalDateTime.parse("2026-12-29T16:00:00"),
                 jdbc.queryForObject("SELECT paid_at FROM pos_payments WHERE id=?", LocalDateTime.class, zero.id()));
-        assertEquals(paid, service.settle(1L, first));
+        assertEquals(paid, service.settle(1L, PaymentCashier.DEMO, first));
         assertEquals(LocalDateTime.parse("2026-12-29T16:00:00"),
                 jdbc.queryForObject("SELECT closed_at FROM pos_table_sessions", LocalDateTime.class));
         assertEquals(2, count("pos_receipt_daily_sequences WHERE last_sequence=1"));
@@ -321,7 +324,7 @@ class PaymentTransactionServiceTest {
 
     @Test void receiptDayFollowsConfiguredOrderZone() {
         var utc = service(clock.withZone(ZoneId.of("UTC")));
-        var paid = utc.settle(1L, request(true));
+        var paid = utc.settle(1L, PaymentCashier.DEMO, request(true));
         assertEquals("R202612290001", paid.receiptNumber());
         assertEquals(LocalDateTime.parse("2026-12-29T16:00:00"),
                 jdbc.queryForObject("SELECT paid_at FROM pos_payments", LocalDateTime.class));
@@ -329,25 +332,25 @@ class PaymentTransactionServiceTest {
 
     @Test void dailyLimitAndDateRollover() {
         jdbc.update("INSERT INTO pos_receipt_daily_sequences VALUES (1, '2026-12-30', 9998)");
-        assertEquals("R202612309999", service.settle(1L, request(false)).receiptNumber());
+        assertEquals("R202612309999", service.settle(1L, PaymentCashier.DEMO, request(false)).receiptNumber());
         var last = free(UUID.randomUUID(), visit, 10, gift);
         conflict(last);
         assertEquals(1, count("pos_payments"));
         var tomorrow = service(Clock.offset(clock, java.time.Duration.ofDays(1)));
-        assertEquals("R202612310001", tomorrow.settle(1L, last).receiptNumber());
+        assertEquals("R202612310001", tomorrow.settle(1L, PaymentCashier.DEMO, last).receiptNumber());
     }
 
     @Test void catalogScopesKeyCounterAndOwnership() {
         var request = request(true);
-        var error = assertThrows(ResponseStatusException.class, () -> service.settle(2L, request));
+        var error = assertThrows(ResponseStatusException.class, () -> service.settle(2L, PaymentCashier.DEMO, request));
         assertEquals(409, error.getStatusCode().value());
         var another = UUID.randomUUID();
         var id = UUID.randomUUID();
         jdbc.update("INSERT INTO pos_table_sessions (id, catalog_id, table_id, status) VALUES (?, 2, 20, 'OPEN')", another.toString());
         jdbc.update("INSERT INTO pos_order_units (id, catalog_id, table_id, session_id, unit_price) VALUES (?, 2, 20, ?, 0)",
                 id.toString(), another.toString());
-        var first = service.settle(1L, request);
-        var second = service.settle(2L, free(request.requestKey(), another, 20, id));
+        var first = service.settle(1L, PaymentCashier.DEMO, request);
+        var second = service.settle(2L, PaymentCashier.DEMO, free(request.requestKey(), another, 20, id));
         assertEquals(first.receiptNumber(), second.receiptNumber());
         assertEquals("Group", second.merchantName());
         assertNotEquals(first.id(), second.id());
@@ -368,6 +371,8 @@ class PaymentTransactionServiceTest {
 
     @Nested
     class PaymentApi {
+        private final PosSessionService posSessions = mock(PosSessionService.class);
+        private static final String RUNTIME = "/api/pos-runtime/companies/1/payments";
         private static final String PATH = "/api/companies/1/payments";
         private static final String GROUP = "/api/groups/2/payments";
         private final ObjectMapper mapper = new ObjectMapper();
@@ -406,7 +411,42 @@ class PaymentTransactionServiceTest {
             var checkouts = transactional(new CheckoutTransactions(catalogs, new DiningTableService(jdbc), sessions, methods, selections));
             api = transactional(new PaymentService(checkouts, selections, new PaymentRepository(jdbc), transactions));
             var history = transactional(new PaymentHistoryService(catalogs, new PaymentHistoryRepository(jdbc), transactions.orderTimeZone()));
-            mvc = MockMvcBuilders.standaloneSetup(new PaymentController(catalogs, api, history)).build();
+            mvc = MockMvcBuilders.standaloneSetup(new PaymentController(catalogs, api, history))
+                    .addFilters(new PosRuntimeFilter(posSessions, catalogs)).build();
+        }
+
+        @Test void runtimeReceiptKeepsOriginalCashierAndRejectsAnotherAccount() throws Exception {
+            var input = request(true);
+            var body = mapper.writeValueAsString(input);
+            String lookup = RUNTIME + "/by-request/" + input.requestKey();
+            when(posSessions.authenticate(any(), anyBoolean())).thenReturn(new PosSessionService.Actor(7L, 1L, "Lee"));
+            mvc.perform(post(RUNTIME + "/checkout/10")).andExpect(status().isOk());
+            mvc.perform(post(RUNTIME).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.cashierName").value("Lee"));
+            verify(posSessions, times(2)).authenticate(any(), eq(true));
+            assertEquals("pos:7", jdbc.queryForObject("SELECT cashier_id FROM pos_payments", String.class));
+
+            when(posSessions.authenticate(any(), anyBoolean())).thenReturn(new PosSessionService.Actor(7L, 1L, "Renamed"));
+            mvc.perform(post(RUNTIME).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.cashierName").value("Lee"));
+            mvc.perform(get(lookup)).andExpect(status().isOk()).andExpect(jsonPath("$.cashierName").value("Lee"));
+            mvc.perform(get(RUNTIME)).andExpect(status().isForbidden());
+            when(posSessions.authenticate(any(), anyBoolean())).thenReturn(new PosSessionService.Actor(8L, 1L, "Sam"));
+            mvc.perform(post(RUNTIME).header("X-POS-Expected-Cashier", "pos:7")
+                    .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isUnauthorized());
+            mvc.perform(get(lookup)).andExpect(status().isForbidden());
+            mvc.perform(post(RUNTIME).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM pos_payments", Integer.class));
+        }
+
+        @Test void runtimeNeverFallsBackToDemoWhenSessionOrCatalogIsInvalid() throws Exception {
+            when(posSessions.authenticate(any(), eq(true)))
+                    .thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED))
+                    .thenReturn(new PosSessionService.Actor(7L, 2L, "Lee"));
+            var body = mapper.writeValueAsString(request(true));
+            mvc.perform(post(RUNTIME).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isUnauthorized());
+            mvc.perform(post(RUNTIME).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM pos_payments", Integer.class));
         }
 
         private void historyFixtures() {
@@ -456,12 +496,46 @@ class PaymentTransactionServiceTest {
 
         @Test void historyAndReceiptFollowConfiguredUtcAtMalaysiaMidnight() throws Exception {
             configureApi(service(clock.withZone(ZoneId.of("UTC"))));
-            var receipt = api.settle(1L, request(false));
+            var receipt = api.settle(1L, PaymentCashier.DEMO, request(false));
             assertEquals("UTC", receipt.timeZone());
             mvc.perform(get(PATH).param("dateFrom", "2026-12-29").param("dateTo", "2026-12-29"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.timeZone").value("UTC"))
                     .andExpect(jsonPath("$.totalCount").value(1))
                     .andExpect(jsonPath("$.items[0].paymentId").value(receipt.paymentId()));
+        }
+
+        @Test void historyHandlesTenThousandReceiptsWithIndexedFilters() {
+            jdbc.execute("CREATE INDEX idx_payment_history ON pos_payments(catalog_id, paid_at, id)");
+            jdbc.execute("CREATE INDEX idx_unit_payment ON pos_order_units(catalog_id, payment_id)");
+            jdbc.execute("CREATE INDEX idx_tender_method ON pos_payment_tenders(catalog_id, payment_method_id, payment_id)");
+            jdbc.execute("""
+                    INSERT INTO pos_payments (id,catalog_id,receipt_number,total_amount,paid_at)
+                    SELECT CONCAT('p',x),1,CONCAT('R',x),3,DATEADD('MINUTE',x,TIMESTAMP '2026-12-01 00:00:00')
+                    FROM SYSTEM_RANGE(1,10000)
+                    """);
+            jdbc.execute("""
+                    INSERT INTO pos_order_units (id,catalog_id,payment_id,payment_status,item_name,order_id)
+                    SELECT id,1,id,'PAID',CASE WHEN id='p10' THEN 'Tea' ELSE 'Coffee' END,'order1' FROM pos_payments
+                    """);
+            jdbc.execute("""
+                    INSERT INTO pos_payment_tenders
+                    (catalog_id,payment_id,payment_method_id,method_name,method_type,applied_amount,received_amount,display_order)
+                    SELECT 1,id,1,'Cash','CASH',2,2,1 FROM pos_payments
+                    UNION ALL SELECT 1,id,2,'Card','CARD',1,1,2 FROM pos_payments
+                    """);
+            var repo = new PaymentHistoryRepository(jdbc);
+            for (var scenario : List.of("today", "keyword", "method", "mixed", "lastPage")) {
+                long start = System.nanoTime();
+                var page = repo.list(1L, scenario.equals("keyword") ? "tea" : "",
+                        scenario.equals("today") ? LocalDateTime.parse("2026-12-07T00:00:00") : null, null,
+                        scenario.equals("method") ? 1L : null, scenario.equals("mixed") ? PaymentHistoryService.Kind.MIXED : null,
+                        scenario.equals("lastPage") ? 2000 : 1, 5, "UTC");
+                System.out.printf("History H2 %s: %d ms%n", scenario, (System.nanoTime() - start) / 1_000_000);
+                int count = scenario.equals("today") ? 1361 : scenario.equals("keyword") ? 1 : 10000;
+                assertEquals(count, page.totalCount());
+                assertEquals(Math.min(5, count), page.items().size());
+                assertEquals(count * (scenario.equals("method") ? 2 : 3), page.totalAmount().intValueExact());
+            }
         }
 
         @Test void historySearchIsLiteralAndScopedToOwner() throws Exception {
@@ -532,7 +606,7 @@ class PaymentTransactionServiceTest {
             for (var input : List.of(bulkRequest(1001, 1), bulkRequest(1, 51))) {
                 mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(input)))
                         .andExpect(status().isBadRequest());
-                var error = assertThrows(ResponseStatusException.class, () -> service.settle(1L, input));
+                var error = assertThrows(ResponseStatusException.class, () -> service.settle(1L, PaymentCashier.DEMO, input));
                 assertEquals(400, error.getStatusCode().value());
             }
             assertEquals(0, count("pos_payments"));
@@ -600,7 +674,7 @@ class PaymentTransactionServiceTest {
                     assertTrue(new PaymentMethodRepository(jdbc).lockCatalog(1L));
                     var read = worker.submit(() -> api.checkout("companies", 1L, 10L));
                     assertTrue(assertDoesNotThrow(() -> waiting.await(5, TimeUnit.SECONDS)));
-                    service.settle(1L, request(true));
+                    service.settle(1L, PaymentCashier.DEMO, request(true));
                     return read;
                 });
                 var empty = pending.get(5, TimeUnit.SECONDS);
@@ -656,7 +730,7 @@ class PaymentTransactionServiceTest {
             try (var worker = Executors.newSingleThreadExecutor()) {
                 var pending = tx.execute(status -> {
                     assertTrue(new PaymentMethodRepository(jdbc).lockCatalog(1L));
-                    var attempt = worker.submit(() -> assertThrows(ResponseStatusException.class, () -> writer.settle(1L, input)));
+                    var attempt = worker.submit(() -> assertThrows(ResponseStatusException.class, () -> writer.settle(1L, PaymentCashier.DEMO, input)));
                     assertTrue(assertDoesNotThrow(() -> waiting.await(5, TimeUnit.SECONDS)));
                     jdbc.update("UPDATE pos_order_units SET version=version+1 WHERE id=?", fish.toString());
                     return attempt;
@@ -844,7 +918,7 @@ class PaymentTransactionServiceTest {
             var futures = List.of(first, second).stream().map(request -> pool.submit(() -> {
                 start.await(5, TimeUnit.SECONDS);
                 try {
-                    return (Object) service.settle(1L, request);
+                    return (Object) service.settle(1L, PaymentCashier.DEMO, request);
                 } catch (ResponseStatusException ex) {
                     return ex.getStatusCode().value();
                 }

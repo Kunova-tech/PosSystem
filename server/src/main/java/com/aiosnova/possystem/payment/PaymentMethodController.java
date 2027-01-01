@@ -5,6 +5,7 @@ import com.aiosnova.possystem.payment.PaymentModels.PaymentMethod;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -72,6 +73,11 @@ public class PaymentMethodController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String ownerType, @PathVariable Long ownerId, @PathVariable Long id) {
         methods.delete(catalog(ownerType, ownerId), id);
+    }
+
+    @ExceptionHandler(PaymentMethodService.Conflict.class)
+    public ResponseEntity<Map<String, String>> conflict(PaymentMethodService.Conflict error) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code", error.code, "message", error.getReason()));
     }
 
     @ExceptionHandler(BadSqlGrammarException.class)

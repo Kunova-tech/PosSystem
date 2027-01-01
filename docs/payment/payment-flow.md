@@ -42,7 +42,7 @@ Example [PaymentRequest](../../server/src/main/java/com/aiosnova/possystem/payme
 }
 ```
 
-Validate the DTO before generating the fingerprint. A zero total requires an empty tender list and a nonblank reason. The server supplies the catalog and cashier (temporarily `demo` / `Demo User`). Only the last tender may give change and it must be cash. The settlement service must verify the actual method types and amounts. New unselected units do not invalidate a checkout. Recheck every selected unit and its version before a new settlement.
+Validate the DTO before generating the fingerprint. A zero total requires an empty tender list and a nonblank reason. The server supplies the catalog and cashier (from the POS session for standalone checkout). Only the last tender may give change and it must be cash. The settlement service must verify the actual method types and amounts. New unselected units do not invalidate a checkout. Recheck every selected unit and its version before a new settlement.
 
 ### Validate and calculate
 
@@ -63,7 +63,7 @@ This read-only calculation does not reserve portions or record payments. During 
 4. Allocate the receipt number and insert the payment and tender snapshots. Mark each selected unit PAID, attach payment_id, increment version and update updated_at. Condition updates on catalog, table, session, unit ID, version and UNPAID status. Require exactly one affected row per unit.
 5. Close the visit if no unpaid units remain. Commit before showing success. A failed write rolls back all payment rows, unit updates, session changes and counter allocation.
 
-The service returns a payment header and ordered tenders, including their stored IDs. New settlements notify order subscribers after commit. Replays and rollbacks emit no updates. The payment and its tenders share one UTC instant. The receipt number uses the date of that instant in the order time zone (default `Asia/Kuala_Lumpur`). See [time zones](README.md#time-zones) for the client display contract. The merchant label comes from the active catalog owner. The cashier remains `Demo User` until authentication is integrated.
+The service returns a payment header and ordered tenders, including their stored IDs. New settlements notify order subscribers after commit. Replays and rollbacks emit no updates. The payment and its tenders share one UTC instant. The receipt number uses the date of that instant in the order time zone (default `Asia/Kuala_Lumpur`). See [time zones](README.md#time-zones) for the client display contract. The merchant label comes from the active catalog owner. Standalone checkout snapshots `pos:<accountId>` and the display name. A rename preserves the original receipt on retry. Another account cannot replay or recover that key. Private management demo payments retain `demo` / `Demo User`.
 
 [PaymentRequestFingerprint](../../server/src/main/java/com/aiosnova/possystem/payment/PaymentRequestFingerprint.java) hashes a versioned UTF-8 representation (`payment-v2`, SHA-256). It includes catalog, session, table, expected total, cashier ID, trimmed zero-amount reason, units sorted by ID with versions and ordered tender method IDs with expected types and applied and received amounts. Money uses integer sen. The request key is a separate lookup key. Display names, receipt numbers and timestamps are excluded.
 

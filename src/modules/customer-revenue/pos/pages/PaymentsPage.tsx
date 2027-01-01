@@ -16,7 +16,7 @@ import { money } from '../services/paymentDraft'
 import { fetchPaymentMethods, type PaymentMethod } from '../services/paymentService'
 import type { PaymentReceipt } from '../services/paymentSubmission'
 import { paymentClock } from '../services/paymentTime'
-import { cents, fetchHistory, fetchHistoryReceipt, groupTenders,
+import { availableHistoryPage, cents, fetchHistory, fetchHistoryReceipt, groupTenders,
   type HistoryEntry, type HistoryFilters, type HistoryPage } from '../services/paymentHistory'
 import './CategoriesPage.css'
 import './PosDirectory.css'
@@ -83,6 +83,11 @@ function HistoryDirectory({ catalog }: { catalog: PosCatalogContext }) {
             return
           }
         }
+        const page = availableHistoryPage(result)
+        if (page !== result.page) {
+          setFilters(prev => prev === filters ? { ...prev, page } : prev)
+          return
+        }
         setData(result)
       })
       .catch(() => { if (!signal.aborted) setFailed(true) })
@@ -115,7 +120,6 @@ function HistoryDirectory({ catalog }: { catalog: PosCatalogContext }) {
       {!methods && <div role="alert">{t('pos.payFailed')} <Button variant="ghost" onClick={reload}>{t('pos.retry')}</Button></div>}
       {failed ? <PosDirectoryState error message={t('pos.historyError')} onRetry={reload} />
         : !data ? <PosDirectoryState message={t('pos.historyLoading')} />
-        : !active ? <PosDirectoryState message={t('pos.historyEmpty')} />
         : <div className="ph-layout">
           <div className="ph-list">
             {data.items.map((item, index) => {
@@ -141,7 +145,8 @@ function HistoryDirectory({ catalog }: { catalog: PosCatalogContext }) {
             <div className="ph-row ph-summary" role="status"><span>{t('pos.historyCount', { count: data.totalCount })}</span>
               <b>{method?.name} {t('pos.historyTotal')} · {money(cents(data.totalAmount))}</b></div>
           </div>
-          <HistoryDetail key={active.paymentId} item={active} catalog={catalog} timestamp={clock.timestamp(active.paidAt)} />
+          {active ? <HistoryDetail key={active.paymentId} item={active} catalog={catalog} timestamp={clock.timestamp(active.paidAt)} />
+            : <PosDirectoryState message={t('pos.historyEmpty')} />}
         </div>}
     </TablePanel>
   </main>

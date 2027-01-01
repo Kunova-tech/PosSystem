@@ -4,14 +4,13 @@ import { IconPencil, IconPlus, IconRefresh, IconTrash } from '@/components/icons
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { TextField } from '@/components/ui/TextField'
-import { ApiError } from '@/services/httpClient'
 import { PaymentMethodIcon } from '../components/PaymentSuccessDialog'
 import { PosDirectoryState } from '../components/PosDirectoryState'
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { useRowReorder } from '../hooks/useRowReorder'
 import { autoFill } from '../services/paymentDraft'
 import { pendingPayment } from '../services/paymentSubmission'
-import { changePaymentMethods, fetchPaymentMethods, type MethodChange, type PaymentMethod } from '../services/paymentService'
+import { changePaymentMethods, fetchPaymentMethods, methodChangeError, type MethodChange, type PaymentMethod } from '../services/paymentService'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import './CategoriesPage.css'
 import './PosDirectory.css'
@@ -54,7 +53,7 @@ function MethodDirectory({ catalog }: { catalog: PosCatalogContext }) {
     const { signal } = controller
     setStatus('loading')
     void fetchPaymentMethods(catalog, signal, false).then(result => {
-      if (!signal.aborted) { setRows(result); setStatus('ready') }
+      if (!signal.aborted) { setRows(result); setError(''); setStatus('ready') }
     }).catch(() => { if (!signal.aborted) setStatus('error') })
     function checkPending() {
       try { setPending(pendingPayment(catalog)?.request.tenders.map(part => part.paymentMethodId) ?? []) }
@@ -67,7 +66,7 @@ function MethodDirectory({ catalog }: { catalog: PosCatalogContext }) {
 
   function reset(next?: Draft) {
     edit(next)
-    setError('')
+    if (!needsRefresh) setError('')
     setSaved(false)
   }
 
@@ -78,18 +77,13 @@ function MethodDirectory({ catalog }: { catalog: PosCatalogContext }) {
     setError('')
     setSaved(false)
     try {
-      const result = await changePaymentMethods(catalog, rows, action)
+      const result = await changePaymentMethods(catalog, rows, action, AbortSignal.timeout(20000))
       setRows(result)
       if (action.action === 'save') select(action.id ?? result.at(-1)?.id)
       edit(undefined)
       setSaved(true)
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        setError(action.action === 'save' ? 'pos.pmDuplicate' : action.action === 'delete' ? 'pos.pmReferenced' : 'pos.pmConflict')
-      } else {
-        edit(undefined)
-        setError('pos.pmUnconfirmed')
-      }
+      setError(methodChangeError(e))
     } finally {
       writing.current = false
       setBusy(false)
@@ -105,13 +99,14 @@ function MethodDirectory({ catalog }: { catalog: PosCatalogContext }) {
     order(next)
   }
 
-  const refresh = () => { reset(); reload(n => n + 1) }
+  const refresh = () => { setSaved(false); setStatus('loading'); reload(n => n + 1) }
   if (status !== 'ready') return <PosDirectoryState message={t(status === 'error' ? 'pos.payFailed' : 'pos.payLoading')}
     error={status === 'error'} onRetry={status === 'error' ? refresh : undefined} />
 
   const type = draft?.methodType ?? preview?.methodType
   const automatic = type && autoFill({ methodType: type })
-  const canSave = draft?.name.trim() && !duplicate && pending !== null && (!draft.id || !pending.includes(draft.id))
+  const missing = draft?.id && !rows.some(row => row.id === draft.id)
+  const canSave = draft?.name.trim() && !duplicate && !missing && !needsRefresh && pending !== null && (!draft.id || !pending.includes(draft.id))
   return <main className="pos-categories pm-page">
     <section className="pos-categories__panel">
       <div className="pm-head">
@@ -156,9 +151,11 @@ function MethodDirectory({ catalog }: { catalog: PosCatalogContext }) {
             <h2>{t(draft.id ? 'pos.pmEdit' : 'pos.pmAdd')}</h2>
             <label htmlFor="method-name">{t('pos.pmName')}</label>
             <TextField id="method-name" autoFocus required maxLength={100} autoComplete="off" placeholder="Touch ’n Go"
-              disabled={busy} value={draft.name} onChange={event => reset({ ...draft, name: event.target.value })} />
-            {(duplicate || error) && <div role="alert">{t(duplicate ? 'pos.pmDuplicate' : error)}</div>}
-            <fieldset disabled={busy}><legend>{t('pos.pmType')}</legend>
+              disabled={busy || needsRefresh} value={draft.name} onChange={event => reset({ ...draft, name: event.target.value })} />
+            {(duplicate || missing || error) && <div role="alert">
+              {t(error || (missing ? 'pos.pmRemoved' : 'pos.pmDuplicate'))}
+            </div>}
+            <fieldset disabled={busy || needsRefresh}><legend>{t('pos.pmType')}</legend>
               <div className="pm-types">{types.map(kind => <label key={kind}>
                 <input type="radio" name="method-type" checked={draft.methodType === kind}
                   onChange={() => reset({ ...draft, methodType: kind })} />
@@ -178,7 +175,8 @@ function MethodDirectory({ catalog }: { catalog: PosCatalogContext }) {
           <small>{t('pos.pmNotice')}</small>
           {draft && <div className="pm-actions">
             <Button variant="secondary" disabled={busy} onClick={() => reset()}>{t('pos.cancel')}</Button>
-            <Button type="submit" disabled={!canSave || busy}>{t(busy ? 'pos.saving' : draft.id ? 'pos.pmSave' : 'pos.pmEnable')}</Button>
+            {needsRefresh ? <Button type="button" onClick={refresh}>{t('pos.pmRefresh')}</Button>
+              : <Button type="submit" disabled={!canSave || busy}>{t(busy ? 'pos.saving' : draft.id ? 'pos.pmSave' : 'pos.pmEnable')}</Button>}
           </div>}
         </form>
       </div>

@@ -40,9 +40,8 @@ public class PaymentTransactionService {
     }
 
     @Transactional
-    public Payment settle(Long catalogId, PaymentRequest request) {
+    public Payment settle(Long catalogId, PaymentCashier cashier, PaymentRequest request) {
         validation.validateRequest(request);
-        var cashier = PaymentCashier.DEMO;
         String fingerprint = PaymentRequestFingerprint.generate(catalogId, cashier, request);
         String key = request.requestKey().toString();
         if (!methods.lockCatalog(catalogId)) {
@@ -53,6 +52,7 @@ public class PaymentTransactionService {
         var previous = payments.findByKey(catalogId, key);
         if (previous.isPresent()) {
             var saved = previous.get();
+            cashier.requireOwner(saved.cashierId());
             if (!matchesTenderNames(saved, request) || (!saved.requestFingerprint().equals(fingerprint)
                     && !PaymentRequestFingerprint.matchesLegacy(saved, cashier, request))) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Request key already used for a different checkout.");

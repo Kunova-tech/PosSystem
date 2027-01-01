@@ -9,8 +9,8 @@ const { renderToStaticMarkup } = require('react-dom/server')
 const catalog = { type: 'company', id: '1', catalogId: 2 }
 const filters = { keyword: ' Coke & tea ', from: '2026-12-30', to: '2026-12-31', method: '1', page: 2 }
 const signal = new AbortController().signal
-const cash = { paymentMethodId: 1, methodName: 'Cash', appliedAmount: 3.1, receivedAmount: 5 }
-const item = { paymentId: 'p1', receiptNumber: 'R1', totalAmount: 3.1, matchedAmount: 3.1, tenders: [cash] }
+const cash = { paymentMethodId: 1, methodType: 'CASH', methodName: 'Cash', appliedAmount: 3.1, receivedAmount: 5 }
+const item = { paymentId: 'p1', receiptNumber: 'R1', paidAt: '2026-12-30T06:00:00Z', totalAmount: 3.1, matchedAmount: 3.1, tenders: [cash] }
 function load(name, deps = {}) {
   const exports = {}
   const path = name.startsWith('src/') ? name : 'src/modules/customer-revenue/pos/services/' + name
@@ -35,6 +35,28 @@ test('history requests one server page with scoped, encoded filters and no write
   const data = await api.fetchHistory(catalog, filters, signal)
   assert.equal(data.totalAmount, 55)
   assert.equal(data.items.length, 1)
+})
+
+test('invalid history amounts, matching method and page boundaries are rejected', async () => {
+  const page = { page: 2, size: 5, totalCount: 6, totalAmount: 55, items: [item] }
+  for (const patch of [{ size: 6 }, { totalCount: -1 }, { totalCount: 5 }, { totalAmount: -1 },
+    { totalAmount: 2 }, { totalAmount: 5.333 }, { totalCount: 20, items: Array(6).fill(item) }]) {
+    await assert.rejects(service(async () => ({ ...page, ...patch })).fetchHistory(catalog, filters, signal))
+  }
+  for (const patch of [{ matchedAmount: -1 }, { matchedAmount: 3 }, { matchedAmount: 4 }, { totalAmount: 5 },
+    { tenders: [{ ...cash, paymentMethodId: 2 }] }, { tenders: [{ ...cash, receivedAmount: 2 }] },
+    { tenders: [{ ...cash, methodType: 'CARD' }] }, { paidAt: 'bad date' }]) {
+    await assert.rejects(service(async () => ({ ...page, items: [{ ...item, ...patch }] })).fetchHistory(catalog, filters, signal))
+  }
+})
+
+test('a shrinking history moves to its last available page without losing the summary', async () => {
+  for (const [totalCount, target] of [[10, 2], [4, 1], [0, 1]]) {
+    const api = service(async () => ({ page: 3, size: 5, totalCount, totalAmount: totalCount * 5, items: [] }))
+    const data = await api.fetchHistory(catalog, { ...filters, page: 3 }, signal)
+    assert.equal(api.availableHistoryPage(data), target)
+    assert.equal(data.totalAmount, totalCount * 5)
+  }
 })
 
 test('clearing the date range keeps all dates available', async () => {
@@ -108,14 +130,15 @@ test('unsupported mixed or free filters cannot silently show unfiltered results'
 
 test('group receipt is read by ID and inconsistent snapshots are rejected', async () => {
   const group = { ...catalog, type: 'group' }
-  const receipt = { ...item, units: [{ price: 3.1, options: [] }] }
+  const receipt = { ...item, receivedAmount: 5, changeAmount: 1.9, units: [{ price: 3.1, options: [] }] }
   const api = service(async (path, options) => {
     assert.equal(path, '/api/groups/1/payments/p1')
     assert.equal(options.method ?? 'GET', 'GET')
     return receipt
   })
   assert.equal(await api.fetchHistoryReceipt(group, item, signal), receipt)
-  for (const patch of [{ paymentId: 'p2' }, { receiptNumber: 'R2' }, { units: [] }, { totalAmount: 1 }]) {
+  for (const patch of [{ paymentId: 'p2' }, { receiptNumber: 'R2' }, { units: [] }, { totalAmount: 1 },
+    { changeAmount: 0 }, { receivedAmount: 3.1 }, { units: [{ price: 3, options: [] }] }]) {
     await assert.rejects(service(async () => ({ ...receipt, ...patch })).fetchHistoryReceipt(group, item, signal))
   }
 })

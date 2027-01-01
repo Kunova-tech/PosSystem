@@ -1,4 +1,5 @@
 import { apiRequest, ApiError } from '@/services/httpClient'
+import { runtimeCashierId } from '@/services/posRuntime'
 import { posOwnerPath, type PosCatalogContext } from './posCatalogService'
 import type { Checkout, CheckoutUnit, PaymentMethod } from './paymentService'
 import type { DraftTender } from './paymentDraft'
@@ -75,7 +76,8 @@ export function preparePayment(checkout: Checkout, portions: CheckoutUnit[], par
 }
 
 function storageKey(catalog: PosCatalogContext) {
-  return 'pos-pending-payment:' + posOwnerPath(catalog) + ':' + catalog.catalogId
+  const cashier = runtimeCashierId()
+  return 'pos-pending-payment:' + posOwnerPath(catalog) + ':' + catalog.catalogId + (cashier ? ':' + cashier : '')
 }
 
 export function pendingPayment(catalog: PosCatalogContext): PaymentIntent | null {
@@ -126,7 +128,7 @@ export async function submitPayment(catalog: PosCatalogContext, intent: PaymentI
   } catch { return { status: 'storage' } }
 
   const clear = () => {
-    if (pendingPayment(catalog)?.request.requestKey === request.requestKey) localStorage.removeItem(key)
+    if (storageKey(catalog) === key && pendingPayment(catalog)?.request.requestKey === request.requestKey) localStorage.removeItem(key)
   }
   const lookup = action === 'lookup'
   // Older drafts kept the cashier's labels separately. Never substitute names from a refreshed catalog.

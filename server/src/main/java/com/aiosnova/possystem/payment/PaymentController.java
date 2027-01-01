@@ -1,5 +1,6 @@
 package com.aiosnova.possystem.payment;
 
+import com.aiosnova.possystem.account.PosSessionService;
 import com.aiosnova.possystem.catalog.PosCatalogService;
 import com.aiosnova.possystem.payment.PaymentResponses.Checkout;
 import com.aiosnova.possystem.payment.PaymentResponses.HistoryPage;
@@ -53,14 +54,18 @@ public class PaymentController {
 
     @PostMapping
     public ResponseEntity<Receipt> settle(@PathVariable String ownerType, @PathVariable Long ownerId,
+                                          @RequestAttribute(name = "posActor", required = false) PosSessionService.Actor actor,
                                           @Valid @RequestBody PaymentRequest request) {
-        return noStore(payments.settle(catalog(ownerType, ownerId), request));
+        Long catalogId = catalog(ownerType, ownerId);
+        return noStore(payments.settle(catalogId, PaymentCashier.resolve(catalogId, actor), request));
     }
 
     @GetMapping("/by-request/{key}")
     public ResponseEntity<Receipt> byRequest(@PathVariable String ownerType, @PathVariable Long ownerId,
+                                             @RequestAttribute(name = "posActor", required = false) PosSessionService.Actor actor,
                                              @PathVariable UUID key) {
-        return noStore(payments.byRequest(catalog(ownerType, ownerId), key));
+        Long catalogId = catalog(ownerType, ownerId);
+        return noStore(payments.byRequest(catalogId, PaymentCashier.resolve(catalogId, actor), key));
     }
 
     @GetMapping("/{id}")

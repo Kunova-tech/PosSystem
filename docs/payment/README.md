@@ -4,7 +4,9 @@
 
 ## Payment API
 
-Use `/api/companies/{companyId}/payments` or `/api/groups/{groupId}/payments` in the database profile. Keep these endpoints private during development. Owner lookup scopes records to a catalog but staff authentication and role checks are pending. The cashier is currently Demo User. Card and QR tenders record externally confirmed amounts only.
+Use `/api/companies/{companyId}/payments` or `/api/groups/{groupId}/payments` in the database profile. Keep these endpoints private during development. These private management routes retain Demo User. Keep them inaccessible to untrusted clients. Role checks are pending. Card and QR tenders record externally confirmed amounts only.
+
+Standalone `/pos` uses `/api/pos-runtime/{companies|groups}/{ownerId}`. The authenticated account can read active payment methods, open checkout, settle and recover its own request key. Payment history and method administration stay private. The browser isolates recovery drafts by catalog and account. Its `X-POS-Expected-Cashier` header detects a session switch in another tab. Only the server session supplies cashier identity.
 
 | Method and relative path | Successful response (HTTP 200) |
 | --- | --- |
@@ -17,6 +19,8 @@ Use `/api/companies/{companyId}/payments` or `/api/groups/{groupId}/payments` in
 History accepts optional `keyword` (literal substring of receipt number, order number or paid item name, up to 255 characters), `dateFrom` and `dateTo` (inclusive YYYY-MM-DD in the configured order time zone), and `paymentMethodId`. Results sort by payment time and then ID, both descending. Page numbering starts at 1 and defaults to 10 receipts per page, with a maximum of 100.
 
 The optional history filter `kind=MIXED` matches receipts with at least two distinct payment methods. `kind=FREE` matches zero-amount receipts.
+
+Receipt contract: `totalAmount` equals the sum of saved unit prices and the sum of applied tender amounts. Only the final cash tender may include change. Before adding order-level discounts, fees or rounding, expose those adjustments in the API and update both server and client reconciliation rules.
 
 Receipts and history pages (including empty pages) return the current order `timeZone` configured by `ORDER_TIME_ZONE`. Use it for local date presets, grouping and display. `paidAt` remains a UTC instant. Changing the configured zone changes the display of older payments without renumbering receipts.
 
@@ -59,6 +63,12 @@ Use `/api/companies/{companyId}/payment-methods` or `/api/groups/{groupId}/payme
 | `DELETE /{id}` | Remove only an inactive method with no tender history. |
 
 Types are `CASH`, `CARD`, `QR` and `OTHER`. Names are unique after trimming and case normalization within the catalog. Invalid requests return 400, unavailable IDs return 404, and duplicates, stale membership or blocked changes return 409. MySQL missing-table errors return 503 on these routes. The offline demo remains independent of this API.
+
+Payment method conflicts return a `code` and `message`. The codes are `DUPLICATE_NAME`, `LAST_ACTIVE`, `STALE_ORDER`, `STILL_ACTIVE` and `IN_USE`. An unknown conflict requires refreshing the list. If a write times out or the response is lost, keep the draft and check the refreshed list before attempting another write.
+
+## History query checks
+
+The H2 test `historyHandlesTenThousandReceiptsWithIndexedFilters` checks counts, applied totals and page sizes for 10,000 synthetic receipts. V26 supplies `idx_payment_history`, `idx_unit_payment`, `idx_tender_method` and `uk_tender_position`. Before tuning MySQL, compare both aggregate and page queries with `EXPLAIN ANALYZE` on a representative test dataset. Check rows examined for a narrow date range, keyword, specific method, mixed payments and late pages. The substring search can still scan many candidate receipts.
 
 ## Try the checkout
 

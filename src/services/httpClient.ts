@@ -6,8 +6,11 @@ export class ApiError extends Error {
   readonly status: number | undefined
   readonly retryAfter: number | null
 
-  constructor(message: string, status?: number, retryAfter: number | null = null) {
+  readonly code?: string
+
+  constructor(message: string, status?: number, retryAfter: number | null = null, code?: string) {
     super(message)
+    this.code = code
     this.name = 'ApiError'
     this.status = status
     this.retryAfter = retryAfter
@@ -137,6 +140,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   if (!response.ok) {
     let message = 'Request failed.'
+    let code: string | undefined
     let retryAfter: number | null = null
 
     const retryAfterHeader = response.headers.get('Retry-After')?.trim()
@@ -157,7 +161,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     }
 
     try {
-      const errorBody = (await response.json()) as { message?: string }
+      const errorBody = (await response.json()) as { message?: string; code?: string }
+      if (typeof errorBody.code === 'string') code = errorBody.code
       if (errorBody.message) {
         message = errorBody.message
       }
@@ -165,7 +170,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       // ignore JSON parse errors
     }
 
-    throw new ApiError(message, response.status, retryAfter)
+    throw new ApiError(message, response.status, retryAfter, code)
   }
 
   if (response.status === 204) {

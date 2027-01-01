@@ -27,9 +27,10 @@ function fixture() {
     if (answer instanceof Error) throw answer
     return answer
   }
-  function load() {
+  function load(cashier) {
     const exports = {}
     const dependencies = { '@/services/httpClient': { apiRequest, ApiError },
+      '@/services/posRuntime': { runtimeCashierId: () => cashier },
       './posCatalogService': { posOwnerPath: owner => '/api/companies/' + owner.id } }
     vm.runInNewContext(source, { exports, require: path => dependencies[path], AbortSignal, crypto,
       localStorage: { getItem: key => storage.get(key), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) } })
@@ -42,6 +43,15 @@ function fixture() {
     tenders: intent.request.tenders.map(t => ({ ...t, methodType: t.expectedMethodType, methodName: t.expectedMethodName })) }
   return { ...api, intent, calls, answers, receipt, load, storage }
 }
+
+test('recovery drafts belong to the original POS account, separate from management', async () => {
+  const f = fixture()
+  f.answers.push(new ApiError(503))
+  await f.load('pos:7').submitPayment(catalog, f.intent, 'submit')
+  assert.equal(f.load('pos:7').pendingPayment(catalog).request.requestKey, f.intent.request.requestKey)
+  assert.equal(f.load('pos:8').pendingPayment(catalog), null)
+  assert.equal(f.pendingPayment(catalog), null)
+})
 
 test('only the chosen portion is submitted, mixed cash uses applied vs received, duplicate clicks send once', async () => {
   const f = fixture()

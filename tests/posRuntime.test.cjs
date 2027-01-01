@@ -9,7 +9,7 @@ function setup() {
  const window = { location: { href: 'http://localhost:5175/pos', origin: 'http://localhost:5175', pathname: '/pos' }, fetch: async (input, init) => { requests.push({ input, init }); return new Response(null, { status }) }, dispatchEvent: event => events.push(event.type) }
  const context = { exports: {}, window, document: { cookie: 'pos_csrf=csrf-value' }, Request, Response, Headers, URL, Event }
  vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/services/posRuntime.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context)
- context.exports.installPosRuntimeFetch()
+ context.exports.installPosRuntimeFetch(() => 'pos:7')
  return { window, requests, events, setStatus: next => { status = next } }
 }
 test('standalone API calls use the session boundary and include CSRF for mutations', async () => {
@@ -28,6 +28,11 @@ test('external requests do not receive POS credentials and login is not rewritte
  assert.equal(f.requests[0].init, undefined)
  await f.window.fetch('/api/pos-entry/login', { method: 'POST' })
  assert.equal(f.requests[1].input.url, 'http://localhost:5175/api/pos-entry/login')
+})
+test('checkout checks the account shown in the current tab', async () => {
+ const f = setup()
+ await f.window.fetch('/api/companies/10/payments', { method: 'POST' })
+ assert.equal(f.requests[0].init.headers.get('X-POS-Expected-Cashier'), 'pos:7')
 })
 test('revoked session responses notify the login screen', async () => {
  const f = setup(); f.setStatus(401)

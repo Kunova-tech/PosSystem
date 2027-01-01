@@ -1,4 +1,4 @@
-import { apiRequest } from '@/services/httpClient'
+import { apiRequest, ApiError } from '@/services/httpClient'
 import { posOwnerPath, type PosCatalogContext } from './posCatalogService'
 import type { SavedOrderUnit } from './orderService'
 
@@ -31,39 +31,57 @@ export type MethodChange =
   | { action: 'toggle' | 'delete'; id: number }
   | { action: 'order'; orderedIds: number[] }
 
-export async function changePaymentMethods(catalog: PosCatalogContext, rows: PaymentMethod[], change: MethodChange) {
+class InvalidMethodChange extends Error {}
+
+export function methodChangeError(error: unknown) {
+  if (error instanceof InvalidMethodChange) return 'pos.pmInvalid'
+  if (error instanceof ApiError) {
+    if (error.status === 400 || error.status === 422) return 'pos.pmInvalid'
+    if (error.status === 401 || error.status === 403) return 'pos.pmDenied'
+    if (error.status === 404) return 'pos.pmConflict'
+    if (error.status === 409) {
+      if (error.code === 'DUPLICATE_NAME') return 'pos.pmDuplicate'
+      if (error.code === 'IN_USE') return 'pos.pmReferenced'
+      if (error.code === 'LAST_ACTIVE') return 'pos.pmLast'
+      return 'pos.pmConflict'
+    }
+  }
+  return 'pos.pmUnconfirmed'
+}
+
+export async function changePaymentMethods(catalog: PosCatalogContext, rows: PaymentMethod[], change: MethodChange, signal?: AbortSignal) {
   validateMethods(catalog, rows)
   const path = posOwnerPath(catalog) + '/payment-methods'
   if (change.action === 'order') {
     const { orderedIds } = change
     const ids = new Set(orderedIds)
     if (!rows.length || orderedIds.length !== rows.length || ids.size !== rows.length || rows.some(row => !ids.has(row.id))) {
-      throw new Error('Invalid payment method order.')
+      throw new InvalidMethodChange('Invalid payment method order.')
     }
-    const result = await apiRequest<PaymentMethod[]>(path + '/order', { method: 'PUT', body: { orderedIds } })
+    const result = await apiRequest<PaymentMethod[]>(path + '/order', { method: 'PUT', body: { orderedIds }, signal })
     validateMethods(catalog, result)
     if (result.length !== rows.length || result.some((row, i) => row.id !== orderedIds[i])) throw new Error('Unexpected order.')
     return result
   }
   const current = rows.find(row => row.id === change.id)
-  if (change.id !== undefined && !current) throw new Error('Unknown payment method.')
+  if (change.id !== undefined && !current) throw new InvalidMethodChange('Unknown payment method.')
   let saved: PaymentMethod
   if (change.action === 'save') {
     const name = change.name.trim()
-    if (!name || name.length > 100) throw new Error('Invalid payment method name.')
+    if (!name || name.length > 100) throw new InvalidMethodChange('Invalid payment method name.')
     saved = await apiRequest<PaymentMethod>(current ? path + '/' + current.id : path, {
-      method: current ? 'PUT' : 'POST', body: { name, methodType: change.methodType },
+      method: current ? 'PUT' : 'POST', body: { name, methodType: change.methodType }, signal,
     })
   } else {
-    if (!current) throw new Error('Unknown payment method.')
+    if (!current) throw new InvalidMethodChange('Unknown payment method.')
     if (change.action === 'delete') {
-      if (current.active) throw new Error('Deactivate first.')
-      await apiRequest<void>(path + '/' + current.id, { method: 'DELETE' })
+      if (current.active) throw new InvalidMethodChange('Deactivate first.')
+      await apiRequest<void>(path + '/' + current.id, { method: 'DELETE', signal })
       return rows.filter(row => row.id !== current.id)
     }
-    if (current.active && rows.filter(row => row.active).length === 1) throw new Error('Last active method.')
+    if (current.active && rows.filter(row => row.active).length === 1) throw new InvalidMethodChange('Last active method.')
     saved = await apiRequest<PaymentMethod>(path + '/' + current.id + '/active', {
-      method: 'PUT', body: { active: !current.active },
+      method: 'PUT', body: { active: !current.active }, signal,
     })
   }
   validateMethods(catalog, [saved])

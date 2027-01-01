@@ -1,3 +1,5 @@
+import { StatusButton } from '@/components/ui/StatusButton'
+import { ApiError } from '@/services/httpClient'
 import { ColumnFilter } from '@/components/ui/ColumnFilter'
 import { PosDirectoryState } from '../components/PosDirectoryState'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -77,7 +79,9 @@ function TableDirectory({ catalog }: { catalog: PosCatalogContext }) {
       if (!mounted.current) return
       setRows(current => [...current.filter(row => row.id !== saved.id), saved].sort((a,b) => a.id-b.id))
       setOpen(false)
-    } catch { if (mounted.current) setFormError(t('pos.tableSaveFailed')) }
+    } catch (failure) {
+      if (mounted.current) setFormError(t(failure instanceof ApiError && failure.message === 'TABLE_NAME_IN_USE' ? 'pos.tableNameInUse' : 'pos.tableSaveFailed'))
+    }
     finally { if (mounted.current) setBusy(false) }
   }
   async function toggleStatus(row: DiningTable) {
@@ -92,8 +96,12 @@ function TableDirectory({ catalog }: { catalog: PosCatalogContext }) {
         status: row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
       }, row.id)
       if (mounted.current) setRows(current => current.map(item => item.id === saved.id ? saved : item))
-    } catch {
-      if (mounted.current) setStatusError(t('pos.tableSaveFailed'))
+    } catch (failure) {
+      if (mounted.current) {
+        const key = failure instanceof ApiError && failure.message === 'TABLE_HAS_UNPAID_ORDERS'
+          ? 'pos.tableHasUnpaidOrders' : 'pos.tableStatusUpdateFailed'
+        setStatusError(t(key, { name: row.name }))
+      }
     } finally {
       statusWriteBusy.current = false
       if (mounted.current) setUpdatingId(null)
@@ -109,7 +117,14 @@ function TableDirectory({ catalog }: { catalog: PosCatalogContext }) {
       if (!mounted.current) return
       setRows(current => current.filter(row => row.id !== deleting.id))
       setDeleting(null)
-    } catch { if (mounted.current) setFormError(t('pos.tableDeleteFailed')) }
+    } catch (failure) {
+      if (mounted.current) {
+        const code = failure instanceof ApiError ? failure.message : undefined
+        const key = code === 'TABLE_HAS_TRANSACTION_HISTORY' ? 'pos.tableHasTransactionHistory'
+          : code === 'TABLE_DELETE_REQUIRES_INACTIVE' ? 'pos.tableDeleteRequiresInactive' : 'pos.tableDeleteFailed'
+        setFormError(t(key, { name: deleting.name }))
+      }
+    }
     finally { if (mounted.current) setBusy(false) }
   }
   const visible = rows.filter(row => row.name.toLowerCase().includes(query.trim().toLowerCase()) && (statusFilter === 'all' || row.status === statusFilter))
@@ -123,10 +138,10 @@ function TableDirectory({ catalog }: { catalog: PosCatalogContext }) {
       {tableSize.saveFailed && <p role="alert">{t('pos.tableSizeSaveFailed')}</p>}
       {statusError && <div className="pos-categories__drag-error" role="alert">{statusError}</div>}
       <div ref={pages.tableRef} className="pos-categories__table-wrap"><table className="pos-categories__table pos-tables__table"><thead><tr><th>{t('pos.tableName')}</th><th>{t('pos.seats')}</th><th>{t('pos.tableShape')}</th><th scope="col"><span className="ui-column-heading">{t('pos.status')}<ColumnFilter id="pos-table-status-filter" label={t('pos.status')} value={statusFilter} onChange={setStatusFilter} options={[{ value: 'all', label: t('pos.allStatuses') }, { value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive') }]} /></span></th><th scope="col"><span className="sr-only">{t('pos.actions')}</span></th></tr></thead>
-        <tbody>{pages.rows.map(row => <tr key={row.id}><td><strong>{row.name}</strong></td><td>{row.seats}</td><td>{t(row.shape === 'ROUND' ? 'pos.roundTable' : 'pos.squareTable')}</td><td><button type="button" role="switch" aria-label={t('pos.nameActive', { name: row.name })} aria-checked={row.status === 'ACTIVE'} aria-busy={updatingId === row.id} disabled={updatingId !== null || busy} className={`pos-categories__status pos-categories__status--${row.status === 'ACTIVE' ? 'active' : 'inactive'}`} onClick={() => void toggleStatus(row)}>
+        <tbody>{pages.rows.map(row => <tr key={row.id}><td><strong>{row.name}</strong></td><td>{row.seats}</td><td>{t(row.shape === 'ROUND' ? 'pos.roundTable' : 'pos.squareTable')}</td><td><StatusButton active={row.status === 'ACTIVE'} role="switch" aria-label={t('pos.nameActive', { name: row.name })} aria-checked={row.status === 'ACTIVE'} aria-busy={updatingId === row.id} disabled={updatingId !== null || busy} onClick={() => void toggleStatus(row)}>
               {updatingId === row.id && <span className="pos-categories__status-progress" aria-hidden="true" />}
               {t(row.status === 'ACTIVE' ? 'pos.active' : 'pos.inactive')}
-            </button></td><td><div className="pos-categories__actions">
+            </StatusButton></td><td><div className="pos-categories__actions">
               {row.status === 'INACTIVE' ? <button type="button" className="pos-categories__action--danger" disabled={busy || updatingId !== null} aria-label={t('pos.deleteTable')} title={t('pos.deleteTable')} onClick={() => { setFormError(''); setDeleting(row) }}><IconTrash /></button> : <>
                 <button type="button" disabled={busy || updatingId !== null} aria-label={t('pos.viewTable')} title={t('pos.viewTable')} onClick={() => setViewing(row)}><IconEye /></button>
                 <button type="button" disabled={busy || updatingId !== null} aria-label={t('pos.editTable')} title={t('pos.editTable')} onClick={() => edit(row)}><IconPencil /></button>

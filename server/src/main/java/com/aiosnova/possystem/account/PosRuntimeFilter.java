@@ -37,6 +37,9 @@ public class PosRuntimeFilter extends OncePerRequestFilter {
                 catalogId = ("companies".equals(parts[2]) ? catalogs.findForCompany(ownerId) : catalogs.findForGroup(ownerId)).id();
                 if (parts.length < 5) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
                 String resource = parts[4];
+                if (resource.equals("items") && parts.length >= 7 && parts[6].equals("companies")) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+                }
                 String expected = request.getHeader("X-POS-Expected-Cashier");
                 if ("payments".equals(resource) && expected != null && !expected.equals("pos:" + actor.accountId())) {
                     throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);

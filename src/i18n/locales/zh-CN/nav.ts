@@ -1,13 +1,13 @@
 export const nav: Record<string, string> = {
   'nav.customer-revenue.accounts': '账号',
   'nav.customer-revenue.accounts.account': '账号',
+  'nav.customer-revenue.pos.settings': '设置',
+  'nav.customer-revenue.pos.settings.company-profile': '公司资料',
   'nav.customer-revenue.product-management': '商品管理',
   'nav.customer-revenue.order-management': '订单管理',
-  "nav.customer-revenue.management": "管理",
-  "nav.customer-revenue.management.tables": "桌台",
-  "nav.customer-revenue.management.pos-layout": "POS 布局",
-  "nav.customer-revenue.floor-management": "管理",
-  "nav.customer-revenue.floor-management.tables": "桌台",
+  "nav.customer-revenue.layout-management": "布局管理",
+  "nav.customer-revenue.layout-management.tables": "桌台",
+  "nav.customer-revenue.layout-management.pos-layout": "POS 布局",
   // ── Dashboard / 仪表盘 ─────────────────────────────────────────
   'nav.overview': '仪表盘',
   'nav.overview.dashboard': '仪表盘',

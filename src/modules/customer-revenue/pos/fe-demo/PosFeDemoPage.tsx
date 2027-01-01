@@ -18,7 +18,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProper
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { fetchItems, isOpenItemPricingConflict, itemImagePath, type ItemResponse } from '../services/itemService'
 import { fetchTables, type DiningTable } from '../services/tableService'
-import { fetchCategories } from '../services/categoryService'
+import { fetchItemCategories } from '../services/categoryService'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
 import { SavedOrdersDialog } from '../components/SavedOrdersDialog'
 import { CheckoutDialog } from '../components/CheckoutDialog'
@@ -27,7 +27,7 @@ import { pendingPayment, type PaymentIntent } from '../services/paymentSubmissio
 import { TableTransferDialog } from '../components/TableTransferDialog'
 import { ItemCustomizationDialog } from '../components/ItemCustomizationDialog'
 import { CategoryBrowser } from '../components/CategoryBrowser'
-import { categoryNavigation, matchesCategory, type MenuCategory } from '../services/categoryNavigation'
+import { categoriesWithItems, categoryNavigation, matchesCategory, type MenuCategory } from '../services/categoryNavigation'
 import { tableSeats } from '../services/tableSeats'
 import { usePosLayout } from '../services/posLayout'
 import { useTablePositions } from '../hooks/useTablePositions'
@@ -146,6 +146,9 @@ function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogCo
   const layout = usePosLayout(catalog)
   const [page, setPage] = useState(0)
   const [tables, setTables] = useState<DiningTable[]>([])
+  const [tablesLoading, setTablesLoading] = useState(true)
+  const [tablesError, setTablesError] = useState(false)
+  const [reload, setReload] = useState(0)
   const [editingPositions, setEditingPositions] = useState(false)
   const [tableRevision, setTableRevision] = useState(0)
   useTableLiveUpdates(catalog, () => setTableRevision(value => value + 1))
@@ -153,10 +156,20 @@ function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogCo
     const controller = new AbortController()
     let retry: ReturnType<typeof setTimeout> | undefined
     fetchTables(catalog, controller.signal).then(rows => {
-      if (!controller.signal.aborted) setTables(rows.filter(row => row.status === 'ACTIVE'))
-    }).catch(() => { if (!controller.signal.aborted) retry = setTimeout(() => setTableRevision(value => value + 1), 5000) })
+      if (controller.signal.aborted) return
+      const activeTables = rows.filter(row => row.status === 'ACTIVE')
+      setTables(activeTables)
+      setTable(current => activeTables.some(row => String(row.id) === current) ? current : '')
+      setTablesError(false)
+    }).catch(() => {
+      if (controller.signal.aborted) return
+      setTablesError(true)
+      retry = setTimeout(() => setTableRevision(value => value + 1), 5000)
+    }).finally(() => {
+      if (!controller.signal.aborted) setTablesLoading(false)
+    })
     return () => { controller.abort(); clearTimeout(retry) }
-  }, [catalog, tableRevision])
+  }, [catalog, tableRevision, reload])
   const tableBackground = useTableBackground(catalog)
   const tableSize = useTableSize(catalog)
   const floor = useTablePositions(catalog, tables.length, tableBackground.aspect, 164 * tableSize.percent / 100, !!tableBackground.image, editingPositions)
@@ -182,26 +195,24 @@ function CatalogOrdering({ catalog, back, activeOwner }: { catalog: PosCatalogCo
   const [categories, setCategories] = useState<MenuCategory[]>([])
   const [menuLoading, setLoading] = useState(true)
   const [menuError, setError] = useState(false)
-  const [reload, setReload] = useState(0)
   const { orders: savedOrders, setOrders: setSavedOrders, refreshAfterPayment, loading: ordersLoading, error: ordersError } = useLiveOrders(catalog, reload)
-  const loading = menuLoading || ordersLoading
-  const error = menuError || ordersError
+  const loading = menuLoading || ordersLoading || tablesLoading
+  const error = menuError || ordersError || tablesError
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
     setError(false)
-    void Promise.all([fetchItems(catalog, controller.signal), fetchCategories(catalog, controller.signal), fetchTables(catalog, controller.signal)])
-      .then(([items, groups, tableRows]) => {
+    void Promise.all([fetchItems(catalog, controller.signal), fetchItemCategories(catalog, controller.signal)])
+      .then(([items, groups]) => {
         if (controller.signal.aborted) return
         setItemData(items)
-        const activeTables = tableRows.filter(row => row.status === 'ACTIVE')
-        setTables(activeTables)
-        setTable(current => activeTables.some(row => String(row.id) === current) ? current : '')
         const activeGroups = groups.filter(group => group.status === 'ACTIVE').sort((a, b) => a.displayOrder - b.displayOrder)
-        const groupIds = new Set(activeGroups.map(group => Number(group.id)))
-        setCategories(activeGroups.map(group => ({ id: String(group.id), name: group.name, parentId: group.parentId === null ? null : String(group.parentId) })))
-        setCategory(current => activeGroups.some(group => String(group.id) === current) ? current : '')
-        setMenu(items.filter(item => item.status === 'ACTIVE' && (item.categoryId === null || groupIds.has(item.categoryId))).map(item => ({
+        const groupsById = new Map(activeGroups.map(group => [group.id, group]))
+        const availableItems = items.filter(item => item.status === 'ACTIVE' && (item.categoryId === null || groupsById.has(item.categoryId)))
+        const visibleGroups = categoriesWithItems(activeGroups, availableItems.map(item => item.categoryId))
+        setCategories(visibleGroups.map(group => ({ id: String(group.id), name: group.name, parentId: group.parentId === null ? null : String(group.parentId) })))
+        setCategory(current => visibleGroups.some(group => String(group.id) === current) ? current : '')
+        setMenu(availableItems.map(item => ({
           source: item, id: String(item.id), name: item.name, category: item.categoryId === null ? '' : String(item.categoryId),
           price: Math.round(item.prices.find(price => price.isDefault)!.sellingPrice * 100),
           description: item.shortDescription || item.description,

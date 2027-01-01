@@ -1,7 +1,8 @@
+import { MenuBooks } from '../components/MenuBooks'
+import { StatusButton } from '@/components/ui/StatusButton'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/Button'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { IconButton } from '@/components/ui/IconButton'
 import { SelectField } from '@/components/ui/SelectField'
 import { TablePanel } from '@/components/ui/TablePanel'
@@ -11,24 +12,28 @@ import { TableToolbar } from '@/components/ui/TableToolbar'
 import { ColumnFilter } from '@/components/ui/ColumnFilter'
 import { TextField } from '@/components/ui/TextField'
 import { SearchField } from '@/components/ui/SearchField'
-import { IconCopy, IconPlus, IconPencil, IconTrash, IconX, IconEye } from '@/components/icons/Icons'
+import { IconCopy, IconPlus, IconPencil, IconTrash, IconX, IconEye, IconSliders } from '@/components/icons/Icons'
+import { CentralCatalogGate } from '../components/CentralCatalogGate'
+import { ItemCompanyDialog } from '../components/ItemCompanyDialog'
 import { PosDetailsDialog } from '../components/PosDetailsDialog'
 import { AssignmentDetails, ItemClassAssignments, productLabels } from '../components/ItemClassAssignments'
 import { fetchItemClasses, type ItemClass } from '../services/itemClassService'
 import { usePosCatalog } from '../hooks/usePosCatalog'
 import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
+import { useCompanyStore } from '@/stores/companyStore'
 import { ApiError } from '@/services/httpClient'
 import { useCodeGeneration } from '../hooks/useCodeGeneration'
 import { generateItemCode, itemCodeExample } from '../services/codeGenerationService'
-import { fetchCategories, type CategoryResponse } from '../services/categoryService'
-import { isOpenItemPricingConflict, itemImagePath, saveItemImage, removeItemImage, createItem, deleteItem, fetchItem, fetchItems, updateItem, type ItemResponse } from '../services/itemService'
+import { fetchCategoriesWithItemReferences, type CategoryResponse } from '../services/categoryService'
+import { catalogImageMaxBytes } from '../services/catalogImageLimits'
+import { isOpenItemPricingConflict, itemImagePath, saveItemImage, removeItemImage, createItem, deleteItem, fetchItem, fetchItems, updateItem, updateItemDetails, updateCompanyItemStatus, type ItemResponse } from '../services/itemService'
 import { buildItemRequest, ItemFormError, itemToDraft, itemUpdateBody, newItemDraft, normalizeItemQuantity, type ItemDraft, type PriceDraft } from '../services/itemForm'
 import './ItemsPage.css'
 import './PosDirectory.css'
 
 function ItemPhoto({ src, large = false }: { src?: string; large?: boolean }) {
   const [failed, setFailed] = useState<string>()
-  return <span className={large ? 'pos-items__preview' : 'pos-items__photo'} aria-hidden="true">
+  return <span className={large ? 'pos-photo-upload__preview' : 'pos-items__photo'} aria-hidden="true">
     {src && failed !== src ? <img loading="lazy" src={src} alt="" onError={() => setFailed(src)} /> : '🍴'}
   </span>
 }
@@ -42,9 +47,8 @@ export function ItemsPage() {
   if (error) {
     return <main className="pos-items"><div className="pos-items__empty"><p role="alert">{t('pos.couldNotLoadPosCatalog')}</p><Button onClick={retry}>{t('pos.retry')}</Button></div></main>
   }
-  if (!catalog) {
-    return <main className="pos-items"><div className="pos-items__empty"><strong>{t('pos.selectCompanyOrGroup')}</strong><p>{t('pos.chooseOwnerForItems')}</p></div></main>
-  }
+  if (!catalog) return <CentralCatalogGate>{central => <CatalogItemsPage catalog={central} />}</CentralCatalogGate>
+
   // Reset forms, prices and pending requests when the selected catalog changes.
   return <CatalogItemsPage key={`${posOwnerKey(catalog)}:${catalog.catalogId}`} catalog={catalog} />
 }
@@ -52,8 +56,11 @@ export function ItemsPage() {
 function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
   const { t } = useTranslation()
   const codeGeneration = useCodeGeneration()
+  const central = catalog.type === 'central'
+  const openLibrary = useCompanyStore(state => state.setSelectedGroup)
   const developerMode = import.meta.env.VITE_ENABLE_ITEM_CLONING === 'true'
   const [items, setItems] = useState<ItemResponse[]>([])
+  const [menuItems, setMenuItems] = useState<Set<number> | null>(null)
   const [categories, setCategories] = useState<CategoryResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -65,28 +72,35 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
   const [statusFilter, setStatusFilter] = useState('all')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [viewingItem, setViewingItem] = useState<ItemResponse | null>(null)
+  const [companyItem, setCompanyItem] = useState<ItemResponse | null>(null)
   const [editingItem, setEditingItem] = useState<ItemResponse | null>(null)
   const [draft, setDraft] = useState<ItemDraft>(() => newItemDraft(t('pos.regularPriceName')))
   const [classLookup, setClassLookup] = useState<Map<number, ItemClass> | null>(null)
   const [classFailed, setClassFailed] = useState(false)
   const [classRetry, setClassRetry] = useState(0)
   const [openingMode, setOpeningMode] = useState<'view' | 'edit' | 'clone' | null>(null)
+  const classItem = editingItem ?? viewingItem
+  const classCatalog = useMemo(() => central && classItem
+    ? { ...catalog, classItemId: classItem.id, classCatalogId: classItem.assignmentCatalogId ?? catalog.catalogId }
+    : catalog, [catalog, central, classItem])
   const needsClasses = openingMode === 'edit' || openingMode === 'clone' || dialogOpen || !!viewingItem?.classAssignments.length
   useEffect(() => {
     setClassLookup(null)
     setClassFailed(false)
     if (!needsClasses) return
     const controller = new AbortController()
-    fetchItemClasses(catalog, controller.signal)
+    fetchItemClasses(classCatalog, controller.signal)
       .then(rows => { if (!controller.signal.aborted) setClassLookup(new Map(rows.map(row => [row.id, row]))) })
       .catch(() => { if (!controller.signal.aborted) setClassFailed(true) })
     return () => controller.abort()
-  }, [catalog, needsClasses, classRetry])
+  }, [classCatalog, needsClasses, classRetry])
   const lookup = {
     classes: classLookup ?? new Map<number, ItemClass>(), loading: !classLookup && !classFailed,
     failed: classFailed, retry: () => setClassRetry(value => value + 1),
   }
-  const waitingForClasses = !classLookup && (!!draft.classAssignments.length || !!editingItem?.classAssignments.length)
+  const editingSharedItem = !!editingItem?.ownerCatalogId && editingItem.ownerCatalogId !== catalog.catalogId
+  const editingCompanyDetails = catalog.type === 'company' && !!editingItem
+  const waitingForClasses = !editingSharedItem && !classLookup && (!!draft.classAssignments.length || !!editingItem?.classAssignments.length)
   const [formError, setFormError] = useState('')
   useEffect(() => {
     if (formError) dialogRef.current?.querySelector('.pos-items__error')?.scrollIntoView({ block: 'nearest' })
@@ -100,7 +114,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
   const [preview, setPreview] = useState<string>()
   const [photoUploadFailed, setPhotoUploadFailed] = useState(false)
   const [photoVersions, setPhotoVersions] = useState<Record<number, number>>({})
-  const invalidPhoto = photo && (!['image/jpeg', 'image/png'].includes(photo.type) || !photo.size || photo.size > 50_000_000)
+  const invalidPhoto = photo && (!['image/jpeg', 'image/png'].includes(photo.type) || !photo.size || photo.size > catalogImageMaxBytes)
   useEffect(() => {
     if (!dialogOpen) {
       setPhoto(null)
@@ -141,15 +155,14 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     setLoading(true)
     setLoadError('')
     setCategoryError('')
-    void Promise.allSettled([fetchItems(catalog, controller.signal), fetchCategories(catalog, controller.signal)]).then(([itemResult, categoryResult]) => {
+    void Promise.allSettled([fetchItems(catalog, controller.signal), fetchCategoriesWithItemReferences(catalog, controller.signal)]).then(([itemResult, categoryResult]) => {
       if (controller.signal.aborted) return
       if (itemResult.status === 'fulfilled') {
         setItems(itemResult.value)
         setActionError('')
         setRequiresRefresh(false)
       } else setLoadError('pos.couldNotLoadItemsCheckTheBackendConnectionAndTryAgain')
-      if (categoryResult.status === 'fulfilled' && Array.isArray(categoryResult.value)
-        && categoryResult.value.every(category => category.catalogId === catalog.catalogId && Number.isSafeInteger(category.id) && category.id > 0)) {
+      if (categoryResult.status === 'fulfilled') {
         setCategories(categoryResult.value)
       } else {
         setCategories([])
@@ -192,7 +205,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
 
   const categoryById = useMemo(() => new Map(categories.map(category => [category.id, category])), [categories])
   const codeExample = itemCodeExample(categoryById.get(Number(draft.categoryId))?.itemPrefix)
-  const categoryOptions = useMemo(() => [{ value: '', label: t('pos.none') }, ...[...categories].sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id).map(category => {
+  const categoryOptions = useMemo(() => [{ value: '', label: t('pos.none') }, ...categories.filter(row => central || row.catalogId === catalog.catalogId).sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id).map(category => {
     const path = [category.name], visited = new Set([category.id])
     let parent = category.parentId === null ? undefined : categoryById.get(category.parentId)
     while (parent && !visited.has(parent.id)) {
@@ -201,11 +214,12 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       parent = parent.parentId === null ? undefined : categoryById.get(parent.parentId)
     }
     return { value: String(category.id), label: `${path.join(' / ')} · ${category.code}${category.status === 'INACTIVE' ? ' (' + t('pos.inactive') + ')' : ''}`, disabled: category.status !== 'ACTIVE' }
-  })], [categories, categoryById, t])
+  })], [categories, categoryById, catalog.catalogId, central, t])
   const filteredItems = useMemo(() => [...items].sort((a, b) => a.code.localeCompare(b.code) || a.id - b.id).filter(item => {
+    if (central && menuItems && !menuItems.has(item.id)) return false
     const text = `${item.code} ${item.name} ${item.description} ${item.barcode ?? ''} ${categoryById.get(item.categoryId ?? -1)?.name ?? ''}`.toLowerCase()
     return text.includes(query.trim().toLowerCase()) && (statusFilter === 'all' || item.status === statusFilter)
-  }), [items, query, statusFilter, categoryById])
+  }), [items, query, statusFilter, categoryById, central, menuItems])
   const itemPages = useTablePagination(filteredItems, loading, `${query}\u0000${statusFilter}`)
   const busy = saving || deleting || openingId !== null || statusUpdatingId !== null || codeGeneration.generating || Boolean(viewingItem)
   const cannotEdit = busy || requiresRefresh || Boolean(categoryError) || Boolean(deleteTarget)
@@ -215,9 +229,9 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       if (!draft[field].trim()) errors[field] = t('pos.fieldIsRequired', { field: label })
     }
     const normalizedCode = draft.code.trim().toLowerCase()
-    if (normalizedCode && (conflictingCode === normalizedCode || items.some(item => item.id !== editingItem?.id && item.code.trim().toLowerCase() === normalizedCode))) errors.code = t('pos.itemCodeIsAlreadyInUse')
+    if (normalizedCode && normalizedCode !== editingItem?.code.trim().toLowerCase() && (conflictingCode === normalizedCode || items.some(item => item.id !== editingItem?.id && item.code.trim().toLowerCase() === normalizedCode))) errors.code = t('pos.itemCodeIsAlreadyInUse')
     const normalizedName = draft.name.trim().toLowerCase()
-    if (normalizedName && (conflictingName === normalizedName || items.some(item => item.id !== editingItem?.id && item.name.trim().toLowerCase() === normalizedName))) errors.name = t('pos.itemNameIsAlreadyInUse')
+    if (normalizedName && normalizedName !== editingItem?.name.trim().toLowerCase() && (conflictingName === normalizedName || items.some(item => item.id !== editingItem?.id && item.name.trim().toLowerCase() === normalizedName))) errors.name = t('pos.itemNameIsAlreadyInUse')
     if (normalizeItemQuantity(draft.itemQuantity) === null) errors.itemQuantity = t('pos.itemQuantityInvalid')
     if (draft.categoryId) {
       const category = categoryById.get(Number(draft.categoryId))
@@ -412,7 +426,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     }
     let body
     try {
-      body = buildItemRequest(draft, lookup.classes)
+      body = buildItemRequest(draft, editingSharedItem ? undefined : lookup.classes)
       if (body.categoryId !== null && !categoryById.has(body.categoryId)) throw new Error('pos.selectACategoryFromThisCompany')
       const existingIds = new Set(editingItem?.prices.map(price => price.id) ?? [])
       if (body.prices.some(price => price.id !== null && !existingIds.has(price.id))) throw new Error('pos.couldNotVerifyThisPriceListReopenTheItem')
@@ -426,8 +440,9 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     setFormError('')
     try {
       const { status: _status, expectedItemQuantity: _expectedItemQuantity, ...createBody } = body
-      const saved = editingItem
-        ? await updateItem(catalog, String(editingItem.id), itemUpdateBody(body, editingItem), controller.signal)
+      const update = editingItem && itemUpdateBody(body, editingItem)
+      const saved = editingItem && update
+        ? await (catalog.type === 'company' ? updateItemDetails : updateItem)(catalog, String(editingItem.id), update, controller.signal)
         : await createItem(catalog, createBody, controller.signal)
       if (controller.signal.aborted) return
       setValidationAttempted(false)
@@ -462,11 +477,9 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       } else if (error instanceof ApiError && error.status === 409) {
         try {
           const [latest, latestCategories] = await Promise.all([
-            fetchItems(catalog, controller.signal), fetchCategories(catalog, controller.signal),
+            fetchItems(catalog, controller.signal), fetchCategoriesWithItemReferences(catalog, controller.signal),
           ])
           if (controller.signal.aborted) return
-          if (!Array.isArray(latestCategories) || latestCategories.some(category => category.catalogId !== catalog.catalogId
-            || !Number.isSafeInteger(category.id) || category.id <= 0)) throw new Error('Invalid category response')
           setCategories(latestCategories)
           const selectedCategory = latestCategories.find(category => category.id === body.categoryId)
           if (latest.some(item => item.id !== editingItem?.id && item.code.trim().toLowerCase() === draft.code.trim().toLowerCase())) {
@@ -506,10 +519,11 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     try {
       const latest = await fetchItem(catalog, String(itemId), controller.signal)
       if (controller.signal.aborted) return
-      const { productMode: _mode, classAssignments: _assignments, ...body } = buildItemRequest(itemToDraft(latest))
-      body.status = latest.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
+      const status = latest.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
       attemptedSave = true
-      const saved = await updateItem(catalog, String(itemId), body, controller.signal)
+      const saved = catalog.type === 'company'
+        ? await updateCompanyItemStatus(catalog, String(itemId), status, controller.signal)
+        : await updateItem(catalog, String(itemId), { ...itemUpdateBody(buildItemRequest(itemToDraft(latest)), latest), status }, controller.signal)
       if (controller.signal.aborted) return
       setItems(current => current.map(item => item.id === saved.id ? saved : item))
       setMessage('pos.itemStatusUpdated')
@@ -524,8 +538,9 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
     }
   }
 
-  function openDelete(item: ItemResponse) {
+  function openDelete(item: ItemResponse, trigger: HTMLElement) {
     if (writeBusy.current || busy || dialogOpen || deleteTarget || requiresRefresh || item.status !== 'INACTIVE') return
+    dialogTrigger.current = trigger
     setDeleteError('')
     setDeleteTarget(item)
   }
@@ -583,11 +598,17 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
   if (loadError) return <main className="pos-items"><div className="pos-items__empty"><p role="alert">{t(loadError)}</p><Button onClick={() => setReload(value => value + 1)}>{t('pos.retry')}</Button></div></main>
 
   return <main className="pos-items">
+    {/* {central && <h2 className="pos-items__library-heading">{t('pos.centralItemLibrary')}</h2>} */}
     <TablePanel className="pos-items__panel" inert={Boolean(viewingItem)}>
       <TableToolbar
         search={<SearchField value={query} onChange={event => setQuery(event.target.value)} placeholder={t('pos.searchCodeNameDescriptionOrBarcode')} aria-label={t('pos.searchItems')} />}
 
-        actions={<><Button ref={addButton} disabled={cannotEdit} onClick={openCreate}><IconPlus /> {t('pos.addItem')}</Button></>}
+        actions={central
+          ? <>
+              <MenuBooks items={items} onFilter={setMenuItems} />
+              <Button ref={addButton} disabled={cannotEdit} onClick={openCreate}><IconPlus /> {t('pos.addItem')}</Button>
+            </>
+          : <Button variant="secondary" onClick={() => openLibrary(null)}>{t('pos.centralItemLibrary')}</Button>}
       />
       {categoryError || actionError || (formNeedsReload && !dialogOpen && !deleteTarget) ? <div className="pos-items__page-error pos-list-recovery" role="alert"><span>{t(actionError || categoryError || formError || 'pos.reloadListBeforeContinuing')}</span><Button variant="secondary" disabled={busy || dialogOpen || Boolean(deleteTarget)} onClick={reloadList}>{t('pos.reloadList')}</Button></div> : null}
       <p className="sr-only" role="status">{t(message)}</p>
@@ -597,18 +618,24 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
           const defaultPrice = item.prices.find(price => price.isDefault)!
           const category = item.categoryId === null ? undefined : categoryById.get(item.categoryId)
           return <tr key={item.id}>
-            <td><div className="pos-items__item"><ItemPhoto src={photoUrl(item)} /><span><strong>{item.name}</strong><small>{item.description || item.shortDescription || item.longDescription || '—'}</small></span></div></td>
+            <td><div className="pos-items__item"><ItemPhoto src={photoUrl(item)} />
+              <span><strong>{item.name}</strong><small>{item.description || item.shortDescription || item.longDescription || '—'}</small>
+                {/* {item.ownerCatalogId && item.ownerCatalogId !== catalog.catalogId && 
+                  <small>{t('pos.itemSourceCompany', { name: item.ownerName ?? t('pos.centralItemLibrary') })}</small>
+                } */}
+              </span></div></td>
             <td><span className="pos-items__identifier"><strong>{item.code}</strong><small>{item.barcode || '—'}</small></span></td>
-            <td><span className="pos-items__category">{category ? category.name : item.categoryId === null ? '—' : t('pos.unavailableCategory')}{category?.status === 'INACTIVE' ? <span className="pos-items__category-note"> · {t('pos.inactive')}</span> : null}</span></td>
+            <td><span className="pos-items__category">{category ? category.name : item.categoryId === null ? '—' : t(categoryError ? 'pos.itemCategoryLoadFailed' : 'pos.unavailableCategory')}{category?.status === 'INACTIVE' ? <span className="pos-items__category-note"> · {t('pos.inactive')}</span> : null}</span></td>
             <td>{item.itemQuantity.toLocaleString(undefined, { maximumFractionDigits: 3 })}</td><td><span className="pos-items__code">{item.uomCode}</span></td>
             <td><span className="pos-items__price"><strong>{defaultPrice.sellingPrice.toFixed(2)}</strong><small>{defaultPrice.priceName}{item.prices.length > 1 ? ' · ' + t('pos.countPrices', { count: item.prices.length }) : ''}</small></span></td>
-            <td><button type="button" role="switch" aria-label={t('pos.nameActive', { name: item.name })} aria-checked={item.status === 'ACTIVE'} aria-busy={statusUpdatingId === item.id} disabled={busy || requiresRefresh || dialogOpen || Boolean(deleteTarget)} className={`pos-items__status${item.status === 'ACTIVE' ? ' is-available' : ' is-unavailable'}`} onClick={() => void toggleStatus(item.id)}>{statusUpdatingId === item.id ? <span className="pos-items__spinner" aria-hidden="true" /> : null}{item.status === 'ACTIVE' ? t('pos.active') : t('pos.inactive')}</button></td>
-            <td><div className="pos-items__actions">{developerMode && <button type="button" aria-label={t('pos.cloneItemName', { name: item.name })} title={t('pos.cloneItem')} disabled={cannotEdit} aria-busy={openingId === item.id && openingMode === 'clone'} onClick={event => void openItemDetails(item.id, event.currentTarget, 'clone')}>{openingId === item.id && openingMode === 'clone' ? <span className="pos-items__spinner" aria-hidden="true" /> : <IconCopy />}</button>}<button type="button" aria-label={t('pos.viewName', { name: item.name })} title={t('pos.viewItem')} aria-busy={openingId === item.id && openingMode === 'view'} disabled={busy || dialogOpen || Boolean(deleteTarget)} onClick={event => void openItemDetails(item.id, event.currentTarget, 'view')}>{openingId === item.id && openingMode === 'view' ? <span className="pos-items__spinner" aria-hidden="true" /> : <IconEye />}</button>{item.status === 'INACTIVE'
-              ? <button type="button" className="pos-items__action--danger" aria-label={t('pos.deleteName', { name: item.name })} disabled={busy || requiresRefresh || dialogOpen || Boolean(deleteTarget)} onClick={() => openDelete(item)}><IconTrash /></button>
-              : <button type="button" aria-label={t('pos.editName', { name: item.name })} aria-busy={openingId === item.id && openingMode === 'edit'} disabled={cannotEdit} onClick={event => void openItemDetails(item.id, event.currentTarget, 'edit')}>{openingId === item.id && openingMode === 'edit' ? <span className="pos-items__spinner" aria-hidden="true" /> : <IconPencil />}</button>}</div></td>
+            <td><StatusButton active={item.status === 'ACTIVE'} role="switch" aria-label={t('pos.nameActive', { name: item.name })} aria-checked={item.status === 'ACTIVE'} aria-busy={statusUpdatingId === item.id} disabled={catalog.type === 'group' || busy || requiresRefresh || dialogOpen || Boolean(deleteTarget)} onClick={() => void toggleStatus(item.id)}>{statusUpdatingId === item.id ? <span className="pos-items__spinner" aria-hidden="true" /> : null}{item.status === 'ACTIVE' ? t('pos.active') : t('pos.inactive')}</StatusButton></td>
+            <td><div className="pos-items__actions">{central && developerMode && (!item.ownerCatalogId || item.ownerCatalogId === catalog.catalogId || !item.classAssignments.length) && <button type="button" aria-label={t('pos.cloneItemName', { name: item.name })} title={t('pos.cloneItem')} disabled={cannotEdit} aria-busy={openingId === item.id && openingMode === 'clone'} onClick={event => void openItemDetails(item.id, event.currentTarget, 'clone')}>{openingId === item.id && openingMode === 'clone' ? <span className="pos-items__spinner" aria-hidden="true" /> : <IconCopy />}</button>}<button type="button" aria-label={t('pos.viewName', { name: item.name })} title={t('pos.viewItem')} aria-busy={openingId === item.id && openingMode === 'view'} disabled={busy || dialogOpen || Boolean(deleteTarget)} onClick={event => void openItemDetails(item.id, event.currentTarget, 'view')}>{openingId === item.id && openingMode === 'view' ? <span className="pos-items__spinner" aria-hidden="true" /> : <IconEye />}</button>{central && (!item.ownerCatalogId || item.ownerCatalogId === catalog.catalogId) && <button type="button" aria-label={t('pos.editItemDetails')} title={t('pos.editItemDetails')} aria-busy={openingId === item.id && openingMode === 'edit'} disabled={cannotEdit} onClick={event => void openItemDetails(item.id, event.currentTarget, 'edit')}>{openingId === item.id && openingMode === 'edit' ? <span className="pos-items__spinner" aria-hidden="true" /> : <IconPencil />}</button>}{(catalog.type === 'company' || central) && <button type="button"
+                aria-label={t(central ? 'pos.manageItemListings' : 'pos.editItemCompaniesAndPrices')} title={t(central ? 'pos.manageItemListings' : 'pos.editItemCompaniesAndPrices')}
+                disabled={cannotEdit || dialogOpen} onClick={() => setCompanyItem(item)}><IconSliders /></button>}{central && item.status === 'INACTIVE' && (!item.ownerCatalogId || item.ownerCatalogId === catalog.catalogId) &&
+              <button type="button" className="pos-items__action--danger" aria-label={t('pos.deleteName', { name: item.name })} disabled={busy || requiresRefresh || dialogOpen || Boolean(deleteTarget)} onClick={event => openDelete(item, event.currentTarget)}><IconTrash /></button>}</div></td>
           </tr>
         })}</tbody>
-      </table>{filteredItems.length === 0 ? <div className="pos-items__empty"><strong>{items.length ? t('pos.noItemsFound') : t('pos.noItemsYet')}</strong><p>{items.length ? t('pos.tryAnotherSearchOrStatus') : t('pos.addTheFirstItemForThisCompany')}</p></div> : null}</div>
+      </table>{filteredItems.length === 0 ? <div className="pos-items__empty"><strong>{items.length ? t('pos.noItemsFound') : t('pos.noItemsYet')}</strong><p>{items.length ? t('pos.tryAnotherSearchOrStatus') : central ? '' : t('pos.noItemsListedForCompany')}</p></div> : null}</div>
       <div className="pos-pagination" inert={busy || dialogOpen || Boolean(deleteTarget)}><TablePagination id="pos-item-page-size" {...itemPages.pagination} pagesLabel={t('pos.itemPages')} menuPortal /></div>
     </TablePanel>
 
@@ -625,6 +652,7 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
         </div>
       </section>
     } title={t('pos.viewItem')} onClose={() => setViewingItem(null)} returnFocusTo={dialogTrigger.current} fields={[
+      { label: t('pos.itemSource'), value: viewingItem.ownerName ?? t('pos.centralItemLibrary') },
       { label: t('pos.category'), value: viewingItem.categoryId === null ? t('pos.none') : categoryById.get(viewingItem.categoryId)?.name ?? t('pos.unavailableCategory') },
       { label: t('pos.itemQuantity'), value: viewingItem.itemQuantity.toLocaleString(undefined, { maximumFractionDigits: 3 }) },
       { label: t('pos.uomCode'), value: viewingItem.uomCode },
@@ -645,26 +673,34 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
       <AssignmentDetails item={viewingItem} {...lookup} />
     </PosDetailsDialog> : null}
 
-    <ConfirmDialog
+    {deleteTarget && <PosDetailsDialog
       className="pos-items__delete-dialog"
-      open={deleteTarget !== null}
-      variant="deletion"
+      role="alertdialog"
+      icon={<IconTrash />}
       title={t('pos.deleteItemTitle')}
-      description={<><p>{t('pos.removeNameCodeFromTheCatalogItsRecordAndPricesWillBeKept', { name: deleteTarget?.name, code: deleteTarget?.code })}</p>{requiresRefresh ? <Button variant="secondary" disabled={deleting} onClick={reloadList}>{t('pos.reloadList')}</Button> : null}</>}
-      confirmLabel={t('pos.deleteItem')}
-      busyLabel={t('pos.deleting')}
+      fields={[]}
       busy={deleting}
-      error={t(deleteError)}
-      confirmDisabled={requiresRefresh || !deleteTarget || !items.some(item => item.id === deleteTarget.id && item.status === 'INACTIVE')}
-      onConfirm={confirmDelete}
-      onCancel={closeDelete}
-    />
+      onClose={closeDelete}
+      returnFocusTo={dialogTrigger.current}
+      footer={<>
+        <Button variant="secondary" disabled={deleting} onClick={closeDelete}>{t('pos.cancel')}</Button>
+        <Button variant="danger" disabled={deleting || requiresRefresh || !items.some(item => item.id === deleteTarget.id && item.status === 'INACTIVE')} onClick={() => void confirmDelete()}>
+          {t(deleting ? 'pos.deleting' : 'pos.deleteItem')}
+        </Button>
+      </>}
+    >
+      <p>{t('pos.removeNameCodeFromTheCatalogItsRecordAndPricesWillBeKept', { name: deleteTarget.name, code: deleteTarget.code })}</p>
+      {deleteError && <div className="pos-items__error pos-list-recovery" role="alert">
+        <span>{t(deleteError)}</span>
+        {requiresRefresh && <Button variant="secondary" disabled={deleting} onClick={reloadList}>{t('pos.reloadList')}</Button>}
+      </div>}
+    </PosDetailsDialog>}
 
     {dialogOpen ? <div className="pos-items__scrim" onMouseDown={event => { if (event.target === event.currentTarget) closeDialog() }}>
       <section ref={dialogRef} tabIndex={-1} className="pos-items__dialog app-modal-template" role="dialog" aria-modal="true" aria-labelledby="item-dialog-title" aria-busy={saving}>
-        <header><div><span className="pos-items__dialog-icon" aria-hidden="true">{editingItem ? '✎' : '+'}</span><h2 id="item-dialog-title">{editingItem ? t('pos.editItem') : t('pos.addItem')}</h2></div><button type="button" disabled={saving} aria-label={t('pos.closeDialog')} onClick={closeDialog}><IconX /></button></header>
+        <header><div><span className="pos-items__dialog-icon" aria-hidden="true">{editingItem ? '✎' : '+'}</span><h2 id="item-dialog-title">{editingItem ? t('pos.editItemDetails') : t('pos.addItem')}</h2></div><button type="button" disabled={saving} aria-label={t('pos.closeDialog')} onClick={closeDialog}><IconX /></button></header>
         <form id="pos-item-form" noValidate onSubmit={event => void saveItem(event)}>
-          <div className="pos-items__field pos-items__field--category"><label htmlFor="pos-item-category">{t('pos.category')}</label><SelectField id="pos-item-category" label={t('pos.category')} value={draft.categoryId} options={categoryOptions} disabled={saving} aria-invalid={Boolean(fieldErrors.categoryId)} aria-describedby={fieldErrors.categoryId ? 'pos-item-category-error' : undefined} onChange={changeCategory} />{fieldMessage('categoryId', 'pos-item-category')}</div>
+          {!editingSharedItem && <div className="pos-items__field pos-items__field--category"><label htmlFor="pos-item-category">{t('pos.category')}</label><SelectField id="pos-item-category" label={t('pos.category')} value={draft.categoryId} options={categoryOptions} disabled={saving} aria-invalid={Boolean(fieldErrors.categoryId)} aria-describedby={fieldErrors.categoryId ? 'pos-item-category-error' : undefined} onChange={changeCategory} />{fieldMessage('categoryId', 'pos-item-category')}</div>}
           <div className="pos-items__field pos-items__field--id"><label htmlFor="pos-item-code">{t('pos.itemCode')} <b>*</b></label><div className="pos-code-field"><TextField {...fieldProps('code', 'pos-item-code')} required maxLength={50} disabled={saving} value={draft.code} onChange={event => patchDraft({ code: event.target.value })} placeholder={t('pos.codeExample', { code: codeExample })} />{!editingItem ? <Button variant="secondary" disabled={saving || requiresRefresh || codeGeneration.generating} aria-label={t('pos.generateItemCode')} onClick={() => generateCodeForCategory(draft.categoryId)}>{t(codeGeneration.generating ? 'pos.generatingCode' : 'pos.generateCode')}</Button> : null}</div>{fieldMessage('code', 'pos-item-code')}</div>
           <label className="pos-items__field--name"><span>{t('pos.itemName')} <b>*</b></span><TextField {...fieldProps('name', 'pos-item-name')} required maxLength={150} disabled={saving} value={draft.name} onChange={event => patchDraft({ name: event.target.value })} placeholder={t('pos.eGVanillaLatte')} />{fieldMessage('name', 'pos-item-name')}</label>
           <label className="pos-items__field--description"><span>{t('pos.description')} <b>*</b></span><TextField {...fieldProps('description', 'pos-item-description')} required maxLength={150} disabled={saving} value={draft.description} onChange={event => patchDraft({ description: event.target.value })} placeholder={t('pos.itemDescriptionPlaceholder')} />{fieldMessage('description', 'pos-item-description')}</label>
@@ -701,11 +737,11 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
                   options={[{ value: 'price', label: t('pos.openPriceOnly') }, { value: 'namePrice', label: t('pos.openNamePrice') }]}
                   onChange={value => patchDraft({ allowNameOverride: value === 'namePrice' })} />
               </div>}
-              {editingItem ? <div className="pos-items__field"><label htmlFor="pos-item-form-status">{t('pos.status')}</label><SelectField id="pos-item-form-status" label={t('pos.itemStatus')} disabled={saving} value={draft.status} onChange={value => patchDraft({ status: value as ItemDraft['status'] })} options={[{ value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive') }]} /></div> : null}
+              {editingItem && !editingCompanyDetails ? <div className="pos-items__field"><label htmlFor="pos-item-form-status">{t('pos.status')}</label><SelectField id="pos-item-form-status" label={t('pos.itemStatus')} disabled={saving} value={draft.status} onChange={value => patchDraft({ status: value as ItemDraft['status'] })} options={[{ value: 'ACTIVE', label: t('pos.active') }, { value: 'INACTIVE', label: t('pos.inactive') }]} /></div> : null}
             </aside>
           </div>
-          <ItemClassAssignments catalog={catalog} items={items} draft={draft} disabled={saving} onChange={patchDraft} {...lookup} />
-          <section className="pos-items__prices" aria-labelledby="pos-item-prices-title">
+          {!editingSharedItem && <ItemClassAssignments catalog={classCatalog} items={items} draft={draft} disabled={saving} onChange={patchDraft} {...lookup} />}
+          {!editingCompanyDetails && <section className="pos-items__prices" aria-labelledby="pos-item-prices-title">
             <header><h3 id="pos-item-prices-title">{t('pos.sellingPrices')}</h3><Button variant="secondary" disabled={saving} onClick={addPrice}><IconPlus /> {t('pos.addPrice')}</Button></header>
             <div className="pos-items__price-head" aria-hidden="true"><span>{t('pos.priceName')}</span><span>{t('pos.sellingPrice')}</span><span>{t('pos.default')}</span><span /></div>
             {draft.prices.map((price, index) => <div className={`pos-items__price-row${price.isDefault ? ' is-default' : ''}`} key={price.key}>
@@ -714,11 +750,17 @@ function CatalogItemsPage({ catalog }: { catalog: PosCatalogContext }) {
               <label className="pos-items__default-choice"><input type="radio" name="pos-item-default-price" aria-label={t('pos.defaultPriceNumber', { number: index + 1 })} disabled={saving} checked={price.isDefault} onChange={() => setDraft(current => ({ ...current, prices: current.prices.map(row => ({ ...row, isDefault: row.key === price.key })) }))} /><span className="sr-only">{t('pos.default')}</span></label>
               <IconButton label={t('pos.removePriceNumber', { number: index + 1 })} variant="ghost" className="pos-items__remove-price" disabled={saving || draft.prices.length === 1} onClick={() => removePrice(price.key)}><IconTrash /></IconButton>
             </div>)}
-          </section>
+          </section>}
           {formError ? <div className="pos-items__error pos-list-recovery" role="alert"><span>{t(formError, formErrorValues)}</span>{formNeedsReload ? <Button variant="secondary" disabled={saving} onClick={reloadList}>{t('pos.reloadList')}</Button> : null}</div> : null}
         </form>
         <footer className="pos-items__dialog-actions"><Button variant="secondary" disabled={saving} onClick={closeDialog}>{t(photoUploadFailed ? 'pos.close' : 'pos.cancel')}</Button><Button type="submit" form="pos-item-form" disabled={saving || waitingForClasses || !!invalidPhoto || requiresRefresh || codeGeneration.generating}>{saving ? t('pos.saving') : t('pos.saveItem')}</Button></footer>
       </section>
     </div> : null}
+    {companyItem && <ItemCompanyDialog catalog={catalog} item={companyItem}
+      onClose={() => setCompanyItem(null)} onSaved={() => {
+        setCompanyItem(null)
+        reloadList()
+        setMessage('pos.itemSaved')
+      }} />}
   </main>
 }

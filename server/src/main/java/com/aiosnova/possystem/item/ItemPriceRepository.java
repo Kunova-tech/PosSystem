@@ -26,7 +26,7 @@ public class ItemPriceRepository {
     public List<ItemPrice> findAllByCatalogId(Long catalogId) {
         return jdbc.query("""
                 SELECT p.* FROM item_prices p
-                JOIN items i ON i.catalog_id = p.catalog_id AND i.id = p.item_id
+                JOIN items i ON i.id = p.item_id
                 WHERE p.catalog_id = ? AND i.deleted_at IS NULL
                 ORDER BY p.item_id, p.is_default DESC, p.price_name, p.id
                 """, this::mapItemPrice, catalogId);

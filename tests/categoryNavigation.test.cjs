@@ -45,3 +45,30 @@ test('all items includes items without a category and leaf scopes remain precise
   assert.equal(api.matchesCategory('4','4',false,result.descendantIds),true)
   assert.equal(api.matchesCategory('2','4',false,result.descendantIds),false)
 })
+
+test('POS categories keep populated branches and omit empty siblings and roots', () => {
+  const menuCategories = categories.map(category => ({
+    id: Number(category.id), parentId: category.parentId === null ? null : Number(category.parentId),
+  }))
+  assert.deepEqual(Array.from(api.categoriesWithItems(menuCategories, [4, null, 4]), row => row.id), [1, 2, 4])
+  assert.deepEqual(Array.from(api.categoriesWithItems(menuCategories, [null])), [])
+})
+
+test('item category data accepts shared references while validating the local category list', async () => {
+  const service = {}
+  let local = [{ id: 7, catalogId: 3 }]
+  const shared = { id: 4, catalogId: 2 }
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/modules/customer-revenue/pos/services/categoryService.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, {
+    exports: service,
+    require: name => name === '@/services/httpClient'
+      ? { apiRequest: async path => path.endsWith('/item-categories') ? [shared] : local }
+      : { posOwnerPath: () => '/api/companies/2' },
+  })
+  const catalog = { type: 'company', id: '2', catalogId: 3 }
+  const categories = await service.fetchCategoriesWithItemReferences(catalog)
+  assert.deepEqual(Array.from(categories, category => category.id), [7, 4])
+  local = [shared]
+  await assert.rejects(service.fetchCategoriesWithItemReferences(catalog), /Invalid category response/)
+})

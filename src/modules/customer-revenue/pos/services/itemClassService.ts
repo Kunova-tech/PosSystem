@@ -30,11 +30,11 @@ function positive(value: number) {
 
 function path(catalog: PosCatalogContext, id?: number) {
   if (!positive(catalog.catalogId) || (id !== undefined && !positive(id))) throw new Error('Invalid catalog or class.')
-  return posOwnerPath(catalog) + '/item-classes' + (id === undefined ? '' : '/' + id)
+  return posOwnerPath(catalog) + (catalog.classItemId ? '/items/' + catalog.classItemId : '') + '/item-classes' + (id === undefined ? '' : '/' + id)
 }
 
 function validRow(row: CatalogRow, catalog: PosCatalogContext) {
-  return row && positive(row.id) && row.catalogId === catalog.catalogId
+  return row && positive(row.id) && row.catalogId === (catalog.classCatalogId ?? catalog.catalogId)
     && typeof row.code === 'string' && typeof row.name === 'string'
 }
 
@@ -50,7 +50,7 @@ function checkedDetail(row: ClassDetail, catalog: PosCatalogContext, id?: number
     throw new Error('Invalid class response.')
   }
   for (const option of row.options) {
-    if (!option || !positive(option.id) || seen.has(option.id) || option.catalogId !== catalog.catalogId
+    if (!option || !positive(option.id) || seen.has(option.id) || option.catalogId !== (catalog.classCatalogId ?? catalog.catalogId)
       || option.classId !== row.id || !['ACTIVE', 'INACTIVE'].includes(option.status)
       || !Number.isInteger(option.displayOrder) || option.displayOrder < 0 || option.displayOrder > 2147483647
       || !Number.isFinite(option.additionalPrice) || option.additionalPrice < 0 || option.additionalPrice > 9999999999.99
@@ -108,4 +108,13 @@ export async function saveItemClass(catalog: PosCatalogContext, id: number | und
 
 export function deleteItemClass(catalog: PosCatalogContext, id: number, signal: AbortSignal) {
   return apiRequest<void>(path(catalog, id), { method: 'DELETE', signal })
+}
+
+
+export async function fetchAssignedItemClass(catalog: PosCatalogContext, item: import('./itemService').ItemResponse, id: number, signal: AbortSignal) {
+  const classCatalogId = item.assignmentCatalogId ?? item.ownerCatalogId ?? catalog.catalogId
+  if (catalog.type === 'central') return fetchItemClass({ ...catalog, classItemId: item.id, classCatalogId }, id, signal)
+  if (classCatalogId === catalog.catalogId) return fetchItemClass(catalog, id, signal)
+  const detail = await apiRequest<ClassDetail>(posOwnerPath(catalog) + '/items/' + item.id + '/item-classes/' + id, { cache: 'no-store', signal })
+  return checkedDetail(detail, { ...catalog, catalogId: classCatalogId }, id)
 }

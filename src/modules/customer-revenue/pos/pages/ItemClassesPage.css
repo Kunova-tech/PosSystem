@@ -162,38 +162,6 @@
 .pos-classes__editor .pos-classes__delete:enabled:active {
   background: color-mix(in srgb, var(--color-danger) 20%, transparent);
 }
-.pos-classes__status {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2rem;
-  gap: var(--space-2);
-  margin-inline-end: var(--space-2);
-  color: var(--glass-muted);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.pos-classes__status:has(:enabled) { cursor: pointer; }
-.pos-classes__status:has(:disabled) { opacity: .55; cursor: not-allowed; }
-.pos-classes__status:has([aria-checked="true"]) { color: var(--glass-active-ink); }
-.pos-classes__status .pos-class-switch {
-  flex: none;
-  color: inherit;
-  background: var(--glass-hover);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 35%, transparent),
-              inset 0 1px 0 var(--glass-highlight);
-}
-.pos-classes__status .pos-class-switch[aria-checked="true"] { background: var(--glass-active); }
-.pos-classes__status .pos-class-switch::before {
-  background: currentColor;
-  box-shadow: 0 1px 3px var(--glass-shadow);
-  margin-inline-start: 0;
-}
-.pos-classes__status .pos-class-switch[aria-checked="true"]::before { margin-inline-start: calc(100% - 1rem); }
-.pos-classes__status:hover .pos-class-switch:enabled { outline: 3px solid var(--color-focus-ring); }
-.pos-classes__status .pos-class-switch:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 3px; }
-@media (prefers-reduced-motion: no-preference) {
-  .pos-classes__status .pos-class-switch::before { transition: margin-inline-start .16s ease; }
-}
 .pos-classes__editor footer {
   justify-content: flex-end;
   border-top: 1px solid var(--glass-table-line);
@@ -437,11 +405,6 @@
     clip-path: inset(50%);
   }
 }
-.pos-classes__option .pos-classes__status {
-  justify-content: flex-end;
-  min-height: 2.5rem;
-  margin-inline-end: 0;
-}
 @container (max-width: 36rem) {
   .pos-classes__entry > .pos-classes__choices + label { grid-column: 1; }
   .pos-classes__option, .pos-classes__entry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -453,7 +416,6 @@
 }
 @container (max-width: 25rem) {
   .pos-classes__option[data-sort-row] { grid-template-columns: 1.75rem minmax(0, 1fr) auto auto; }
-  .pos-classes__option .pos-classes__status { flex-direction: column; gap: .2rem; font-size: var(--text-xs); }
   .pos-classes__entry { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 820px) {

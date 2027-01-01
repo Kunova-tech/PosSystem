@@ -50,7 +50,7 @@ public class OrderPricing {
         BigDecimal base = override != null ? override : defaultPrice(item), extra = BigDecimal.ZERO;
         var snapshots = new ArrayList<OptionSnapshot>();
         for (var assignment : item.classAssignments().stream().sorted(Comparator.comparingInt(a -> a.displayOrder())).toList()) {
-            var group = classes.findById(catalogId, assignment.classId());
+            var group = classes.findById(assignment.catalogId(), assignment.classId());
             if (!"ACTIVE".equals(group.status())) throw invalid("An option group is inactive.");
             var choice = selected.get(group.id());
             var ids = choice == null ? List.<Long>of() : choice.optionIds();

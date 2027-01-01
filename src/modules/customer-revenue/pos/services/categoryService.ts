@@ -78,6 +78,21 @@ export async function saveCategoryImage(catalog: PosCatalogContext, categoryId: 
   if (!response.ok) throw new Error('Could not save the category image.')
 }
 
+export function fetchItemCategories(catalog: PosCatalogContext, signal?: AbortSignal): Promise<CategoryResponse[]> {
+  return apiRequest<CategoryResponse[]>(categoryPath(catalog) + '/item-categories', { cache: 'no-store', signal })
+}
+
+export async function fetchCategoriesWithItemReferences(catalog: PosCatalogContext, signal?: AbortSignal) {
+  const [local, used] = await Promise.all([fetchCategories(catalog, signal), fetchItemCategories(catalog, signal)])
+  const valid = (category: CategoryResponse) => Number.isSafeInteger(category?.id) && category.id > 0
+    && Number.isSafeInteger(category.catalogId) && category.catalogId > 0
+  if (!Array.isArray(local) || !local.every(category => valid(category) && (catalog.type === 'central' || category.catalogId === catalog.catalogId))
+    || !Array.isArray(used) || !used.every(valid)) throw new Error('Invalid category response')
+  const categories = new Map(local.map(category => [category.id, category]))
+  for (const category of used) categories.set(category.id, category)
+  return [...categories.values()]
+}
+
 export function fetchCategories(
   catalog: PosCatalogContext,
   signal?: AbortSignal,

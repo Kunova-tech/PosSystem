@@ -1,3 +1,4 @@
+import { StatusButton } from '@/components/ui/StatusButton'
 import { SearchField } from '@/components/ui/SearchField'
 import { useDisabledSelection } from '../hooks/useDisabledSelection'
 import { rememberModelProvider } from '../services/modelProviderSelection'
@@ -867,13 +868,8 @@ export function ModelManagement({ providerId, initialCreate = false, onBusyChang
                         </td>
 
                         <td>
-                          <button
-                            type="button"
-                            className={`console-status console-status--${model.status ===
-                              'enabled'
-                              ? 'active'
-                              : model.status
-                              } console-status--clickable`}
+                          <StatusButton
+                            active={model.status === 'enabled'}
                             disabled={isDeleting || isUpdating}
                             onClick={() =>
                               void toggleModel(
@@ -882,7 +878,7 @@ export function ModelManagement({ providerId, initialCreate = false, onBusyChang
                             }
                           >
                             {model.status}
-                          </button>
+                          </StatusButton>
                         </td>
 
                         <td>

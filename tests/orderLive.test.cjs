@@ -100,3 +100,14 @@ test('layout subscribers refresh on layout events without reacting to order even
   assert.equal(live.changes(), 2)
   live.stop()
 })
+
+test('the order directory can receive order and table changes on one connection', () => {
+  const live = setup(['orders.changed', 'tables.changed'])
+  live.sockets[0].open()
+  live.sockets[0].message('orders.changed')
+  live.sockets[0].message('tables.changed')
+  live.sockets[0].message('tables.layout.changed')
+  assert.equal(live.sockets.length, 1)
+  assert.equal(live.changes(), 3)
+  live.stop()
+})

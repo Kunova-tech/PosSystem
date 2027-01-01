@@ -44,6 +44,9 @@ export default defineConfig({
       target: 'http://localhost:8080',
       changeOrigin: true,
     },
+    '/api/item-library': {
+      target: 'http://localhost:8080', changeOrigin: true,
+    },
     '/api/pos-catalogs': {
       target: 'http://localhost:8080',
       changeOrigin: true,

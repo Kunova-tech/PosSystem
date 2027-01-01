@@ -1,3 +1,4 @@
+import { StatusButton } from '@/components/ui/StatusButton'
 import { SearchField } from '@/components/ui/SearchField'
 import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import { DataTable } from '@/components/ui/DataTable'
@@ -456,7 +457,7 @@ function OrganizationDirectory() {
     if (inherited) return <span className="organization-status organization-status--inactive">{t('org.statusInactive')}</span>
     const className='organization-status organization-status--'+value
     const label=t(updatingStatusId===item.id ? 'org.updatingStatus' : value==='active' ? 'org.statusActive' : 'org.statusInactive')
-    return canUpdate ? <button type="button" className={className} role="switch" aria-checked={value==='active'} aria-label={t('org.itemStatus',{ name:item.name })} title={t(value==='active' ? 'org.setInactive' : 'org.setActive')} disabled={busy} onClick={()=>requestStatusChange(item,kind)}>{label}</button> : <span className={className}>{label}</span>
+    return canUpdate ? <StatusButton active={value === 'active'} role="switch" aria-checked={value==='active'} aria-label={t('org.itemStatus',{ name:item.name })} title={t(value==='active' ? 'org.setInactive' : 'org.setActive')} disabled={busy} onClick={()=>requestStatusChange(item,kind)}>{label}</StatusButton> : <span className={className}>{label}</span>
   }
   function isDescendant(node:OrganizationNode,id:string):boolean {
     if (node.parentId===id) return true

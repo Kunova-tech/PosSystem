@@ -1,12 +1,14 @@
 .pos-accounts__preview-note { margin: 0; padding: .6rem 1rem; border-bottom: 1px solid var(--glass-edge); color: var(--color-text-muted); font-size: var(--text-xs); }
 .pos-accounts .pos-categories__table th:first-child { padding-left: var(--space-4); }
+.pos-accounts .pos-categories__table .pos-accounts__actions-heading { text-align: right; }
 .pos-accounts__actions { display: flex; justify-content: flex-end; gap: .4rem; }
 .pos-accounts__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .pos-accounts__wide { grid-column: 1 / -1; }
 .pos-accounts__details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; margin: 0; }
 .pos-accounts__details dt { color: var(--color-text-muted); }
 .pos-accounts__details dd { margin: 0; overflow-wrap: anywhere; }
-.pos-accounts__notice { color: var(--color-text-muted); font-size: var(--text-xs); }
+.pos-accounts__notice { flex-shrink: 0; color: var(--color-text-muted); font-size: var(--text-xs); }
+.pos-accounts__notice:not(:empty) { padding: .25rem var(--space-4); }
 @media (max-width: 480px) { .pos-accounts__form { grid-template-columns: minmax(0, 1fr); } }
 
 .pos-accounts__permissions { border: 1px solid var(--glass-edge); border-radius: .75rem; padding: .75rem; display: grid; gap: .6rem; margin: 0; }

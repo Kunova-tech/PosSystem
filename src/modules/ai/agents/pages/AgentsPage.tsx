@@ -1,3 +1,4 @@
+import { StatusButton } from '@/components/ui/StatusButton'
 import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -571,16 +572,15 @@ export function AgentsPage() {
                         )}
                       </td>
                       <td>
-                        <button
-                          type="button"
-                          className={`console-status console-status--${agent.status} console-status--clickable`}
+                        <StatusButton
+                          active={agent.status === 'draft' ? null : agent.status === 'active'}
                           disabled={statusUpdatingId !== null || isDeletingAgent || isSaving}
                           aria-busy={statusUpdatingId === agent.id}
                           onClick={() => void cycleAgentStatus(agent.id, agent.status)}
                           title={t('ai.agents.statusClickHint', 'Click to change status')}
                         >
                           {statusUpdatingId === agent.id ? t('ai.agents.updating') : t(STATUS_LABEL_KEY[agent.status])}
-                        </button>
+                        </StatusButton>
                       </td>
                       <td className="console-table__actions identity-table__actions">
                         <div className="identity-inline-actions identity-directory-actions">

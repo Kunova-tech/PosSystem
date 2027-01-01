@@ -1,0 +1,53 @@
+.company-profile__form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+@media (min-width: 1051px) {
+  .company-profile .pos-layout-editor__workspace {
+    grid-template-columns: 11rem minmax(0, 1fr);
+  }
+}
+
+.company-profile__details {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.company-profile__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 14px;
+}
+
+@container (max-width: 31rem) {
+  .company-profile__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.company-profile__wide {
+  grid-column: 1 / -1;
+}
+
+.company-profile textarea {
+  font: inherit;
+  resize: vertical;
+}
+
+.company-profile .pos-photo-upload h3 {
+  margin-bottom: var(--space-1);
+}
+
+.company-profile :is(.ui-form-field__error, .pos-layout-editor__actions [role='alert']) {
+  margin: 0;
+}
+
+.company-profile__required {
+  color: var(--color-danger);
+}

@@ -1,5 +1,6 @@
 package com.aiosnova.possystem.item;
 
+import com.aiosnova.possystem.item.ItemService.ListingChange;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
@@ -8,10 +9,12 @@ import com.aiosnova.possystem.catalog.PosCatalogService;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,6 +56,39 @@ public class ItemController {
     @GetMapping("/{id}")
     public ItemResponse findById(@PathVariable("companyId") Long companyId, @PathVariable("id") Long id) {
         return service.findById(catalogIdForCompany(companyId), id);
+    }
+
+    @GetMapping("/{id}/companies")
+    public List<ItemService.CompanyListing> companyListings(@PathVariable Long companyId, @PathVariable Long id) {
+        return service.findCompanyListings(catalogIdForCompany(companyId), id);
+    }
+
+    public record CompanyListingsRequest(@NotNull List<@NotNull @Valid ListingChange> changes) {}
+
+    @PutMapping("/{id}/companies")
+    public ResponseEntity<?> updateCompanyListings(@PathVariable Long companyId, @PathVariable Long id,
+            @Valid @RequestBody CompanyListingsRequest request) {
+        try {
+            service.updateCompanyListings(catalogIdForCompany(companyId), id, request.changes());
+            return ResponseEntity.noContent().build();
+        } catch (ResponseStatusException exception) {
+            return ResponseEntity.status(exception.getStatusCode()).body(Map.of("message",
+                    exception.getReason() == null ? "Could not save company settings." : exception.getReason()));
+        }
+    }
+
+    public record ItemStatusRequest(@NotNull @jakarta.validation.constraints.Pattern(regexp = "ACTIVE|INACTIVE") String status) {}
+
+    @PutMapping("/{id}/status")
+    public ItemResponse updateStatus(@PathVariable Long companyId, @PathVariable Long id,
+            @Valid @RequestBody ItemStatusRequest request) {
+        return service.updateCompanyStatus(catalogIdForCompany(companyId), id, request.status());
+    }
+
+    @PutMapping("/{id}/details")
+    public ItemResponse updateDetails(@PathVariable Long companyId, @PathVariable Long id,
+            @Valid @RequestBody UpdateItemRequest request) {
+        return service.updateDetails(catalogIdForCompany(companyId), id, request);
     }
 
     @PostMapping

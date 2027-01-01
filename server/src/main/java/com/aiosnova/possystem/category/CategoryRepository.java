@@ -49,6 +49,32 @@ public class CategoryRepository {
                 catalogId);
     }
 
+    public List<Category> findAllShared() {
+        return jdbc.query("SELECT * FROM categories ORDER BY display_order, id", this::mapCategory);
+    }
+
+    public Optional<Category> findSharedById(Long id) {
+        return jdbc.query("SELECT * FROM categories WHERE id = ?", this::mapCategory, id).stream().findFirst();
+    }
+
+    public List<Category> findItemCategories(Long catalogId) {
+        return jdbc.query("""
+                WITH RECURSIVE item_categories (id, parent_id) AS (
+                    SELECT category.id, category.parent_id
+                    FROM item_catalogs listing
+                    JOIN items item ON item.id = listing.item_id AND item.deleted_at IS NULL
+                    JOIN categories category ON category.id = item.category_id
+                    WHERE listing.catalog_id = ? AND listing.enabled
+                    UNION DISTINCT
+                    SELECT parent.id, parent.parent_id
+                    FROM categories parent JOIN item_categories child ON child.parent_id = parent.id
+                )
+                SELECT category.*
+                FROM categories category JOIN item_categories included ON included.id = category.id
+                ORDER BY category.display_order, category.id
+                """, this::mapCategory, catalogId);
+    }
+
     public Optional<Category> findById(Long catalogId, Long id) {
         List<Category> rows = jdbc.query("""
                 SELECT *
@@ -145,15 +171,8 @@ public class CategoryRepository {
     return !jdbc.queryForList("""
             SELECT catalog.id
             FROM pos_catalogs AS catalog
-            LEFT JOIN companies AS company
-                ON company.id = catalog.company_id
-            LEFT JOIN company_groups AS company_group
-                ON company_group.id = catalog.group_id
             WHERE catalog.id = ?
-              AND (
-                  company.status = 'ACTIVE'
-                  OR company_group.status = 'ACTIVE'
-              )
+              AND catalog.central_marker = 1
             FOR UPDATE
             """,
             Long.class,

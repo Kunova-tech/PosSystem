@@ -33,3 +33,19 @@ export function categoryNavigation(categories: MenuCategory[], selectedId: strin
 export function matchesCategory(itemCategory: string, selected: string, directOnly: boolean, descendants: Set<string>) {
   return selected === '' || (directOnly ? itemCategory === selected : descendants.has(itemCategory))
 }
+
+export function categoriesWithItems<T extends { id: number; parentId: number | null }>(
+  categories: T[],
+  itemCategoryIds: Iterable<number | null>,
+): T[] {
+  const byId = new Map(categories.map(category => [category.id, category]))
+  const visible = new Set<number>()
+  for (const id of itemCategoryIds) {
+    let category = id === null ? undefined : byId.get(id)
+    while (category && !visible.has(category.id)) {
+      visible.add(category.id)
+      category = category.parentId === null ? undefined : byId.get(category.parentId)
+    }
+  }
+  return categories.filter(category => visible.has(category.id))
+}

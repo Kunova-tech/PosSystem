@@ -1,3 +1,4 @@
+import { StatusButton } from '@/components/ui/StatusButton'
 import { PosDirectoryState } from '../components/PosDirectoryState'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -13,8 +14,8 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ColumnFilter } from '@/components/ui/ColumnFilter'
 import { IconPlus, IconPencil, IconTrash, IconX, IconEye, IconFolder } from '@/components/icons/Icons'
 import { PosDetailsDialog } from '../components/PosDetailsDialog'
-import { usePosCatalog } from '../hooks/usePosCatalog'
-import { posOwnerKey, type PosCatalogContext } from '../services/posCatalogService'
+import { CentralCatalogGate } from '../components/CentralCatalogGate'
+import type { PosCatalogContext } from '../services/posCatalogService'
 import { ApiError } from '@/services/httpClient'
 import { useCodeGeneration } from '../hooks/useCodeGeneration'
 import { generateCategoryCode } from '../services/codeGenerationService'
@@ -88,19 +89,7 @@ function buildVisibleRows(categories: Category[], query: string, status: 'all' |
 }
 
 export function CategoriesPage() {
-  const { t } = useTranslation()
-  const { catalog, loading, error, retry } = usePosCatalog()
-  if (loading) {
-    return <main className="pos-categories"><div className="pos-categories__empty" role="status">{t('pos.loadingPosCatalog')}</div></main>
-  }
-  if (error) {
-    return <main className="pos-categories"><div className="pos-categories__empty"><p role="alert">{t('pos.couldNotLoadPosCatalog')}</p><Button onClick={retry}>{t('pos.retry')}</Button></div></main>
-  }
-  if (!catalog) {
-    return <main className="pos-categories"><div className="pos-categories__empty"><strong>{t('pos.selectCompanyOrGroup')}</strong><p>{t('pos.chooseOwnerForCategories')}</p></div></main>
-  }
-  // Clear forms and rows before showing another owner's catalog.
-  return <CatalogCategoriesPage key={`${posOwnerKey(catalog)}:${catalog.catalogId}`} catalog={catalog} />
+  return <CentralCatalogGate>{central => <CatalogCategoriesPage catalog={central} />}</CentralCatalogGate>
 }
 
 function SavedCategoryImage({ src, alt }: { src: string; alt: string }) {
@@ -660,6 +649,7 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
   if (loadError) return <main className="pos-categories"><PosDirectoryState message={t(loadError)} error onRetry={() => setReload(value => value + 1)} /></main>
 
   return <main className="pos-categories">
+    {/* <h2 className="pos-items__library-heading">{t('pos.centralCategories')}</h2> */}
     <TablePanel className="pos-categories__panel pos-categories__category-panel" inert={Boolean(viewingCategory)}>
       <TableToolbar
         search={<SearchField value={query} onChange={event => setQuery(event.target.value)} placeholder={t('pos.searchCategories')} aria-label={t('pos.searchCategories')} />}
@@ -708,13 +698,13 @@ function CatalogCategoriesPage({ catalog }: { catalog: PosCatalogContext }) {
             <td className="pos-categories__description">{category.description || '—'}</td>
             <td>{category.itemPrefix ? <span className="pos-categories__code">{category.itemPrefix}</span> : '—'}</td>
             <td><span title={t('pos.itemCountsAreNotAvailableYet')}>—</span></td>
-            <td><button type="button" role="switch" aria-label={t('pos.nameActive', { name: category.name })} aria-checked={category.status === 'active'} aria-busy={statusUpdatingId === category.id}
-              className={`pos-categories__status pos-categories__status--${category.status}`} disabled={mutationBusy || dialogOpen || Boolean(deleteTarget) || Boolean(statusError) || (hasChildren && category.status === 'active')}
+            <td><StatusButton active={category.status === 'active'} role="switch" aria-label={t('pos.nameActive', { name: category.name })} aria-checked={category.status === 'active'} aria-busy={statusUpdatingId === category.id}
+              disabled={mutationBusy || dialogOpen || Boolean(deleteTarget) || Boolean(statusError) || (hasChildren && category.status === 'active')}
               title={hasChildren && category.status === 'active' ? t('pos.moveOrDeleteSubcategoriesBeforeMakingThisCategoryInactive') : undefined}
               onClick={() => void toggleCategoryStatus(category)}>
               {statusUpdatingId === category.id ? <span className="pos-categories__status-progress" aria-hidden="true" /> : null}
               {category.status === 'active' ? t('pos.active') : t('pos.inactive')}
-            </button></td>
+            </StatusButton></td>
             <td><div className="pos-categories__actions">
               <button type="button" disabled={mutationBusy || dialogOpen || Boolean(deleteTarget)} aria-label={t('pos.viewName', { name: category.name })} title={t('pos.viewCategory')} onClick={event => openView(category, event.currentTarget)}><IconEye /></button>
               {category.status === 'active' ? <button type="button" disabled={mutationBusy} aria-label={t('pos.editName', { name: category.name })} onClick={event => openEdit(category, event.currentTarget)}><IconPencil /></button> : null}

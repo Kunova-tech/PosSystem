@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconChevronDown, IconEye, IconFolder, IconPencil, IconPlus, IconTrash } from '@/components/icons/Icons'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
+import { StatusButton } from '@/components/ui/StatusButton'
 import { ItemClassNotice } from './ItemClassNotice'
 import { SearchField } from '@/components/ui/SearchField'
 import { SelectField } from '@/components/ui/SelectField'
@@ -148,16 +149,15 @@ export function ItemClassEditor({ catalog, detail, items: products, selectable, 
         </h2>
           {detail && <small>{draft.code || detail.code} · {typeLabel}</small>}</div>
         {detail && <div className="pos-classes__actions">
-          <label className="pos-classes__status">
-            <span role="status">{saving && !write.current ? t('pos.saving')
-              : checkingUsage ? t('pos.checkingClassUsage') : statusLabel(detail.status)}</span>
-            <button type="button" role="switch" className="pos-class-switch" aria-checked={detail.status === 'ACTIVE'}
+            <StatusButton active={detail.status === 'ACTIVE'} role="switch" aria-checked={detail.status === 'ACTIVE'}
+              aria-busy={saving || checkingUsage}
               aria-label={t('pos.nameActive', { name: detail.name })} disabled={saving || checkingUsage || dirty || viewing}
               onClick={() => {
                 if (blocked && usage.current) usage.current.open = true
                 onToggle()
-              }} />
-          </label>
+              }}>
+              {saving && !write.current ? t('pos.saving') : checkingUsage ? t('pos.checkingClassUsage') : statusLabel(detail.status)}
+            </StatusButton>
           <IconButton label={t(viewing ? 'pos.editClass' : 'pos.viewClass')} disabled={saving || dirty}
             onClick={() => { setViewing(!viewing); setError('') }}>
             {viewing ? <IconPencil /> : <IconEye />}
@@ -263,12 +263,10 @@ export function ItemClassEditor({ catalog, detail, items: products, selectable, 
               onChange={event => change(row.key, { amount: event.target.value })} />}</label>
           {viewing && <div><span>{t('pos.classOrder')}</span><strong>{detail?.options[index].displayOrder}</strong></div>}
           <div><span className="pos-classes__label">{t('pos.status')}</span>{viewing ? <strong>{statusLabel(row.status)}</strong>
-            : <label className="pos-classes__status">
-              <span>{statusLabel(row.status)}</span>
-              <button type="button" role="switch" aria-label={t('pos.nameActive', { name: label })} aria-checked={row.status === 'ACTIVE'}
-                className="pos-class-switch" disabled={saving}
-                onClick={() => change(row.key, { status: row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })} />
-            </label>}</div>
+            : <StatusButton active={row.status === 'ACTIVE'} role="switch" aria-label={t('pos.nameActive', { name: label })} aria-checked={row.status === 'ACTIVE'}
+                disabled={saving} onClick={() => change(row.key, { status: row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })}>
+                {statusLabel(row.status)}
+              </StatusButton>}</div>
           {!viewing && <Button size="icon" variant="ghost" aria-label={t('pos.removeClassOption', { number: index + 1 })}
             className="pos-classes__delete" title={t('pos.removeClassOption', { number: index + 1 })}
             disabled={saving} onClick={() => setDraft({ ...draft, options: draft.options.filter(other => other.key !== row.key) })}>

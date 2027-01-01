@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +16,9 @@ import java.sql.Statement;
 @Service
 @Profile("database")
 public class DiningTableService {
+    static class TableConflict extends ResponseStatusException {
+        TableConflict(String code) { super(HttpStatus.CONFLICT, code); }
+    }
     public record DiningTable(Long id, String name, int seats, String status, TableShape shape) {}
     private final JdbcTemplate jdbc;
     private com.aiosnova.possystem.order.OrderSocket layoutSocket;
@@ -88,23 +92,27 @@ public class DiningTableService {
                             SELECT 1 FROM pos_order_units
                             WHERE catalog_id = ? AND table_id = ? AND payment_status = 'UNPAID' LIMIT 1 FOR UPDATE
                             """, Integer.class, catalogId, id).isEmpty()) {
-                        throw new ResponseStatusException(HttpStatus.CONFLICT, "Settle or move all unpaid portions before deactivating the table.");
+                        throw new TableConflict("TABLE_HAS_UNPAID_ORDERS");
                     }
                 }
                 jdbc.update("UPDATE dining_tables SET name = ?, seats = ?, status = ?, shape = ? WHERE catalog_id = ? AND id = ?",
                         name, request.seats(), request.status(), request.shape().name(), catalogId, id);
             }
         } catch (DuplicateKeyException exception) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Table name is already in use.");
+            throw new TableConflict("TABLE_NAME_IN_USE");
         }
         notifyTables(catalogId);
         return find(catalogId, id);
     }
     @Transactional
     public void delete(Long catalogId, Long id) {
-        if (jdbc.update("DELETE FROM dining_tables WHERE catalog_id = ? AND id = ? AND status = 'INACTIVE'", catalogId, id) == 0) {
-            find(catalogId, id);
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only inactive tables can be deleted.");
+        try {
+            if (jdbc.update("DELETE FROM dining_tables WHERE catalog_id = ? AND id = ? AND status = 'INACTIVE'", catalogId, id) == 0) {
+                find(catalogId, id);
+                throw new TableConflict("TABLE_DELETE_REQUIRES_INACTIVE");
+            }
+        } catch (DataIntegrityViolationException exception) {
+            throw new TableConflict("TABLE_HAS_TRANSACTION_HISTORY");
         }
         notifyTables(catalogId);
     }

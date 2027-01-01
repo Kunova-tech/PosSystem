@@ -1,3 +1,4 @@
+import { StatusButton } from '@/components/ui/StatusButton'
 import { SearchField } from '@/components/ui/SearchField'
 import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import { InvitationPermissions, type InvitationPermissionDraft } from '../components/InvitationPermissions'
@@ -778,13 +779,13 @@ function EmployeeDirectory() {
                     </td>
                     <td className="identity-table__status">
                       {canManageUserStatus && !user.isOwner && (!scopedBackend || user.id!==sessionUser?.id) && ['active','disabled'].includes(user.status) ? (
-                        <button type="button" className={`identity-status identity-status--${user.status} identity-status--interactive`}
+                        <StatusButton active={user.status === 'active'}
                           disabled={statusUpdatingId!==null||Boolean(deletingId)||isBulkDeleting} aria-busy={statusUpdatingId===user.id}
                           aria-label={t(user.status==='active'? 'users.deactivateUser':'users.activateUser', { name: user.displayName })}
                           title={t(user.status==='active'? 'users.deactivateUser':'users.activateUser', { name: user.displayName })}
                           onClick={() => void handleToggleStatus(user)}>
                           {statusUpdatingId===user.id ? t('users.updating') : formatStatusLabel(user.status,t)}
-                        </button>
+                        </StatusButton>
                       ) : <span className={`identity-status identity-status--${user.status}`}>{formatStatusLabel(user.status,t)}</span>}
                     </td>
                     <td><span className={'directory-design-mfa'+(user.mfaEnabled ? ' directory-design-mfa--enabled' : '')}>

@@ -46,6 +46,7 @@ type CompanyState = {
   stripHovered: boolean
   catalogReady: boolean
   setData: (companies: CompanyOption[], groups: CompanyGroupRecord[], catalogReady?: boolean) => void
+  renameCompany: (companyId: string, name: string) => void
   setCompany: (companyId: string) => void
   setSelectedGroup: (groupId: string | null) => void
   setPreviewCompany: (companyId: string | null) => void
@@ -118,6 +119,9 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
     const activeGroupId = selectedGroupId ?? availableGroups.find(group => group.companyIds.includes(next))?.id ?? null
     set({ companies, groups: availableGroups, companyId: next, selectedGroupId: activeGroupId, previewCompanyId: null, pinnedGroupId: null, catalogReady })
   },
+  renameCompany: (companyId, name) => set(state => ({
+    companies: state.companies.map(company => company.value === companyId ? { ...company, label: name } : company),
+  })),
   setCompany: (companyId) => {
     if (!companyId) {
       try {

@@ -1,5 +1,6 @@
 .app-shell {
-  --table-frame-inset: 1rem;
+  --workspace-frame-inset: var(--space-3);
+  --table-frame-inset: var(--workspace-frame-inset);
   --sidebar-workspace-gap: 16px;
   min-height: 100vh;
   display: flex;
@@ -54,7 +55,7 @@
 .app-shell__main {
   flex: 1;
   min-width: 0;
-  padding: var(--space-6);
+  padding: var(--space-6) var(--space-6) var(--workspace-frame-inset);
   /* Flex column so a page can claim the leftover height instead of guessing it
      (the AI Assistant workspace does, via `flex: 1`). Content-sized pages are
      unaffected: stretch + content height is what block children already did. */
@@ -65,8 +66,8 @@
 
 /* Table frames start at the header divider and keep the same bottom inset
    as the floating sidebar. Pages with their own workspace layout can opt out. */
-.app-shell__main:has(.ui-table-panel):not(:has(.identity-users-page)) {
-  padding: var(--table-frame-inset) var(--table-frame-inset) var(--table-frame-inset) 0;
+.app-shell__main:has(.ui-table-panel):not(:has(:is(.identity-users-page, .pos-categories, .pos-items))) {
+  padding: var(--table-frame-inset) var(--table-frame-inset) var(--workspace-frame-inset) 0;
 }
 
 /* Workspace pages own their own panes and read as full-bleed surfaces (the AI

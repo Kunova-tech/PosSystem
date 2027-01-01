@@ -31,6 +31,11 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
+    public List<Category> findItemCategories(Long catalogId) {
+        return repository.findItemCategories(catalogId);
+    }
+
+    @Transactional(readOnly = true)
     public Category findById(Long catalogId, Long id) {
         validateId(catalogId, "Catalog ID");
         validateId(id, "Category ID");

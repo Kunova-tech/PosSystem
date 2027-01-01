@@ -4,6 +4,7 @@ import {
   filterSidebarSections,
   findModuleByPath,
   posFeDemoLink,
+  posSettingsLink,
   posSidebarLinks,
   type SidebarLink,
   type SidebarNode,
@@ -18,6 +19,7 @@ import {
   IconLayout,
   IconLogout,
   IconPanelLeft,
+  IconSettings,
 } from '@/components/navigation/SidebarIcons'
 import { useTranslation } from 'react-i18next'
 import { useNavLabel } from '@/i18n/useNavLabel'
@@ -442,7 +444,13 @@ export function Sidebar() {
     [location.pathname],
   )
   const activeModule = findModuleByPath(location.pathname)
-  const posModule = activeModule && ['customer-revenue.pos', 'customer-revenue.management', 'customer-revenue.order-management', 'customer-revenue.accounts'].includes(activeModule.module.id) ? activeModule : null
+  const posModule = activeModule && [
+    'customer-revenue.pos',
+    'customer-revenue.layout-management',
+    'customer-revenue.order-management',
+    'customer-revenue.accounts',
+    posSettingsLink.id,
+  ].includes(activeModule.module.id)
   const PosIcon = getModuleIcon('POS')
   const displayedSections = posModule ? [] : sections
   const level2Items = useMemo(
@@ -726,7 +734,7 @@ export function Sidebar() {
         {posModule && (
           <section className="sidebar__section sidebar__pos-section" aria-label="POS">
             {posSidebarLinks.map((item) => {
-              const ItemIcon = item === posFeDemoLink ? IconLayout : PosIcon
+              const ItemIcon = item === posSettingsLink ? IconSettings : item === posFeDemoLink ? IconLayout : PosIcon
               const label = item.path === '/customer-revenue/pos/pos-terminal' ? t('nav.customer-revenue.product-management', { defaultValue: 'Product Management' }) : navLabel(item)
               return (
                 <GlassNavLink
